@@ -1,0 +1,473 @@
+<Window x:Class="AuraBarWin.App.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AuraBarWin"
+        Width="980"
+        Height="680"
+        MinWidth="840"
+        MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource ContentBackgroundBrush}">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="235"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <Border Grid.Column="0" Background="{StaticResource SidebarBackgroundBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,1,0" Padding="12">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#FFFFFF" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="8,5" Margin="0,0,0,12">
+          <TextBox x:Name="SearchBox" BorderThickness="0" Background="Transparent" FontSize="13" TextChanged="SearchBox_TextChanged"/>
+        </Border>
+
+        <ListBox x:Name="SidebarList"
+                 BorderThickness="0"
+                 Background="Transparent"
+                 SelectionChanged="SidebarList_SelectionChanged">
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem">
+              <Setter Property="Padding" Value="10,7"/>
+              <Setter Property="Margin" Value="0,1"/>
+              <Setter Property="Cursor" Value="Hand"/>
+              <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            </Style>
+          </ListBox.ItemContainerStyle>
+          <ListBoxItem Tag="Appearance.Taskbar" Content="{DynamicResource Nav.Appearance.Taskbar}"/>
+          <ListBoxItem Tag="Appearance.Theme" Content="{DynamicResource Nav.Appearance.Theme}"/>
+          <ListBoxItem Tag="Appearance.Spectrum" Content="{DynamicResource Nav.Appearance.Spectrum}"/>
+          <ListBoxItem Tag="Appearance.MonitorLayout" Content="{DynamicResource Nav.Appearance.MonitorLayout}"/>
+          <ListBoxItem Tag="System.Audio" Content="{DynamicResource Nav.System.Audio}"/>
+          <ListBoxItem Tag="System.Brightness" Content="{DynamicResource Nav.System.Brightness}"/>
+          <ListBoxItem Tag="System.Optimization" Content="{DynamicResource Nav.System.Optimization}"/>
+          <ListBoxItem Tag="Monitoring.Sensors" Content="{DynamicResource Nav.Monitoring.Sensors}"/>
+          <ListBoxItem Tag="StatusPanel" Content="{DynamicResource Nav.StatusPanel}"/>
+          <ListBoxItem Tag="AppSettings" Content="{DynamicResource Nav.AppSettings}" IsSelected="True"/>
+          <ListBoxItem Tag="About">
+            <DockPanel>
+              <TextBlock x:Name="SidebarVersionText" DockPanel.Dock="Right" Foreground="{StaticResource SecondaryTextBrush}" FontSize="11" VerticalAlignment="Center"/>
+              <TextBlock Text="{DynamicResource Nav.About}"/>
+            </DockPanel>
+          </ListBoxItem>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="52"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+
+      <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1">
+        <TextBlock x:Name="PageHeaderText"
+                   Text="{DynamicResource Nav.AppSettings}"
+                   FontSize="16"
+                   FontWeight="SemiBold"
+                   Foreground="{StaticResource PrimaryTextBrush}"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"/>
+      </Border>
+
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,18">
+        <Grid>
+          <StackPanel x:Name="AppSettingsPage" Visibility="Visible">
+            <TextBlock Text="{DynamicResource Settings.General.Section}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="4,0,0,8"/>
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <ComboBox x:Name="LanguageComboBox" DockPanel.Dock="Right" Width="150" VerticalAlignment="Center" SelectionChanged="LanguageComboBox_SelectionChanged">
+                    <ComboBoxItem Tag="FollowSystem" Content="{DynamicResource Settings.Language.FollowSystem}"/>
+                    <ComboBoxItem Tag="SimplifiedChinese" Content="{DynamicResource Settings.Language.ZhCN}"/>
+                    <ComboBoxItem Tag="English" Content="{DynamicResource Settings.Language.EnUS}"/>
+                  </ComboBox>
+                  <StackPanel>
+                    <TextBlock Text="{DynamicResource Settings.General.Language}" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="{DynamicResource Settings.General.LanguageDesc}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,12"/>
+
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="LaunchAtLoginToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" VerticalAlignment="Center" Click="LaunchAtLoginToggle_Click"/>
+                  <StackPanel>
+                    <TextBlock Text="{DynamicResource Settings.General.LaunchAtLogin}" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="{DynamicResource Settings.General.LaunchAtLoginDesc}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,12"/>
+
+                <DockPanel>
+                  <CheckBox x:Name="AutoUpdateToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" VerticalAlignment="Center" Click="AutoUpdateToggle_Click"/>
+                  <StackPanel>
+                    <TextBlock Text="{DynamicResource Settings.General.AutoUpdate}" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="{DynamicResource Settings.General.AutoUpdateDesc}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Text="{DynamicResource Settings.Window.Section}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="4,4,0,8"/>
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="{DynamicResource Settings.Window.ResetButton}" Style="{StaticResource SecondaryPillButtonStyle}" Click="ResetWindowSizeButton_Click"/>
+                <TextBlock Text="{DynamicResource Settings.Window.ResetSize}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
+            </Border>
+
+            <TextBlock Text="{DynamicResource Settings.Profiles.Section}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="4,4,0,8"/>
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <TextBlock Text="{DynamicResource Settings.Profiles.Intro}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,12"/>
+
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                  <Button Content="{DynamicResource Settings.Profiles.Export}" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,0" Click="ExportProfileButton_Click"/>
+                  <Button Content="{DynamicResource Settings.Profiles.SaveCurrent}" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,0" Click="SaveCurrentProfileButton_Click"/>
+                  <Button Content="{DynamicResource Settings.Profiles.Import}" Style="{StaticResource SecondaryPillButtonStyle}" Click="ImportProfileButton_Click"/>
+                </StackPanel>
+
+                <TextBlock Text="{DynamicResource Settings.Profiles.SavedHeader}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <StackPanel x:Name="SavedProfilesPanel"/>
+
+                <TextBlock Text="{DynamicResource Settings.Profiles.LocalOnlyNotice}" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,10,0,0"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <StackPanel x:Name="AboutPage" Visibility="Collapsed">
+            <Border Style="{StaticResource SettingsCardStyle}" Padding="20">
+              <StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border Width="54" Height="54" CornerRadius="14" Background="#EEF6FF" BorderBrush="#CFE5FF" BorderThickness="1" Margin="0,0,16,0">
+                    <TextBlock Text="AB" FontSize="20" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock Text="{DynamicResource App.Title}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,8,0"/>
+                      <Border Background="{StaticResource PillBackgroundBrush}" CornerRadius="6" Padding="7,2" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="AboutVersionBadge" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"/>
+                      </Border>
+                      <Border Background="{StaticResource EditionBadgeBgBrush}" CornerRadius="6" Padding="7,2" VerticalAlignment="Center">
+                        <TextBlock x:Name="AboutEditionBadge" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource EditionBadgeFgBrush}"/>
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="{DynamicResource App.Subtitle}" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,6,0,0" MaxWidth="560"/>
+                    <TextBlock Text="{DynamicResource App.InspiredBy}" FontSize="11.5" Foreground="#9A9AA0" Margin="0,4,0,0"/>
+                  </StackPanel>
+                </StackPanel>
+
+                <WrapPanel Margin="0,16,0,0">
+                  <Button Content="{DynamicResource About.CheckUpdates}" Style="{StaticResource PrimaryPillButtonStyle}" Margin="0,0,8,8" Click="CheckUpdatesButton_Click"/>
+                  <Button Content="{DynamicResource About.StarGitHub}" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,8" Click="OpenGitHubButton_Click"/>
+                  <Button Content="{DynamicResource About.GiteeMirror}" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,8" Click="OpenGiteeButton_Click"/>
+                  <Button Content="{DynamicResource About.Releases}" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,8" Click="OpenReleasesButton_Click"/>
+                  <Button Content="{DynamicResource About.ReferenceProject}" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,0,8" Click="OpenReferenceButton_Click"/>
+                </WrapPanel>
+
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,14,0,14"/>
+                <TextBlock Text="{DynamicResource About.ReleaseNotes}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <StackPanel Margin="0,0,0,10">
+                  <TextBlock Text="{DynamicResource About.Highlight.UnifiedArchitecture.Title}" FontSize="13" FontWeight="SemiBold"/>
+                  <TextBlock Text="{DynamicResource About.Highlight.UnifiedArchitecture.Desc}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,10"/>
+
+                  <TextBlock Text="{DynamicResource About.Highlight.PortableProfiles.Title}" FontSize="13" FontWeight="SemiBold"/>
+                  <TextBlock Text="{DynamicResource About.Highlight.PortableProfiles.Desc}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,10"/>
+
+                  <TextBlock Text="{DynamicResource About.Highlight.OnDemandSampling.Title}" FontSize="13" FontWeight="SemiBold"/>
+                  <TextBlock Text="{DynamicResource About.Highlight.OnDemandSampling.Desc}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,10,0,14"/>
+                <TextBlock Text="{DynamicResource About.CoreFeatures}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <UniformGrid Columns="2">
+                  <Border Background="#F7F8FA" CornerRadius="10" Padding="12" Margin="0,0,8,8">
+                    <StackPanel>
+                      <TextBlock Text="{DynamicResource About.Feature.Glass.Title}" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="{DynamicResource About.Feature.Glass.Desc}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#F7F8FA" CornerRadius="10" Padding="12" Margin="0,0,0,8">
+                    <StackPanel>
+                      <TextBlock Text="{DynamicResource About.Feature.Spectrum.Title}" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="{DynamicResource About.Feature.Spectrum.Desc}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#F7F8FA" CornerRadius="10" Padding="12" Margin="0,0,8,0">
+                    <StackPanel>
+                      <TextBlock Text="{DynamicResource About.Feature.Monitor.Title}" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="{DynamicResource About.Feature.Monitor.Desc}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#F7F8FA" CornerRadius="10" Padding="12">
+                    <StackPanel>
+                      <TextBlock Text="{DynamicResource About.Feature.Wheel.Title}" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="{DynamicResource About.Feature.Wheel.Desc}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                    </StackPanel>
+                  </Border>
+                </UniformGrid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <StackPanel x:Name="TaskbarPage" Visibility="Collapsed">
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="TaskbarTransparentToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="TaskbarTransparentToggle_Click"/>
+                  <StackPanel>
+                    <TextBlock Text="启用任务栏透明/磨砂（替代 TranslucentTB）" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="调用 Win10 SetWindowCompositionAttribute 实时控制主屏与副屏任务栏外观。" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,12"/>
+                <DockPanel Margin="0,0,0,12">
+                  <ComboBox x:Name="TaskbarNormalModeCombo" DockPanel.Dock="Right" Width="160" SelectionChanged="TaskbarModeCombo_SelectionChanged">
+                    <ComboBoxItem Tag="Clear" Content="全透明 (Clear)"/>
+                    <ComboBoxItem Tag="Blur" Content="高斯模糊 (Blur)"/>
+                    <ComboBoxItem Tag="Acrylic" Content="亚克力磨砂 (Acrylic)"/>
+                    <ComboBoxItem Tag="Opaque" Content="纯色 (Opaque)"/>
+                    <ComboBoxItem Tag="Normal" Content="系统默认 (Normal)"/>
+                  </ComboBox>
+                  <TextBlock Text="常规桌面状态样式" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel>
+                  <ComboBox x:Name="TaskbarMaximizedModeCombo" DockPanel.Dock="Right" Width="160" SelectionChanged="TaskbarModeCombo_SelectionChanged">
+                    <ComboBoxItem Tag="Acrylic" Content="亚克力磨砂 (Acrylic)"/>
+                    <ComboBoxItem Tag="Blur" Content="高斯模糊 (Blur)"/>
+                    <ComboBoxItem Tag="Clear" Content="全透明 (Clear)"/>
+                    <ComboBoxItem Tag="Opaque" Content="纯色 (Opaque)"/>
+                    <ComboBoxItem Tag="Normal" Content="系统默认 (Normal)"/>
+                  </ComboBox>
+                  <TextBlock Text="窗口最大化时样式" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <StackPanel x:Name="ThemeSwitchPage" Visibility="Collapsed">
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="ThemeSwitchEnabledToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="ThemeConfigChanged"/>
+                  <StackPanel>
+                    <TextBlock Text="启用系统深浅主题切换（替代 Auto Dark Mode）" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="即时切换 Windows 与应用深浅色模式、强调色及定时切换，无需单独常驻 Auto Dark Mode。" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,12"/>
+                <DockPanel Margin="0,0,0,12">
+                  <ComboBox x:Name="WindowsThemeModeCombo" DockPanel.Dock="Right" Width="170" SelectionChanged="ThemeCombo_SelectionChanged">
+                    <ComboBoxItem Tag="AlwaysDark" Content="总是深色"/>
+                    <ComboBoxItem Tag="AlwaysLight" Content="总是浅色"/>
+                    <ComboBoxItem Tag="Scheduled" Content="按时间自动切换"/>
+                  </ComboBox>
+                  <TextBlock Text="Windows 模式" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <ComboBox x:Name="AppThemeModeCombo" DockPanel.Dock="Right" Width="170" SelectionChanged="ThemeCombo_SelectionChanged">
+                    <ComboBoxItem Tag="FollowWindows" Content="跟随系统"/>
+                    <ComboBoxItem Tag="AlwaysDark" Content="总是深色"/>
+                    <ComboBoxItem Tag="AlwaysLight" Content="总是浅色"/>
+                    <ComboBoxItem Tag="Scheduled" Content="按时间自动切换"/>
+                  </ComboBox>
+                  <TextBlock Text="应用模式" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="浅色" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{StaticResource SecondaryTextBrush}"/>
+                    <TextBox x:Name="LightStartHourBox" Width="38" TextAlignment="Center" Text="7" LostFocus="ThemeScheduleBox_LostFocus"/>
+                    <TextBlock Text=":00   深色" VerticalAlignment="Center" Margin="4,0,6,0" Foreground="{StaticResource SecondaryTextBrush}"/>
+                    <TextBox x:Name="DarkStartHourBox" Width="38" TextAlignment="Center" Text="19" LostFocus="ThemeScheduleBox_LostFocus"/>
+                    <TextBlock Text=":00" VerticalAlignment="Center" Margin="4,0,0,0" Foreground="{StaticResource SecondaryTextBrush}"/>
+                  </StackPanel>
+                  <TextBlock Text="定时自动切换时段（24 小时制）" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,12"/>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="TitleBarAccentToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="ThemeConfigChanged"/>
+                  <StackPanel>
+                    <TextBlock Text="在标题栏和窗口边框上显示强调色" FontSize="13.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="Accent color for title bars and window borders" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="TaskbarDarkAccentToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="ThemeConfigChanged"/>
+                  <StackPanel>
+                    <TextBlock Text="深色模式下在任务栏显示强调色" FontSize="13.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="Accent color for the taskbar during dark mode" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <DockPanel>
+                  <CheckBox x:Name="ColorFilterToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="ThemeConfigChanged"/>
+                  <StackPanel>
+                    <TextBlock Text="颜色滤镜（发送 Win + Ctrl + C）" FontSize="13.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="切换 Windows 辅助功能颜色滤镜（如灰度模式）。" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <StackPanel x:Name="OptimizationPage" Visibility="Collapsed">
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button x:Name="RestartAdminButton" Content="以管理员权限重启" Style="{StaticResource PrimaryPillButtonStyle}" Margin="0,0,8,0" Click="RestartAdminButton_Click"/>
+                  <Button Content="刷新检测" Style="{StaticResource SecondaryPillButtonStyle}" Click="RefreshTweaksButton_Click"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="AdminStatusText" Text="当前权限：检测中..." FontSize="14" FontWeight="SemiBold"/>
+                  <TextBlock Text="所有优化开关均为可逆设计：开启应用优化，关闭恢复系统默认（本机生效，不随配置 JSON 导出）。" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <TextBlock Text="装机常用工具（激活检查 / 开机自动登录 / 清理 Windows.old）" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <WrapPanel Margin="0,0,0,12">
+                  <Button Content="检查 Win10 是否永久激活 (slmgr)" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,6" Click="CheckActivationButton_Click"/>
+                  <Button Content="打开系统自动登录向导 (netplwiz)" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,6" Click="OpenNetplwizButton_Click"/>
+                  <Button Content="C 盘磁盘清理 / Windows.old" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,0,6" Click="OpenDiskCleanupButton_Click"/>
+                </WrapPanel>
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,10"/>
+                <TextBlock Text="直接配置 Windows 开机自动登录（写入本机 Winlogon 注册表）" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <WrapPanel>
+                  <TextBox x:Name="AutoLogonUserBox" Width="150" Padding="6,4" Margin="0,0,8,6" ToolTip="Windows 用户名"/>
+                  <PasswordBox x:Name="AutoLogonPasswordBox" Width="150" Padding="6,4" Margin="0,0,8,6" ToolTip="账户密码（可留空）"/>
+                  <Button Content="启用自动登录" Style="{StaticResource PrimaryPillButtonStyle}" Margin="0,0,8,6" Click="EnableAutoLogonButton_Click"/>
+                  <Button Content="关闭自动登录" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,0,6" Click="DisableAutoLogonButton_Click"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <TextBlock Text="Win10 装机与 SSD 优化开关清单" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <StackPanel x:Name="SystemTweaksListPanel"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <StackPanel x:Name="SpectrumPage" Visibility="Collapsed">
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="SpectrumEnabledToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="SpectrumConfigChanged"/>
+                  <StackPanel>
+                    <TextBlock Text="启用任务栏音频频谱（替代 Rainmeter）" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="WASAPI Loopback 零延迟采集，静音超过阈值自动挂起渲染（0% CPU）。" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,12"/>
+                <DockPanel Margin="0,0,0,10">
+                  <TextBlock x:Name="SpectrumBarCountText" DockPanel.Dock="Right" Width="46" TextAlignment="Right" VerticalAlignment="Center"/>
+                  <Slider x:Name="SpectrumBarCountSlider" Minimum="16" Maximum="96" TickFrequency="4" IsSnapToTickEnabled="True" Width="200" DockPanel.Dock="Right" ValueChanged="SpectrumSlider_ValueChanged"/>
+                  <TextBlock Text="频谱柱数量" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <TextBlock x:Name="SpectrumSensitivityText" DockPanel.Dock="Right" Width="46" TextAlignment="Right" VerticalAlignment="Center"/>
+                  <Slider x:Name="SpectrumSensitivitySlider" Minimum="0.4" Maximum="2.5" TickFrequency="0.1" IsSnapToTickEnabled="True" Width="200" DockPanel.Dock="Right" ValueChanged="SpectrumSlider_ValueChanged"/>
+                  <TextBlock Text="灵敏度增益" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <CheckBox x:Name="SpectrumGradientToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="SpectrumConfigChanged"/>
+                  <TextBlock Text="启用双色渐变柱体" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel>
+                  <CheckBox x:Name="SpectrumPauseFullscreenToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="SpectrumConfigChanged"/>
+                  <TextBlock Text="全屏游戏/视频时自动暂停频谱" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <StackPanel x:Name="MonitorPage" Visibility="Collapsed">
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="MonitorBarEnabledToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="MonitorConfigChanged"/>
+                  <StackPanel>
+                    <TextBlock Text="启用任务栏双行监控条（替代 TrafficMonitor）" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="默认 2 行 × 6 列（网速 / CPU / 显卡 / 内存 / 主板 / 硬盘 / 频率），支持阈值自动变色。" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,12"/>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="MonitorBoldTextToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="MonitorConfigChanged"/>
+                  <TextBlock Text="字体加粗增强（仿 StatusTrio 字体增强）" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="HardwareSensorDriverToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="HardwareSensorDriverToggle_Click"/>
+                  <StackPanel>
+                    <TextBlock Text="启用温度/频率内核传感器（LibreHardwareMonitor，本机项）" FontSize="13.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="开启后可读取 CPU/显卡/主板/硬盘温度及 CPU 频率（建议管理员权限运行）；关闭时零驱动低开销运行。" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,10"/>
+                <TextBlock Text="监控列显隐（所见即所得）" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <StackPanel x:Name="MonitorColumnsEditorPanel"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <StackPanel x:Name="AudioBrightnessPage" Visibility="Collapsed">
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <CheckBox x:Name="ShowPerAppMixerToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="AudioBrightnessConfigChanged"/>
+                  <StackPanel>
+                    <TextBlock Text="状态面板展示分应用混音器（替代 EarTrumpet）" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="在状态面板中为每个正在播放音频的应用提供独立音量条。" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <Separator Background="{StaticResource CardBorderBrush}" Margin="0,0,0,12"/>
+                <DockPanel Margin="0,0,0,12">
+                  <ComboBox x:Name="VolumeScrollModeCombo" DockPanel.Dock="Right" Width="170" SelectionChanged="AudioBrightnessCombo_SelectionChanged">
+                    <ComboBoxItem Tag="DirectHover" Content="直接滚轮调节"/>
+                    <ComboBoxItem Tag="HoldShiftToAdjust" Content="按住 Shift + 滚轮"/>
+                    <ComboBoxItem Tag="Disabled" Content="禁用滚轮调节"/>
+                  </ComboBox>
+                  <TextBlock Text="监控条悬停滚轮调音量（防误触）" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <ComboBox x:Name="BrightnessScrollModeCombo" DockPanel.Dock="Right" Width="170" SelectionChanged="AudioBrightnessCombo_SelectionChanged">
+                    <ComboBoxItem Tag="HoldShiftToAdjust" Content="按住 Shift + 滚轮"/>
+                    <ComboBoxItem Tag="DirectHover" Content="直接滚轮调节"/>
+                    <ComboBoxItem Tag="Disabled" Content="禁用滚轮调节"/>
+                  </ComboBox>
+                  <TextBlock Text="监控条悬停滚轮调亮度（替代 Twinkle Tray）" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel>
+                  <CheckBox x:Name="SyncMonitorsToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="AudioBrightnessConfigChanged"/>
+                  <TextBlock Text="多显示器亮度联动同步调节" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <StackPanel x:Name="StatusPanelPage" Visibility="Collapsed">
+            <Border Style="{StaticResource SettingsCardStyle}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <TextBlock x:Name="PanelSpacingText" DockPanel.Dock="Right" Width="46" TextAlignment="Right" VerticalAlignment="Center"/>
+                  <Slider x:Name="PanelSpacingSlider" Minimum="2" Maximum="14" TickFrequency="1" IsSnapToTickEnabled="True" Width="200" DockPanel.Dock="Right" ValueChanged="StatusPanelSlider_ValueChanged"/>
+                  <StackPanel>
+                    <TextBlock Text="悬浮分块卡片间距（默认 6pt）" FontSize="13.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="与 StatusTrio / Tokei Pulse 保持一致的 6pt 紧凑液态玻璃间距。" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <DockPanel>
+                  <TextBlock x:Name="PanelOpacityText" DockPanel.Dock="Right" Width="46" TextAlignment="Right" VerticalAlignment="Center"/>
+                  <Slider x:Name="PanelOpacitySlider" Minimum="0.65" Maximum="0.98" TickFrequency="0.02" IsSnapToTickEnabled="True" Width="200" DockPanel.Dock="Right" ValueChanged="StatusPanelSlider_ValueChanged"/>
+                  <TextBlock Text="卡片通透度 / 不透明度" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>

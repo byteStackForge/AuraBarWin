@@ -1,0 +1,17 @@
+<Window x:Class="AuraBarWin.App.Views.Overlays.TaskbarMonitorBarWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        ResizeMode="NoResize"
+        SizeToContent="Width"
+        Cursor="Hand"
+        MouseLeftButtonUp="Window_MouseLeftButtonUp"
+        PreviewMouseWheel="Window_PreviewMouseWheel">
+  <Border x:Name="RootBorder" Background="#01000000" Padding="6,2" VerticalAlignment="Center">
+    <StackPanel x:Name="ColumnsPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
+  </Border>
+</Window>

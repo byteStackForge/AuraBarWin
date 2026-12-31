@@ -1,0 +1,78 @@
+<Window x:Class="AuraBarWin.App.Views.Popover.StatusPanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        ResizeMode="NoResize"
+        Width="370"
+        SizeToContent="Height"
+        MaxHeight="680"
+        Deactivated="Window_Deactivated"
+        PreviewKeyDown="Window_PreviewKeyDown">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6">
+    <StackPanel x:Name="CardsHost">
+      <Border x:Name="AudioCard" Background="#ECFFFFFF" BorderBrush="#D9DCE2" BorderThickness="1" CornerRadius="14" Padding="14,12" Margin="0,0,0,6">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Button x:Name="MuteButton" DockPanel.Dock="Right" Content="静音" Style="{StaticResource SecondaryPillButtonStyle}" Padding="10,3" FontSize="11.5" Click="MuteButton_Click"/>
+            <TextBlock Text="音频输出与混音" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+          </DockPanel>
+
+          <ComboBox x:Name="OutputDeviceCombo" Margin="0,0,0,10" SelectionChanged="OutputDeviceCombo_SelectionChanged"/>
+
+          <DockPanel Margin="0,0,0,6">
+            <TextBlock x:Name="MasterVolumeText" DockPanel.Dock="Right" Text="50%" Width="36" TextAlignment="Right" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+            <Slider x:Name="MasterVolumeSlider" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="MasterVolumeSlider_ValueChanged" Margin="0,0,8,0"/>
+          </DockPanel>
+
+          <Expander x:Name="PerAppExpander" Header="分应用音量混音" IsExpanded="True" Foreground="{StaticResource SecondaryTextBrush}" FontSize="12">
+            <StackPanel x:Name="AudioSessionsPanel" Margin="0,6,0,0"/>
+          </Expander>
+        </StackPanel>
+      </Border>
+
+      <Border x:Name="BrightnessCard" Background="#ECFFFFFF" BorderBrush="#D9DCE2" BorderThickness="1" CornerRadius="14" Padding="14,12" Margin="0,0,0,6">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <CheckBox x:Name="SyncBrightnessCheck" DockPanel.Dock="Right" Content="联动同步" FontSize="11.5" VerticalAlignment="Center" Click="SyncBrightnessCheck_Click"/>
+            <TextBlock Text="显示器亮度 (WMI / DDC)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+          </DockPanel>
+
+          <StackPanel x:Name="DisplaysPanel"/>
+
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <Button Content="夜间 25%" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="10,4" Margin="0,0,6,0" Click="BrightnessPreset25_Click"/>
+            <Button Content="办公 65%" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="10,4" Margin="0,0,6,0" Click="BrightnessPreset65_Click"/>
+            <Button Content="明亮 100%" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="10,4" Click="BrightnessPreset100_Click"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border x:Name="HardwareCard" Background="#ECFFFFFF" BorderBrush="#D9DCE2" BorderThickness="1" CornerRadius="14" Padding="14,12" Margin="0,0,0,6">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,6">
+            <TextBlock x:Name="LocalIpText" DockPanel.Dock="Right" Text="IP: --" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+            <TextBlock Text="系统状态（展开按需采集）" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}"/>
+          </DockPanel>
+          <TextBlock x:Name="HardwareSummaryText" Text="CPU -- · 内存 -- · 网速 --" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,8"/>
+          <StackPanel x:Name="TopProcessesPanel"/>
+        </StackPanel>
+      </Border>
+
+      <Border x:Name="QuickToggleCard" Background="#ECFFFFFF" BorderBrush="#D9DCE2" BorderThickness="1" CornerRadius="14" Padding="14,10">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="设置中心" Style="{StaticResource PrimaryPillButtonStyle}" FontSize="12" Padding="12,5" Click="OpenSettingsButton_Click"/>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="ToggleTransparentBtn" Content="透明" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="8,4" Margin="0,0,5,0" Click="ToggleTransparentBtn_Click"/>
+            <Button x:Name="ToggleSpectrumBtn" Content="频谱" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="8,4" Margin="0,0,5,0" Click="ToggleSpectrumBtn_Click"/>
+            <Button x:Name="ToggleMonitorBtn" Content="监控" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="8,4" Margin="0,0,5,0" Click="ToggleMonitorBtn_Click"/>
+            <Button x:Name="ToggleDarkModeBtn" Content="深色" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="8,4" Click="ToggleDarkModeBtn_Click"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

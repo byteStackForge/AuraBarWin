@@ -1,0 +1,76 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+  <sys:String x:Key="App.Title">AuraBarWin</sys:String>
+  <sys:String x:Key="App.Subtitle">A lightweight native Windows app unifying taskbar transparency, audio spectrum, dual-row hardware monitor, audio mixer, and multi-display brightness.</sys:String>
+  <sys:String x:Key="App.InspiredBy">Inspired by byteStackForge/status-trio on macOS</sys:String>
+  <sys:String x:Key="Nav.SearchPlaceholder">Search Settings</sys:String>
+  <sys:String x:Key="Nav.Appearance">Appearance</sys:String>
+  <sys:String x:Key="Nav.Appearance.Taskbar">Taskbar Transparency</sys:String>
+  <sys:String x:Key="Nav.Appearance.Theme">Auto Dark Mode &amp; Theme</sys:String>
+  <sys:String x:Key="Nav.Appearance.Spectrum">Audio Spectrum</sys:String>
+  <sys:String x:Key="Nav.Appearance.MonitorLayout">Monitor Bar Layout</sys:String>
+  <sys:String x:Key="Nav.SystemDevices">System &amp; Devices</sys:String>
+  <sys:String x:Key="Nav.System.Audio">Audio &amp; Mixer</sys:String>
+  <sys:String x:Key="Nav.System.Brightness">Display Brightness</sys:String>
+  <sys:String x:Key="Nav.System.Network">Network</sys:String>
+  <sys:String x:Key="Nav.System.Optimization">Win10 Optimizer &amp; Tools</sys:String>
+  <sys:String x:Key="Nav.Monitoring">Monitoring &amp; Data</sys:String>
+  <sys:String x:Key="Nav.Monitoring.Sensors">System Monitor</sys:String>
+  <sys:String x:Key="Nav.Monitoring.Cadence">Sampling Cadence</sys:String>
+  <sys:String x:Key="Nav.StatusPanel">Status Panel</sys:String>
+  <sys:String x:Key="Nav.AppSettings">App Settings</sys:String>
+  <sys:String x:Key="Nav.About">About</sys:String>
+
+  <sys:String x:Key="Settings.General.Section">General</sys:String>
+  <sys:String x:Key="Settings.General.Language">Language</sys:String>
+  <sys:String x:Key="Settings.General.LanguageDesc">Applies immediately after change.</sys:String>
+  <sys:String x:Key="Settings.General.LaunchAtLogin">Launch at Login</sys:String>
+  <sys:String x:Key="Settings.General.LaunchAtLoginDesc">Automatically start AuraBarWin when signing in to Windows.</sys:String>
+  <sys:String x:Key="Settings.General.AutoUpdate">Automatically Check for Updates</sys:String>
+  <sys:String x:Key="Settings.General.AutoUpdateDesc">Checks daily and defers prompts while in full-screen focus.</sys:String>
+  <sys:String x:Key="Settings.Language.FollowSystem">Follow System</sys:String>
+  <sys:String x:Key="Settings.Language.ZhCN">简体中文</sys:String>
+  <sys:String x:Key="Settings.Language.EnUS">English</sys:String>
+
+  <sys:String x:Key="Settings.Window.Section">Window &amp; Quick Actions</sys:String>
+  <sys:String x:Key="Settings.Window.ResetSize">Reset Settings Window Size</sys:String>
+  <sys:String x:Key="Settings.Window.ResetButton">Reset Default</sys:String>
+  <sys:String x:Key="Settings.Quick.TrayRightClick">Tray Icon Right-Click Action</sys:String>
+  <sys:String x:Key="Settings.Quick.TrayRightClickDesc">Action executed when right-clicking the system tray icon.</sys:String>
+
+  <sys:String x:Key="Settings.Profiles.Section">Configuration Profiles</sys:String>
+  <sys:String x:Key="Settings.Profiles.Intro">Save your current setup as a named profile for instant switching, or migrate via portable JSON; imported files are automatically saved as a profile.</sys:String>
+  <sys:String x:Key="Settings.Profiles.Export">Export...</sys:String>
+  <sys:String x:Key="Settings.Profiles.SaveCurrent">Save Current Profile...</sys:String>
+  <sys:String x:Key="Settings.Profiles.Import">Import...</sys:String>
+  <sys:String x:Key="Settings.Profiles.SavedHeader">Saved Profiles</sys:String>
+  <sys:String x:Key="Settings.Profiles.RecentlyUsed">Recently Used</sys:String>
+  <sys:String x:Key="Settings.Profiles.Apply">Apply</sys:String>
+  <sys:String x:Key="Settings.Profiles.Delete">Delete</sys:String>
+  <sys:String x:Key="Settings.Profiles.Empty">No saved profiles yet. Click "Save Current Profile..." to create one.</sys:String>
+  <sys:String x:Key="Settings.Profiles.LocalOnlyNotice">Login item, hardware sensor driver authorization, and global hotkeys are not migrated. Saved profiles stay local to this PC.</sys:String>
+
+  <sys:String x:Key="About.CheckUpdates">Check for Updates...</sys:String>
+  <sys:String x:Key="About.StarGitHub">Star on GitHub</sys:String>
+  <sys:String x:Key="About.GiteeMirror">Gitee Mirror</sys:String>
+  <sys:String x:Key="About.Releases">Releases</sys:String>
+  <sys:String x:Key="About.ReferenceProject">Reference</sys:String>
+  <sys:String x:Key="About.ReleaseNotes">Release Notes</sys:String>
+  <sys:String x:Key="About.CoreFeatures">Core Features</sys:String>
+  <sys:String x:Key="About.Highlight.UnifiedArchitecture.Title">5-in-1 Single Process Architecture</sys:String>
+  <sys:String x:Key="About.Highlight.UnifiedArchitecture.Desc">Combines taskbar transparency, audio spectrum, dual-row hardware monitor, audio mixer, and display brightness into one low-memory native app.</sys:String>
+  <sys:String x:Key="About.Highlight.PortableProfiles.Title">Centralized Profiles &amp; Portable JSON</sys:String>
+  <sys:String x:Key="About.Highlight.PortableProfiles.Desc">No more hand-editing INI files — switch named profiles instantly or migrate everything with one JSON file.</sys:String>
+  <sys:String x:Key="About.Highlight.OnDemandSampling.Title">On-Demand Sampling &amp; Silence Suspend</sys:String>
+  <sys:String x:Key="About.Highlight.OnDemandSampling.Desc">Suspends spectrum FFT during silence, stops detail polling when the panel closes, and defers update prompts in full-screen focus.</sys:String>
+
+  <sys:String x:Key="About.Feature.Glass.Title">Acrylic Glass</sys:String>
+  <sys:String x:Key="About.Feature.Glass.Desc">Win10 transparent/acrylic taskbar &amp; 6pt floating panel cards</sys:String>
+  <sys:String x:Key="About.Feature.Spectrum.Title">Idle-Free Spectrum</sys:String>
+  <sys:String x:Key="About.Feature.Spectrum.Desc">Zero-latency WASAPI capture with automatic 0% CPU silence sleep</sys:String>
+  <sys:String x:Key="About.Feature.Monitor.Title">Visual Monitor Grid</sys:String>
+  <sys:String x:Key="About.Feature.Monitor.Desc">Custom 6-column layout, bold typography, and per-metric threshold colors</sys:String>
+  <sys:String x:Key="About.Feature.Wheel.Title">Smart Scroll Adjust</sys:String>
+  <sys:String x:Key="About.Feature.Wheel.Desc">Hover tray wheel control for master volume and DDC display brightness</sys:String>
+</ResourceDictionary>

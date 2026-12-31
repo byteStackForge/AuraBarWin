@@ -1,0 +1,232 @@
+using System.Runtime.InteropServices;
+
+namespace AuraBarWin.Native.Win32;
+
+public static class TaskbarInterop
+{
+    public const int WmDwmCompositionChanged = 0x031E;
+    public const int GwlExStyle = -20;
+    public const int WsExTransparent = 0x00000020;
+    public const int WsExToolWindow = 0x00000080;
+    public const int WsExLayered = 0x00080000;
+    public const int WsExNoActivate = 0x08000000;
+    public const uint SwpNoSize = 0x0001;
+    public const uint SwpNoMove = 0x0002;
+    public const uint SwpNoActivate = 0x0010;
+    public static readonly IntPtr HwndTopMost = new(-1);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Rect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+        public int Width => Right - Left;
+        public int Height => Bottom - Top;
+    }
+
+    public enum AccentState
+    {
+        AccentDisabled = 0,
+        AccentEnableGradient = 1,
+        AccentEnableTransparentGradient = 2,
+        AccentEnableBlurBehind = 3,
+        AccentEnableAcrylicBlurBehind = 4,
+        AccentInvalidState = 5,
+    }
+
+    public enum WindowCompositionAttribute
+    {
+        WcaAccentPolicy = 19,
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct AccentPolicy
+    {
+        public AccentState AccentState;
+        public int AccentFlags;
+        public uint GradientColor;
+        public int AnimationId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WindowCompositionAttributeData
+    {
+        public WindowCompositionAttribute Attribute;
+        public IntPtr Data;
+        public int SizeOfData;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindow(string? className, string? windowName);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowEx(IntPtr parentHandle, IntPtr childAfter, string? className, string? windowTitle);
+
+    [DllImport("user32.dll")]
+    public static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool MoveWindow(IntPtr hWnd, int x, int y, int width, int height, [MarshalAs(UnmanagedType.Bool)] bool repaint);
+
+    [DllImport("user32.dll")]
+    public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    public static void MakeClickThroughOverlay(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var style = GetWindowLong(hwnd, GwlExStyle);
+        SetWindowLong(hwnd, GwlExStyle, style | WsExLayered | WsExTransparent | WsExToolWindow | WsExNoActivate);
+    }
+
+    public static void MakeToolOverlay(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var style = GetWindowLong(hwnd, GwlExStyle);
+        SetWindowLong(hwnd, GwlExStyle, style | WsExToolWindow | WsExNoActivate);
+    }
+
+    public static bool TryGetPrimaryTaskbarLayout(out Rect taskbarRect, out Rect rebarRect, out Rect trayRect)
+    {
+        taskbarRect = default;
+        rebarRect = default;
+        trayRect = default;
+
+        var taskbar = FindWindow("Shell_TrayWnd", null);
+        if (taskbar == IntPtr.Zero || !GetWindowRect(taskbar, out taskbarRect))
+        {
+            return false;
+        }
+
+        var rebar = FindWindowEx(taskbar, IntPtr.Zero, "ReBarWindow32", null);
+        if (rebar != IntPtr.Zero)
+        {
+            GetWindowRect(rebar, out rebarRect);
+        }
+
+        var tray = FindWindowEx(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
+        if (tray != IntPtr.Zero)
+        {
+            GetWindowRect(tray, out trayRect);
+        }
+
+        return true;
+    }
+
+    public static bool ApplyAccent(IntPtr hwnd, AccentState state, uint abgrColor)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var accent = new AccentPolicy
+        {
+            AccentState = state,
+            AccentFlags = state == AccentState.AccentDisabled ? 0 : 2,
+            GradientColor = abgrColor,
+            AnimationId = 0,
+        };
+
+        var size = Marshal.SizeOf<AccentPolicy>();
+        var ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(accent, ptr, false);
+            var data = new WindowCompositionAttributeData
+            {
+                Attribute = WindowCompositionAttribute.WcaAccentPolicy,
+                Data = ptr,
+                SizeOfData = size,
+            };
+            return SetWindowCompositionAttribute(hwnd, ref data) != 0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ptr);
+        }
+    }
+
+    public static IReadOnlyList<IntPtr> EnumerateTaskbarHandles(bool includeSecondary)
+    {
+        var handles = new List<IntPtr>();
+        var primary = FindWindow("Shell_TrayWnd", null);
+        if (primary != IntPtr.Zero)
+        {
+            handles.Add(primary);
+        }
+
+        if (includeSecondary)
+        {
+            var secondary = IntPtr.Zero;
+            while ((secondary = FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
+            {
+                handles.Add(secondary);
+            }
+        }
+
+        return handles;
+    }
+
+    public static uint ParseArgbHexToAbgr(string hex, uint fallbackAbgr = 0x22000000)
+    {
+        var raw = (hex ?? string.Empty).Trim().TrimStart('#');
+        if (raw.Length == 6)
+        {
+            raw = "FF" + raw;
+        }
+
+        if (raw.Length != 8 || !uint.TryParse(raw, System.Globalization.NumberStyles.HexNumber, null, out var argb))
+        {
+            return fallbackAbgr;
+        }
+
+        var alpha = (argb >> 24) & 0xFF;
+        var red = (argb >> 16) & 0xFF;
+        var green = (argb >> 8) & 0xFF;
+        var blue = argb & 0xFF;
+        return (alpha << 24) | (blue << 16) | (green << 8) | red;
+    }
+}

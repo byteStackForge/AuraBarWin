@@ -1,0 +1,82 @@
+using AuraBarWin.Core.Localization;
+using AuraBarWin.Core.Settings;
+using Xunit;
+
+namespace AuraBarWin.Core.Tests;
+
+public sealed class SettingsTransferAndProfileTests
+{
+    [Fact]
+    public void RoundTrip_ExportAndImport_PreservesPortablePreferences()
+    {
+        var original = PortableSettingsSnapshot.CreateDefault() with
+        {
+            Language = AppLanguage.English,
+            AutoCheckForUpdates = false,
+            AudioSpectrum = new AudioSpectrumSettings { BarCount = 96, UseGradient = true },
+            StatusPanel = new StatusPanelSettings { FloatingCardSpacing = 6.0, FloatingCardStyle = true },
+        };
+
+        var json = SettingsTransferDocument.CreateFrom(original, "0.1.0").ToJson();
+        var imported = SettingsTransferDocument.FromJson(json);
+
+        Assert.Equal(SettingsTransferDocument.CurrentSchemaVersion, imported.SchemaVersion);
+        Assert.Equal(AppLanguage.English, imported.Preferences.Language);
+        Assert.False(imported.Preferences.AutoCheckForUpdates);
+        Assert.Equal(96, imported.Preferences.AudioSpectrum.BarCount);
+        Assert.True(imported.Preferences.AudioSpectrum.UseGradient);
+        Assert.Equal(6, imported.Preferences.MonitorBar.Columns.Count);
+    }
+
+    [Fact]
+    public void FromJson_RejectsFutureSchemaVersion()
+    {
+        const string futureJson = """
+        {
+          "schemaVersion": 99,
+          "appVersion": "9.0.0",
+          "preferences": {}
+        }
+        """;
+
+        var ex = Assert.Throws<SettingsTransferException>(() => SettingsTransferDocument.FromJson(futureJson));
+        Assert.Equal(SettingsTransferErrorCode.UnsupportedSchemaVersion, ex.Code);
+    }
+
+    [Fact]
+    public void ProfileLibrary_SavesActivatesAndPreventsCaseInsensitiveDuplicates()
+    {
+        var library = new SettingsProfileLibrary();
+        var first = library.SaveNewProfile("我的配置-1", PortableSettingsSnapshot.CreateDefault());
+
+        Assert.Equal(first.Id, library.ActiveProfileId);
+        Assert.Single(library.Profiles);
+
+        var dupEx = Assert.Throws<SettingsTransferException>(() =>
+            library.SaveNewProfile("  我的配置-1 ", PortableSettingsSnapshot.CreateDefault()));
+        Assert.Equal(SettingsTransferErrorCode.DuplicateProfileName, dupEx.Code);
+
+        var second = library.SaveNewProfile("游戏性能", PortableSettingsSnapshot.CreateDefault() with
+        {
+            AudioSpectrum = new AudioSpectrumSettings { Enabled = false },
+        });
+        Assert.Equal(second.Id, library.ActiveProfileId);
+
+        library.ActivateProfile(first.Id);
+        Assert.Equal(first.Id, library.ActiveProfileId);
+    }
+
+    [Fact]
+    public void ImportDocumentAsProfile_AutomaticallySavesAndActivatesProfile()
+    {
+        var library = new SettingsProfileLibrary();
+        var doc = SettingsTransferDocument.CreateFrom(PortableSettingsSnapshot.CreateDefault() with
+        {
+            TaskbarAppearance = new TaskbarAppearanceSettings { NormalState = TaskbarAccentMode.Acrylic },
+        });
+
+        var imported = library.ImportDocumentAsProfile("迁移配置", doc);
+        Assert.Equal(imported.Id, library.ActiveProfileId);
+        Assert.Equal(TaskbarAccentMode.Acrylic, imported.Snapshot.TaskbarAppearance.NormalState);
+    }
+}

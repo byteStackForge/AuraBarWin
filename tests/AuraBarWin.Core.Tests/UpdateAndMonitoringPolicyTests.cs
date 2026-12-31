@@ -1,0 +1,108 @@
+using System.Globalization;
+using AuraBarWin.Core.Localization;
+using AuraBarWin.Core.Monitoring;
+using AuraBarWin.Core.Settings;
+using AuraBarWin.Core.Updates;
+using Xunit;
+
+namespace AuraBarWin.Core.Tests;
+
+public sealed class UpdateAndMonitoringPolicyTests
+{
+    [Fact]
+    public void UpdatePolicy_DefersDuringFullscreen_UnlessManualCheck()
+    {
+        var policy = new UpdateCheckPolicy();
+        var release = new UpdateReleaseInfo("0.2.0", "v0.2.0", "0.2.0", "Notes", "https://example.com", "GitHub");
+
+        var autoDecision = policy.EvaluateRelease(
+            currentVersion: "0.1.0",
+            candidate: release,
+            skippedVersion: null,
+            isFullscreenFocused: true,
+            deferInFullscreen: true,
+            isManualCheck: false);
+        Assert.Equal(UpdateDecision.DeferredDueToFullscreen, autoDecision);
+
+        var manualDecision = policy.EvaluateRelease(
+            currentVersion: "0.1.0",
+            candidate: release,
+            skippedVersion: "0.2.0",
+            isFullscreenFocused: true,
+            deferInFullscreen: true,
+            isManualCheck: true);
+        Assert.Equal(UpdateDecision.PromptUser, manualDecision);
+    }
+
+    [Fact]
+    public void UpdatePolicy_Respects24HourCadenceAndSkippedVersion()
+    {
+        var policy = new UpdateCheckPolicy();
+        var now = DateTimeOffset.UtcNow;
+
+        Assert.False(policy.ShouldRunAutomaticCheck(true, now.AddHours(-12), now));
+        Assert.True(policy.ShouldRunAutomaticCheck(true, now.AddHours(-25), now));
+        Assert.False(policy.ShouldRunAutomaticCheck(false, null, now));
+
+        var release = new UpdateReleaseInfo("0.2.0", "v0.2.0", "0.2.0", "", "", "Gitee");
+        var skipped = policy.EvaluateRelease("0.1.0", release, "0.2.0", false, true, false);
+        Assert.Equal(UpdateDecision.SkippedByUser, skipped);
+    }
+
+    [Fact]
+    public void UpdateDownloadPlanner_BuildsGitHubAndGiteeFallbackAndVerifiesSha256()
+    {
+        var release = new UpdateReleaseInfo(
+            Version: "1.0.1",
+            TagName: "1.0.1",
+            Title: "1.0.1",
+            ReleaseNotes: "notes",
+            ReleasePageUrl: "https://github.com/byteStackForge/AuraBarWin/releases/tag/1.0.1",
+            SourceName: "GitHub",
+            PortableAssetName: "AuraBarWin-1.0.1-Portable-win-x64.zip",
+            PrimaryPortableUrl: "https://github.com/byteStackForge/AuraBarWin/releases/download/1.0.1/AuraBarWin-1.0.1-Portable-win-x64.zip",
+            SetupAssetName: "AuraBarWin-1.0.1-Setup-win-x64.exe",
+            PrimarySetupUrl: "https://github.com/byteStackForge/AuraBarWin/releases/download/1.0.1/AuraBarWin-1.0.1-Setup-win-x64.exe");
+
+        var portableUrls = UpdateDownloadPlanner.BuildCandidateAssetUrls(release, AppMetadata.GitHubSlug, AppMetadata.GiteeSlug, DistributionKind.PortableZip);
+        Assert.Equal(2, portableUrls.Count);
+        Assert.Equal("GitHub", portableUrls[0].ChannelName);
+        Assert.Equal("Gitee", portableUrls[1].ChannelName);
+        Assert.Contains("gitee.com/Engineer-Shuaishuai/AuraBarWin/releases/download/1.0.1/AuraBarWin-1.0.1-Portable-win-x64.zip", portableUrls[1].Url);
+
+        var setupUrls = UpdateDownloadPlanner.BuildCandidateAssetUrls(release, AppMetadata.GitHubSlug, AppMetadata.GiteeSlug, DistributionKind.InstalledSetup);
+        Assert.Equal(2, setupUrls.Count);
+        Assert.Contains("AuraBarWin-1.0.1-Setup-win-x64.exe", setupUrls[0].Url);
+        Assert.Contains("gitee.com/Engineer-Shuaishuai/AuraBarWin/releases/download/1.0.1/AuraBarWin-1.0.1-Setup-win-x64.exe", setupUrls[1].Url);
+
+        var payload = "AuraBarWin"u8.ToArray();
+        var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)).ToLowerInvariant();
+        Assert.True(UpdateDownloadPlanner.VerifySha256(payload, $"{expected}  AuraBarWin-1.0.1-Portable-win-x64.zip\n"));
+        Assert.False(UpdateDownloadPlanner.VerifySha256(payload, new string('0', 64)));
+    }
+
+    [Fact]
+    public void MonitoringThresholdAndOnDemandTier_WorkAsExpected()
+    {
+        var rule = new ThresholdRule { Enabled = true, WarningThreshold = 75, CriticalThreshold = 85 };
+        Assert.Equal(ThresholdSeverity.Normal, rule.Evaluate(60));
+        Assert.Equal(ThresholdSeverity.Warning, rule.Evaluate(75));
+        Assert.Equal(ThresholdSeverity.Critical, rule.Evaluate(90));
+
+        var coordinator = new OnDemandSamplingCoordinator();
+        Assert.Equal(SamplingTier.PanelExpanded, coordinator.ResolveTier(false, true, true, true));
+        Assert.Equal(SamplingTier.FullscreenThrottled, coordinator.ResolveTier(true, false, true, true));
+        Assert.Equal(SamplingTier.TaskbarOnly, coordinator.ResolveTier(true, false, false, true));
+        Assert.False(coordinator.ShouldSamplePanelDetails(SamplingTier.TaskbarOnly));
+    }
+
+    [Fact]
+    public void LanguageResolverAndSearchCatalog_MatchExpectedBehavior()
+    {
+        Assert.Equal("zh-CN", AppLanguageResolver.ResolveCultureCode(AppLanguage.FollowSystem, new CultureInfo("zh-CN")));
+        Assert.Equal("en-US", AppLanguageResolver.ResolveCultureCode(AppLanguage.FollowSystem, new CultureInfo("en-US")));
+
+        var results = SettingsSearchCatalog.Search("频谱");
+        Assert.Contains(results, item => item.PageId == "Appearance.Spectrum");
+    }
+}
