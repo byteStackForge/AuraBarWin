@@ -42,8 +42,10 @@ repo, tag, body, token = sys.argv[1:5]
 base = f"https://gitee.com/api/v5/repos/{repo}/releases"
 try:
     with urllib.request.urlopen(f"{base}/tags/{urllib.parse.quote(tag)}?access_token={urllib.parse.quote(token)}") as resp:
-        print(json.load(resp)["id"])
-        sys.exit(0)
+        existing = json.load(resp)
+        if isinstance(existing, dict) and existing.get("id"):
+            print(existing["id"])
+            sys.exit(0)
 except urllib.error.HTTPError as e:
     if e.code != 404:
         raise
