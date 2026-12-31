@@ -726,28 +726,10 @@ public partial class SettingsWindow : Window
 
     private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
     {
-        var release = await _releaseChecker.FetchLatestReleaseAsync();
-        if (release is null)
+        if (System.Windows.Application.Current is App app)
         {
-            System.Windows.MessageBox.Show(this, "暂未获取到远程 Release（仓库尚未发布正式版本或网络受限）。", AppMetadata.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+            await app.RunManualUpdateCheckAsync();
         }
-
-        var decision = _updatePolicy.EvaluateRelease(
-            AppMetadata.Version,
-            release,
-            _store.Local.SkippedUpdateVersion,
-            _fullscreenDetector.IsFullscreenAppActive(),
-            _store.Portable.DeferUpdatesDuringFullscreen,
-            isManualCheck: true);
-
-        if (decision == UpdateDecision.PromptUser && System.Windows.Application.Current is App app)
-        {
-            app.ShowUpdatePromptWindow(release);
-            return;
-        }
-
-        System.Windows.MessageBox.Show(this, $"当前已是最新版本 v{AppMetadata.Version}。", AppMetadata.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OpenGitHubButton_Click(object sender, RoutedEventArgs e) => OpenUrl(AppMetadata.GitHubRepositoryUrl);

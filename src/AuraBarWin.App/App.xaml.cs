@@ -337,30 +337,95 @@ public partial class App : System.Windows.Application
         _settingsStore.UpdateLocal(c => c with { LastAutomaticUpdateCheckUtc = now });
         if (decision == UpdateDecision.PromptUser)
         {
-            ShowUpdatePromptWindow(release);
+            ShowUpdatePromptWindow(release, isAutomatic: true);
         }
     }
 
-    public void ShowUpdatePromptWindow(UpdateReleaseInfo release)
+    public void ShowUpdatePromptWindow(UpdateReleaseInfo release, bool isAutomatic)
+    {
+        var window = EnsureUpdateWindow();
+        if (window is null)
+        {
+            return;
+        }
+
+        window.ShowUpdateAvailable(release, isAutomatic);
+        window.Show();
+        window.Activate();
+    }
+
+    public async Task RunManualUpdateCheckAsync()
+    {
+        if (_releaseChecker is null || _settingsStore is null || _fullscreenDetector is null)
+        {
+            return;
+        }
+
+        var window = EnsureUpdateWindow();
+        if (window is null)
+        {
+            return;
+        }
+
+        using var cts = new CancellationTokenSource();
+        window.ShowChecking(cts);
+        window.Show();
+        window.Activate();
+
+        try
+        {
+            var release = await _releaseChecker.FetchLatestReleaseAsync(cts.Token);
+            if (!window.IsLoaded)
+            {
+                return;
+            }
+
+            if (release is null)
+            {
+                window.ShowFailed("检查更新失败", "无法连接到 Gitee 镜像或 GitHub，请检查网络或手动访问发布页。", allowRetry: false);
+                return;
+            }
+
+            var decision = _updatePolicy.EvaluateRelease(
+                AppMetadata.Version,
+                release,
+                _settingsStore.Local.SkippedUpdateVersion,
+                _fullscreenDetector.IsFullscreenAppActive(),
+                _settingsStore.Portable.DeferUpdatesDuringFullscreen,
+                isManualCheck: true);
+
+            if (decision == UpdateDecision.PromptUser)
+            {
+                window.ShowUpdateAvailable(release, isAutomatic: false);
+            }
+            else
+            {
+                window.ShowUpToDate(release);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private UpdateWindow? EnsureUpdateWindow()
     {
         if (_settingsStore is null || _inAppUpdater is null)
         {
-            return;
+            return null;
         }
 
         if (_updateWindow is not null && _updateWindow.IsLoaded)
         {
-            _updateWindow.Activate();
-            return;
+            return _updateWindow;
         }
 
         _updateWindow = new UpdateWindow(
-            release,
             _inAppUpdater,
             onSkipVersion: skipped => _settingsStore.UpdateLocal(c => c with { SkippedUpdateVersion = skipped }),
             onRequestShutdownForRestart: () => Dispatcher.Invoke(Shutdown));
         _updateWindow.Closed += (_, _) => _updateWindow = null;
-        _updateWindow.Show();
+        return _updateWindow;
     }
 
     private void ToggleStatusPanel()
