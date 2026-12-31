@@ -68,8 +68,16 @@ public static class UpdateDownloadPlanner
             }
         }
 
-        AddUnique(release.SourceName, primaryUrl);
-        AddUnique(release.SourceName == "Gitee" ? "GitHub" : "Gitee", fallbackUrl);
+        if (release.SourceName == "Gitee")
+        {
+            AddUnique("Gitee", primaryUrl);
+            AddUnique("GitHub", fallbackUrl);
+        }
+        else
+        {
+            AddUnique("Gitee", fallbackUrl);
+            AddUnique("GitHub", primaryUrl);
+        }
 
         if (!string.IsNullOrWhiteSpace(assetName) && !string.IsNullOrWhiteSpace(release.TagName))
         {
@@ -77,16 +85,8 @@ public static class UpdateDownloadPlanner
             var encodedAsset = Uri.EscapeDataString(assetName);
             var githubUrl = $"https://github.com/{githubSlug}/releases/download/{encodedTag}/{encodedAsset}";
             var giteeUrl = $"https://gitee.com/{giteeSlug}/releases/download/{encodedTag}/{encodedAsset}";
-            if (release.SourceName == "Gitee")
-            {
-                AddUnique("Gitee", giteeUrl);
-                AddUnique("GitHub", githubUrl);
-            }
-            else
-            {
-                AddUnique("GitHub", githubUrl);
-                AddUnique("Gitee", giteeUrl);
-            }
+            AddUnique("Gitee", giteeUrl);
+            AddUnique("GitHub", githubUrl);
         }
 
         return list;

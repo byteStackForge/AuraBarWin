@@ -13,23 +13,23 @@ public sealed class GitHubGiteeReleaseChecker(HttpClient? httpClient = null)
     public async Task<UpdateReleaseInfo?> FetchLatestReleaseAsync(CancellationToken cancellationToken = default)
     {
         using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var githubTask = TryFetchEndpointAsync(AppMetadata.GitHubLatestReleaseApiUrl, "GitHub", raceCts.Token);
+        var giteeTask = TryFetchEndpointAsync(AppMetadata.GiteeLatestReleaseApiUrl, "Gitee", raceCts.Token);
 
         var headStart = Task.Delay(StaggerDelay, raceCts.Token);
-        var first = await Task.WhenAny(githubTask, headStart).ConfigureAwait(false);
-        if (first == githubTask)
+        var first = await Task.WhenAny(giteeTask, headStart).ConfigureAwait(false);
+        if (first == giteeTask)
         {
-            var githubResult = await githubTask.ConfigureAwait(false);
-            if (githubResult is not null)
+            var giteeResult = await giteeTask.ConfigureAwait(false);
+            if (giteeResult is not null)
             {
-                return githubResult;
+                return giteeResult;
             }
 
-            return await TryFetchEndpointAsync(AppMetadata.GiteeLatestReleaseApiUrl, "Gitee", raceCts.Token).ConfigureAwait(false);
+            return await TryFetchEndpointAsync(AppMetadata.GitHubLatestReleaseApiUrl, "GitHub", raceCts.Token).ConfigureAwait(false);
         }
 
-        var giteeTask = TryFetchEndpointAsync(AppMetadata.GiteeLatestReleaseApiUrl, "Gitee", raceCts.Token);
-        var winner = await Task.WhenAny(githubTask, giteeTask).ConfigureAwait(false);
+        var githubTask = TryFetchEndpointAsync(AppMetadata.GitHubLatestReleaseApiUrl, "GitHub", raceCts.Token);
+        var winner = await Task.WhenAny(giteeTask, githubTask).ConfigureAwait(false);
         var winnerResult = await winner.ConfigureAwait(false);
         if (winnerResult is not null)
         {
@@ -37,7 +37,7 @@ public sealed class GitHubGiteeReleaseChecker(HttpClient? httpClient = null)
             return winnerResult;
         }
 
-        var remainingTask = winner == githubTask ? giteeTask : githubTask;
+        var remainingTask = winner == giteeTask ? githubTask : giteeTask;
         return await remainingTask.ConfigureAwait(false);
     }
 

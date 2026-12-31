@@ -161,8 +161,12 @@ public sealed class InAppWindowsUpdater(HttpClient? httpClient = null)
     private async Task<string?> TryFetchExpectedChecksumAsync(UpdateReleaseInfo release, bool useSetupInstaller, CancellationToken cancellationToken)
     {
         string?[] urls = useSetupInstaller
-            ? [release.PrimarySetupChecksumUrl, release.FallbackSetupChecksumUrl]
-            : [release.PrimaryPortableChecksumUrl, release.FallbackPortableChecksumUrl];
+            ? (release.SourceName == "Gitee"
+                ? [release.PrimarySetupChecksumUrl, release.FallbackSetupChecksumUrl]
+                : [release.FallbackSetupChecksumUrl, release.PrimarySetupChecksumUrl])
+            : (release.SourceName == "Gitee"
+                ? [release.PrimaryPortableChecksumUrl, release.FallbackPortableChecksumUrl]
+                : [release.FallbackPortableChecksumUrl, release.PrimaryPortableChecksumUrl]);
         foreach (var url in urls)
         {
             if (string.IsNullOrWhiteSpace(url))

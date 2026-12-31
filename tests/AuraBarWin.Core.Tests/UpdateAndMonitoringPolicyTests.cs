@@ -66,14 +66,15 @@ public sealed class UpdateAndMonitoringPolicyTests
 
         var portableUrls = UpdateDownloadPlanner.BuildCandidateAssetUrls(release, AppMetadata.GitHubSlug, AppMetadata.GiteeSlug, DistributionKind.PortableZip);
         Assert.Equal(2, portableUrls.Count);
-        Assert.Equal("GitHub", portableUrls[0].ChannelName);
-        Assert.Equal("Gitee", portableUrls[1].ChannelName);
-        Assert.Contains("gitee.com/Engineer-Shuaishuai/AuraBarWin/releases/download/1.0.1/AuraBarWin-1.0.1-Portable-win-x64.zip", portableUrls[1].Url);
+        Assert.Equal("Gitee", portableUrls[0].ChannelName);
+        Assert.Equal("GitHub", portableUrls[1].ChannelName);
+        Assert.Contains("gitee.com/Engineer-Shuaishuai/AuraBarWin/releases/download/1.0.1/AuraBarWin-1.0.1-Portable-win-x64.zip", portableUrls[0].Url);
 
         var setupUrls = UpdateDownloadPlanner.BuildCandidateAssetUrls(release, AppMetadata.GitHubSlug, AppMetadata.GiteeSlug, DistributionKind.InstalledSetup);
         Assert.Equal(2, setupUrls.Count);
-        Assert.Contains("AuraBarWin-1.0.1-Setup-win-x64.exe", setupUrls[0].Url);
-        Assert.Contains("gitee.com/Engineer-Shuaishuai/AuraBarWin/releases/download/1.0.1/AuraBarWin-1.0.1-Setup-win-x64.exe", setupUrls[1].Url);
+        Assert.Equal("Gitee", setupUrls[0].ChannelName);
+        Assert.Contains("gitee.com/Engineer-Shuaishuai/AuraBarWin/releases/download/1.0.1/AuraBarWin-1.0.1-Setup-win-x64.exe", setupUrls[0].Url);
+        Assert.Contains("github.com/byteStackForge/AuraBarWin/releases/download/1.0.1/AuraBarWin-1.0.1-Setup-win-x64.exe", setupUrls[1].Url);
 
         var payload = "AuraBarWin"u8.ToArray();
         var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)).ToLowerInvariant();
