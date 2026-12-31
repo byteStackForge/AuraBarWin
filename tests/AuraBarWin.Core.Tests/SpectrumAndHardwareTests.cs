@@ -18,16 +18,16 @@ public sealed class SpectrumAndHardwareTests
             sine[i] = MathF.Sin(2f * MathF.PI * 16f * i / sine.Length) * 0.8f;
         }
 
-        var activeBands = analyzer.ProcessSamples(sine, sensitivity: 1.0, smoothingFactor: 0.5, idleSuspendMs: 1000, nowUtc: start);
+        var activeBands = analyzer.ProcessSamples(sine, sensitivity: 1.0, attackFactor: 0.85, decayFactor: 0.5, idleSuspendMs: 1000, nowUtc: start);
         Assert.Equal(32, activeBands.Length);
         Assert.False(analyzer.IsSilentSuspended);
         Assert.Contains(activeBands, value => value > 0.1f);
 
         var silence = new float[512];
-        analyzer.ProcessSamples(silence, 1.0, 0.5, 1000, start.AddMilliseconds(100));
+        analyzer.ProcessSamples(silence, sensitivity: 1.0, attackFactor: 0.85, decayFactor: 0.5, idleSuspendMs: 1000, nowUtc: start.AddMilliseconds(100));
         Assert.False(analyzer.IsSilentSuspended);
 
-        var suspendedBands = analyzer.ProcessSamples(silence, 1.0, 0.5, 1000, start.AddMilliseconds(1200));
+        var suspendedBands = analyzer.ProcessSamples(silence, sensitivity: 1.0, attackFactor: 0.85, decayFactor: 0.5, idleSuspendMs: 1000, nowUtc: start.AddMilliseconds(1200));
         Assert.True(analyzer.IsSilentSuspended);
         Assert.All(suspendedBands, value => Assert.Equal(0f, value));
     }

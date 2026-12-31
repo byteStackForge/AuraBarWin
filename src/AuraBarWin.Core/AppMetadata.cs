@@ -10,7 +10,7 @@ public static class AppMetadata
 {
     public const string AppName = "AuraBarWin";
     public static string Version { get; } = ResolveRuntimeVersion();
-    public const string EditionBadge = "AcrylicGlass";
+    public const string EditionBadge = "DesktopSuite";
 
     private static string ResolveRuntimeVersion()
     {

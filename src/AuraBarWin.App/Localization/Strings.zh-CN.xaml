@@ -18,7 +18,6 @@
   <sys:String x:Key="Nav.Monitoring">监控与数据</sys:String>
   <sys:String x:Key="Nav.Monitoring.Sensors">系统监控</sys:String>
   <sys:String x:Key="Nav.Monitoring.Cadence">采集频率</sys:String>
-  <sys:String x:Key="Nav.StatusPanel">状态面板</sys:String>
   <sys:String x:Key="Nav.AppSettings">应用设置</sys:String>
   <sys:String x:Key="Nav.About">关于</sys:String>
 

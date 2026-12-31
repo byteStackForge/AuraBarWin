@@ -9,7 +9,7 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
 {
     private const int FftSize = 1024;
     private readonly object _sync = new();
-    private readonly SpectrumAnalyzer _analyzer = new(FftSize, 64);
+    private readonly SpectrumAnalyzer _analyzer = new(FftSize, 120);
     private readonly float[] _ringBuffer = new float[FftSize];
     private AudioSpectrumSettings _settings = new();
     private WasapiLoopbackCapture? _capture;
@@ -145,18 +145,32 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
             }
 
             wasSuspended = _analyzer.IsSilentSuspended;
+            var attackFactor = settings.AttackRate switch
+            {
+                SpectrumRatePreset.Fast => 0.85,
+                SpectrumRatePreset.Slow => 0.28,
+                _ => 0.55,
+            };
+            var decayFactor = settings.DecayRate switch
+            {
+                SpectrumRatePreset.Fast => 0.48,
+                SpectrumRatePreset.Slow => 0.12,
+                _ => 0.25,
+            };
             bands = _analyzer.ProcessSamples(
                 ordered,
                 settings.Sensitivity,
-                settings.SmoothingFactor,
+                attackFactor,
+                decayFactor,
                 settings.IdleSuspendMs,
-                now);
+                now,
+                settings.Mirror);
             isSuspended = _analyzer.IsSilentSuspended;
         }
 
         if (wasSuspended != isSuspended)
         {
-            SilenceStateChanged?.Invoke(isSuspended);
+            SilenceStateChanged?.Invoke(isSuspended && settings.FadeOutOnIdle);
         }
 
         if (!isSuspended || !wasSuspended)

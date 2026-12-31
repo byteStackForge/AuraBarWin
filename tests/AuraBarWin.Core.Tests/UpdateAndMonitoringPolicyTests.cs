@@ -98,12 +98,14 @@ public sealed class UpdateAndMonitoringPolicyTests
     }
 
     [Fact]
-    public void LanguageResolverAndSearchCatalog_MatchExpectedBehavior()
+    public void LanguageResolverAndPortableDefaults_MatchExpectedBehavior()
     {
         Assert.Equal("zh-CN", AppLanguageResolver.ResolveCultureCode(AppLanguage.FollowSystem, new CultureInfo("zh-CN")));
         Assert.Equal("en-US", AppLanguageResolver.ResolveCultureCode(AppLanguage.FollowSystem, new CultureInfo("en-US")));
 
-        var results = SettingsSearchCatalog.Search("频谱");
-        Assert.Contains(results, item => item.PageId == "Appearance.Spectrum");
+        var defaults = PortableSettingsSnapshot.CreateDefault();
+        Assert.Equal(120, defaults.AudioSpectrum.BarCount);
+        Assert.Equal(20, defaults.ThemeSwitch.DarkStartHour);
+        Assert.Equal(MonitorBarClickAction.None, defaults.MonitorBar.ClickAction);
     }
 }

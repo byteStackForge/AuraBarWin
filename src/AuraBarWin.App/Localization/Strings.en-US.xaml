@@ -18,7 +18,6 @@
   <sys:String x:Key="Nav.Monitoring">Monitoring &amp; Data</sys:String>
   <sys:String x:Key="Nav.Monitoring.Sensors">System Monitor</sys:String>
   <sys:String x:Key="Nav.Monitoring.Cadence">Sampling Cadence</sys:String>
-  <sys:String x:Key="Nav.StatusPanel">Status Panel</sys:String>
   <sys:String x:Key="Nav.AppSettings">App Settings</sys:String>
   <sys:String x:Key="Nav.About">About</sys:String>
 

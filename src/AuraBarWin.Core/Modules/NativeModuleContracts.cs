@@ -23,26 +23,19 @@ public interface ITaskbarMonitorBarService : IDisposable
     void DetachFromTaskbar();
 }
 
-public sealed record AudioEndpointInfo(string Id, string FriendlyName, bool IsDefault, int VolumePercent, bool IsMuted);
-
-public sealed record AudioSessionInfo(int ProcessId, string DisplayName, int VolumePercent, bool IsMuted);
-
-public interface IAudioControlService : IDisposable
-{
-    IReadOnlyList<AudioEndpointInfo> GetOutputDevices();
-    void SetDefaultOutputDevice(string deviceId);
-    void SetMasterVolume(int percent);
-    void SetMasterMute(bool muted);
-    IReadOnlyList<AudioSessionInfo> GetActiveSessions();
-    void SetSessionVolume(int processId, int percent);
-}
-
-public sealed record DisplayBrightnessInfo(string DeviceId, string FriendlyName, int BrightnessPercent, bool IsInternalPanel);
+public sealed record DisplayBrightnessInfo(
+    string DeviceId,
+    string FriendlyName,
+    int BrightnessPercent,
+    bool IsInternalPanel,
+    string CommunicationMethod = "DDC/CI",
+    bool IsSupported = true);
 
 public interface IDisplayBrightnessService : IDisposable
 {
     IReadOnlyList<DisplayBrightnessInfo> GetDisplays();
     Task SetBrightnessAsync(string deviceId, int percent, CancellationToken cancellationToken = default);
+    void TurnOffDisplays();
 }
 
 public interface IFullscreenDetector

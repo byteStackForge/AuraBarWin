@@ -1,5 +1,7 @@
 # AuraBarWin 架构设计文档
 
+> **1.1.0 实现范围更新**：当前版本以 TranslucentTB、Fountain of Colors、TrafficMonitor、Auto Dark Mode 和 Twinkle Tray 的原版功能为复刻目标，已取消独立状态面板、EarTrumpet 音频混音和无关的视觉增强项。设置中心改为无搜索的分组分类；保留下文所述的跨平台 Core、Windows Native、WPF App 分层、配置方案、JSON 迁移和 Gitee 优先应用内更新机制。
+
 > **目标**：为 Windows 10（并兼容 Windows 11）打造一款单进程、低内存、可高度自定义且配置高度集中的任务栏增强与系统控制中心，以 1 个原生应用替代 `TrafficMonitor` + `Twinkle Tray` + `EarTrumpet` + `Rainmeter 频谱` + `TranslucentTB` 五件套，并继承 macOS 端 `StatusTrio` 的视觉质感与设置体验。
 
 ---

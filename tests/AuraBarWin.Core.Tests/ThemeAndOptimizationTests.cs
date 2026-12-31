@@ -43,4 +43,20 @@ public sealed class ThemeAndOptimizationTests
         Assert.Contains("enable-ssd-trim", ids);
         Assert.Contains("unlock-netplwiz-autologon", ids);
     }
+
+    [Fact]
+    public void ThemeScheduleResolver_CanFollowWindowsNightLightState()
+    {
+        var settings = new ThemeSwitchSettings
+        {
+            WindowsMode = ThemeModePolicy.Scheduled,
+            AppMode = AppThemeModePolicy.FollowWindows,
+            ScheduleSource = ThemeScheduleSource.FollowWindowsNightLight,
+        };
+
+        var enabled = ThemeScheduleResolver.Resolve(settings, new TimeOnly(12, 0), windowsNightLightEnabled: true);
+        var disabled = ThemeScheduleResolver.Resolve(settings, new TimeOnly(12, 0), windowsNightLightEnabled: false);
+        Assert.False(enabled.SystemUsesLightTheme);
+        Assert.True(disabled.SystemUsesLightTheme);
+    }
 }

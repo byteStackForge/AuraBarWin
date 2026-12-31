@@ -27,23 +27,24 @@ public partial class App : System.Windows.Application
     private Win10SystemOptimizerService? _optimizerService;
     private Win32FullscreenDetector? _fullscreenDetector;
     private WasapiLoopbackSpectrumService? _spectrumService;
-    private WasapiAudioControlService? _audioService;
     private WindowsDisplayBrightnessService? _brightnessService;
     private WindowsHardwareMonitorService? _hardwareService;
     private GitHubGiteeReleaseChecker? _releaseChecker;
     private InAppWindowsUpdater? _inAppUpdater;
     private TaskbarSpectrumWindow? _spectrumWindow;
     private TaskbarMonitorBarWindow? _monitorBarWindow;
-    private StatusPanelWindow? _statusPanelWindow;
+    private BrightnessPopupWindow? _brightnessPopupWindow;
     private SettingsWindow? _settingsWindow;
     private UpdateWindow? _updateWindow;
+    private Forms.ContextMenuStrip? _trayMenu;
     private DispatcherTimer? _samplingTimer;
     private DispatcherTimer? _autoUpdateTimer;
+    private DispatcherTimer? _brightnessScheduleTimer;
     private readonly OnDemandSamplingCoordinator _samplingCoordinator = new();
     private readonly UpdateCheckPolicy _updatePolicy = new();
     private HardwareSnapshot _latestSnapshot = new();
-    private bool _isPanelExpanded;
     private int _tickCounter;
+    private DateTimeOffset _lastAlertUtc = DateTimeOffset.MinValue;
     private PortableSettingsSnapshot? _appliedPortable;
     private LocalMachineSettings? _appliedLocal;
 
@@ -67,10 +68,9 @@ public partial class App : System.Windows.Application
             _settingsStore = new AppSettingsStore(startupService);
             _fullscreenDetector = new Win32FullscreenDetector();
             _taskbarService = new Win10TaskbarAppearanceService();
-            _themeSwitchService = new WindowsThemeSwitchService();
+            _themeSwitchService = new WindowsThemeSwitchService(_fullscreenDetector);
             _optimizerService = new Win10SystemOptimizerService();
             _spectrumService = new WasapiLoopbackSpectrumService(_fullscreenDetector);
-            _audioService = new WasapiAudioControlService();
             _brightnessService = new WindowsDisplayBrightnessService();
             _hardwareService = new WindowsHardwareMonitorService();
             _releaseChecker = new GitHubGiteeReleaseChecker();
@@ -78,18 +78,11 @@ public partial class App : System.Windows.Application
 
             _spectrumWindow = new TaskbarSpectrumWindow();
             _monitorBarWindow = new TaskbarMonitorBarWindow();
-            _statusPanelWindow = new StatusPanelWindow(_settingsStore, _audioService, _brightnessService, ShowSettingsWindow);
+            _brightnessPopupWindow = new BrightnessPopupWindow(_settingsStore, _brightnessService, ShowSettingsWindow);
 
             _monitorBarWindow.Clicked += HandleMonitorBarClicked;
-            _monitorBarWindow.WheelScrolled += HandleMonitorWheelScroll;
-            _statusPanelWindow.PanelVisibilityChanged += expanded =>
-            {
-                _isPanelExpanded = expanded;
-                if (expanded)
-                {
-                    SampleHardwareTick();
-                }
-            };
+            _themeSwitchService.ThemeSwitched += isLight =>
+                Dispatcher.BeginInvoke(() => ShowBalloon("自动暗模式", isLight ? "已自动切换至浅色主题。" : "已自动切换至深色主题。"));
 
             _spectrumService.BandsUpdated += bands =>
                 Dispatcher.BeginInvoke(() => _spectrumWindow?.UpdateBands(bands));
@@ -97,7 +90,9 @@ public partial class App : System.Windows.Application
                 Dispatcher.BeginInvoke(() => _spectrumWindow?.SetSilenceSuspended(suspended));
 
             ApplyAllSettings();
+            RestoreStartupBrightnessIfConfigured();
             StartSamplingLoop();
+            StartBrightnessScheduleLoop();
             StartAutomaticUpdateLoop();
 
             _settingsStore.SettingsChanged += OnSettingsChanged;
@@ -163,9 +158,14 @@ public partial class App : System.Windows.Application
             _themeSwitchService?.Apply(nextPortable.ThemeSwitch, forceApply: prevPortable is not null);
         }
 
-        if (prevPortable is null || prevPortable.AudioBrightness.DdcDebounceMs != nextPortable.AudioBrightness.DdcDebounceMs)
+        if (prevPortable is null || prevPortable.DisplayBrightness != nextPortable.DisplayBrightness)
         {
-            _brightnessService?.SetDebounceMs(nextPortable.AudioBrightness.DdcDebounceMs);
+            _brightnessService?.Configure(nextPortable.DisplayBrightness);
+        }
+
+        if (_trayIcon is not null)
+        {
+            _trayIcon.ContextMenuStrip = nextPortable.TrayRightClickAction == TrayRightClickAction.ShowContextMenu ? _trayMenu : null;
         }
 
         if (prevLocal is null || prevLocal.HardwareSensorDriverEnabled != nextLocal.HardwareSensorDriverEnabled)
@@ -182,6 +182,7 @@ public partial class App : System.Windows.Application
 
         if (prevPortable is null || prevPortable.MonitorBar != nextPortable.MonitorBar)
         {
+            _hardwareService?.Configure(nextPortable.MonitorBar);
             _monitorBarWindow?.ApplySettings(nextPortable.MonitorBar);
             if (_samplingTimer is not null)
             {
@@ -202,8 +203,8 @@ public partial class App : System.Windows.Application
 
         switch (_settingsStore.Portable.MonitorBar.ClickAction)
         {
-            case MonitorBarClickAction.OpenStatusPanel:
-                ToggleStatusPanel();
+            case MonitorBarClickAction.OpenBrightnessPopup:
+                ToggleBrightnessPopup();
                 break;
             case MonitorBarClickAction.OpenSettings:
                 ShowSettingsWindow();
@@ -232,7 +233,7 @@ public partial class App : System.Windows.Application
         _tickCounter++;
         var tier = _samplingCoordinator.ResolveTier(
             _settingsStore.Portable.MonitorBar.Enabled,
-            _isPanelExpanded,
+            false,
             _fullscreenDetector.IsFullscreenAppActive(),
             _settingsStore.Portable.MonitorBar.ThrottleInFullscreen);
 
@@ -246,45 +247,102 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var includeDetails = _samplingCoordinator.ShouldSamplePanelDetails(tier);
-        _latestSnapshot = _hardwareService.Sample(includeDetails);
+        _latestSnapshot = _hardwareService.Sample(includePanelDetails: false);
         _monitorBarWindow?.UpdateSnapshot(_latestSnapshot);
+        CheckThresholdAlerts(_latestSnapshot);
         if (!_fullscreenDetector.IsFullscreenAppActive())
         {
             _monitorBarWindow?.KeepOnTopOfTaskbar();
             _spectrumWindow?.KeepOnTopOfTaskbar();
         }
-        if (_isPanelExpanded)
+    }
+
+    private void CheckThresholdAlerts(HardwareSnapshot snapshot)
+    {
+        if (_settingsStore is null || !_settingsStore.Portable.MonitorBar.EnableTempAlert)
         {
-            _statusPanelWindow?.UpdateHardwareSnapshot(_latestSnapshot);
+            return;
+        }
+
+        if ((DateTimeOffset.UtcNow - _lastAlertUtc).TotalMinutes < 5)
+        {
+            return;
+        }
+
+        var cfg = _settingsStore.Portable.MonitorBar;
+        if (snapshot.CpuTemperatureC.HasValue && snapshot.CpuTemperatureC.Value >= cfg.CpuTempAlertThreshold)
+        {
+            _lastAlertUtc = DateTimeOffset.UtcNow;
+            ShowBalloon("硬件温度提醒", $"CPU 当前温度 {snapshot.CpuTemperatureC.Value:0}°C，已超过阈值 {cfg.CpuTempAlertThreshold}°C。");
+            return;
+        }
+
+        if (snapshot.GpuTemperatureC.HasValue && snapshot.GpuTemperatureC.Value >= cfg.GpuTempAlertThreshold)
+        {
+            _lastAlertUtc = DateTimeOffset.UtcNow;
+            ShowBalloon("硬件温度提醒", $"显卡当前温度 {snapshot.GpuTemperatureC.Value:0}°C，已超过阈值 {cfg.GpuTempAlertThreshold}°C。");
+            return;
+        }
+
+        if (snapshot.MemoryUsagePercent >= cfg.MemoryAlertThreshold)
+        {
+            _lastAlertUtc = DateTimeOffset.UtcNow;
+            ShowBalloon("内存占用提醒", $"当前内存占用 {snapshot.MemoryUsagePercent:0}%，已超过阈值 {cfg.MemoryAlertThreshold}%。");
         }
     }
 
-    private void HandleMonitorWheelScroll(int stepSign, bool shiftHeld)
+    private void RestoreStartupBrightnessIfConfigured()
     {
-        if (_settingsStore is null)
+        if (_settingsStore is null || _brightnessService is null || !_settingsStore.Portable.DisplayBrightness.RestoreOnStartup)
         {
             return;
         }
 
-        var audioSettings = _settingsStore.Portable.AudioBrightness;
-        var shouldAdjustBrightness =
-            (audioSettings.BrightnessScrollMode == ScrollWheelTriggerMode.HoldShiftToAdjust && shiftHeld) ||
-            (audioSettings.BrightnessScrollMode == ScrollWheelTriggerMode.DirectHover && !shiftHeld && audioSettings.VolumeScrollMode != ScrollWheelTriggerMode.DirectHover);
-
-        if (shouldAdjustBrightness && _brightnessService is not null)
+        foreach (var (deviceId, level) in _settingsStore.Portable.DisplayBrightness.LastSavedBrightness)
         {
-            _ = _brightnessService.AdjustAllDisplaysAsync(stepSign * audioSettings.BrightnessStepPercent);
-            return;
+            _ = _brightnessService.SetBrightnessAsync(deviceId, level);
         }
+    }
 
-        var shouldAdjustVolume =
-            (audioSettings.VolumeScrollMode == ScrollWheelTriggerMode.DirectHover && !shiftHeld) ||
-            (audioSettings.VolumeScrollMode == ScrollWheelTriggerMode.HoldShiftToAdjust && shiftHeld);
-
-        if (shouldAdjustVolume && _audioService is not null)
+    private void StartBrightnessScheduleLoop()
+    {
+        _brightnessScheduleTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _brightnessScheduleTimer.Tick += (_, _) =>
         {
-            _audioService.AdjustMasterVolume(stepSign * audioSettings.VolumeStepPercent);
+            if (_settingsStore is null || _brightnessService is null || !_settingsStore.Portable.DisplayBrightness.ScheduleEnabled)
+            {
+                return;
+            }
+
+            var cfg = _settingsStore.Portable.DisplayBrightness;
+            var now = DateTime.Now;
+            if (now.Minute != 0)
+            {
+                return;
+            }
+
+            int? targetLevel = now.Hour == cfg.DayStartHour ? cfg.DayBrightness
+                : now.Hour == cfg.NightStartHour ? cfg.NightBrightness
+                : null;
+            if (targetLevel.HasValue)
+            {
+                foreach (var display in _brightnessService.GetDisplays().Where(d => d.IsSupported))
+                {
+                    _ = _brightnessService.SetBrightnessAsync(display.DeviceId, targetLevel.Value);
+                }
+            }
+        };
+        _brightnessScheduleTimer.Start();
+    }
+
+    private void ShowBalloon(string title, string text)
+    {
+        try
+        {
+            _trayIcon?.ShowBalloonTip(3000, title, text, Forms.ToolTipIcon.Info);
+        }
+        catch
+        {
         }
     }
 
@@ -428,15 +486,16 @@ public partial class App : System.Windows.Application
         return _updateWindow;
     }
 
-    private void ToggleStatusPanel()
+    private void ToggleBrightnessPopup()
     {
-        _statusPanelWindow?.TogglePanel(_latestSnapshot);
+        _brightnessPopupWindow?.TogglePopup();
     }
 
     private void InitializeTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("打开状态面板 / Status Panel", null, (_, _) => ToggleStatusPanel());
+        _trayMenu = menu;
+        menu.Items.Add("调整显示器亮度 / Brightness", null, (_, _) => ToggleBrightnessPopup());
         menu.Items.Add("打开设置中心 / Settings", null, (_, _) => ShowSettingsWindow());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出 / Exit", null, (_, _) => Shutdown());
@@ -446,17 +505,54 @@ public partial class App : System.Windows.Application
             Icon = LoadAppTrayIcon(),
             Text = $"{AppMetadata.AppName} v{AppMetadata.Version}",
             Visible = true,
-            ContextMenuStrip = menu,
+            ContextMenuStrip = _settingsStore?.Portable.TrayRightClickAction == TrayRightClickAction.ShowContextMenu ? menu : null,
         };
 
         _trayIcon.MouseClick += (_, args) =>
         {
             if (args.Button == Forms.MouseButtons.Left)
             {
-                ToggleStatusPanel();
+                ToggleBrightnessPopup();
+            }
+            else if (args.Button == Forms.MouseButtons.Right)
+            {
+                HandleTrayRightClickAction();
             }
         };
         _trayIcon.DoubleClick += (_, _) => ShowSettingsWindow();
+    }
+
+    private void HandleTrayRightClickAction()
+    {
+        if (_settingsStore is null)
+        {
+            return;
+        }
+
+        switch (_settingsStore.Portable.TrayRightClickAction)
+        {
+            case TrayRightClickAction.OpenSettings:
+                ShowSettingsWindow();
+                break;
+            case TrayRightClickAction.ToggleSpectrum:
+                _settingsStore.UpdatePortable(current => current with
+                {
+                    AudioSpectrum = current.AudioSpectrum with { Enabled = !current.AudioSpectrum.Enabled },
+                });
+                break;
+            case TrayRightClickAction.ToggleDarkMode:
+                _settingsStore.UpdatePortable(current => current with
+                {
+                    ThemeSwitch = current.ThemeSwitch with
+                    {
+                        Enabled = true,
+                        WindowsMode = current.ThemeSwitch.WindowsMode == ThemeModePolicy.AlwaysLight
+                            ? ThemeModePolicy.AlwaysDark
+                            : ThemeModePolicy.AlwaysLight,
+                    },
+                });
+                break;
+        }
     }
 
     private static Icon LoadAppTrayIcon()
@@ -522,14 +618,21 @@ public partial class App : System.Windows.Application
 
     private void ShowSettingsWindow()
     {
-        if (_settingsStore is null || _fullscreenDetector is null || _releaseChecker is null || _optimizerService is null)
+        if (_settingsStore is null || _fullscreenDetector is null || _releaseChecker is null || _optimizerService is null || _brightnessService is null || _themeSwitchService is null)
         {
             return;
         }
 
         if (_settingsWindow is null || !_settingsWindow.IsLoaded)
         {
-            _settingsWindow = new SettingsWindow(_settingsStore, _fullscreenDetector, _releaseChecker, _optimizerService);
+            _settingsWindow = new SettingsWindow(
+                _settingsStore,
+                _fullscreenDetector,
+                _releaseChecker,
+                _optimizerService,
+                _brightnessService,
+                _themeSwitchService,
+                () => _latestSnapshot);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
             return;
@@ -542,11 +645,11 @@ public partial class App : System.Windows.Application
     {
         _samplingTimer?.Stop();
         _autoUpdateTimer?.Stop();
+        _brightnessScheduleTimer?.Stop();
         _spectrumWindow?.Close();
         _monitorBarWindow?.Close();
-        _statusPanelWindow?.Close();
+        _brightnessPopupWindow?.Close();
         _spectrumService?.Dispose();
-        _audioService?.Dispose();
         _brightnessService?.Dispose();
         _hardwareService?.Dispose();
         _themeSwitchService?.Dispose();

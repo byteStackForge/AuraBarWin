@@ -1,0 +1,244 @@
+using System.Windows;
+using System.Windows.Controls;
+using AuraBarWin.Core.Settings;
+
+namespace AuraBarWin.App.Views;
+
+public partial class SettingsWindow
+{
+    private static readonly (string Tag, string Text)[] AccentModeOptions =
+    [
+        ("Normal", "正常"),
+        ("Clear", "透明"),
+        ("Opaque", "不透明"),
+        ("Blur", "模糊"),
+        ("Acrylic", "亚克力"),
+    ];
+
+    private void SetToggle(string key, bool value) => Control<System.Windows.Controls.CheckBox>(key).IsChecked = value;
+    private bool GetToggle(string key) => Control<System.Windows.Controls.CheckBox>(key).IsChecked == true;
+    private void SetText(string key, string? value) => Control<TextBox>(key).Text = value ?? string.Empty;
+    private string GetText(string key) => Control<TextBox>(key).Text.Trim();
+    private void SetCombo(string key, string? tag) => SelectComboByTag(Control<ComboBox>(key), tag);
+    private string? GetCombo(string key) => SelectedTag(Control<ComboBox>(key));
+
+    private void SetSlider(string key, double value, string display)
+    {
+        Control<Slider>(key).Value = value;
+        Control<TextBlock>($"{key}.text").Text = display;
+    }
+
+    private double GetSlider(string key) => Control<Slider>(key).Value;
+
+    private UIElement BuildTaskbarPage()
+    {
+        var page = CreatePage();
+        page.Children.Add(CreateCard(
+            CreateToggleRow("taskbar.enabled", "启用透明任务栏", "完全复刻 TranslucentTB 的动态状态、颜色和透明度。", (_, _) => ApplyTaskbarSettings()),
+            CreateDivider(),
+            CreateComboRow("taskbar.normal.mode", "常规状态样式", "桌面没有最大化窗口、开始菜单或搜索界面时生效。", AccentModeOptions, (_, _) => ApplyTaskbarSettings()),
+            CreateTextRow("taskbar.normal.color", "常规状态颜色", "6 位 RGB 十六进制，例如 000000。", (_, _) => ApplyTaskbarSettings(), 140),
+            CreateSliderRow("taskbar.normal.opacity", "常规状态不透明度", "0 为完全透明，255 为完全不透明。", 0, 255, 1, (_, _) => ApplyTaskbarSettings()),
+            CreateComboRow("taskbar.peek.mode", "显示桌面预览按钮", "控制任务栏最右侧「显示桌面」按钮。", [
+                ("Always", "总是显示"),
+                ("Dynamic", "动态（透明时隐藏）"),
+                ("Never", "从不显示"),
+            ], (_, _) => ApplyTaskbarSettings()),
+            CreateToggleRow("taskbar.peek.onlymain", "仅考虑主显示器", "动态显示桌面预览按钮时仅参考主屏状态。", (_, _) => ApplyTaskbarSettings()),
+            CreateToggleRow("taskbar.secondary", "同步副显示器任务栏", "将当前样式同步到所有副屏任务栏。", (_, _) => ApplyTaskbarSettings())));
+
+        var maximizedCard = CreateDynamicRuleCard("maximized", "窗口最大化", "窗口最大化时切换样式；支持 Aero Peek 时恢复常规。", "dynamic-ws");
+        ((StackPanel)maximizedCard.Child).Children.Add(CreateToggleRow("taskbar.maximized.regularpeek", "Aero Peek 时恢复常规样式", "鼠标停留在显示桌面预览按钮时，临时按常规状态渲染。", (_, _) => ApplyTaskbarSettings()));
+        page.Children.Add(maximizedCard);
+        page.Children.Add(CreateDynamicRuleCard("start", "打开开始菜单", "开始菜单打开时应用独立样式。", "dynamic-start"));
+        page.Children.Add(CreateDynamicRuleCard("search", "打开小娜 / 搜索", "Windows 搜索界面打开时应用独立样式。", "dynamic-cortana"));
+        page.Children.Add(CreateDynamicRuleCard("taskview", "打开时间轴 / 任务视图", "任务视图打开时应用独立样式。", "dynamic-timeline"));
+        return page;
+    }
+
+    private Border CreateDynamicRuleCard(string id, string title, string description, string sourceName)
+    {
+        return CreateCard(
+            CreateNote($"{title}（对应 TranslucentTB {sourceName}）：{description}"),
+            CreateToggleRow($"rule.{id}.enabled", $"启用{title}动态规则", string.Empty, (_, _) => ApplyTaskbarSettings()),
+            CreateComboRow($"rule.{id}.mode", "任务栏样式", string.Empty, AccentModeOptions, (_, _) => ApplyTaskbarSettings()),
+            CreateTextRow($"rule.{id}.color", "颜色", "6 位 RGB 十六进制。", (_, _) => ApplyTaskbarSettings(), 140),
+            CreateSliderRow($"rule.{id}.opacity", "不透明度", "0–255。", 0, 255, 1, (_, _) => ApplyTaskbarSettings()));
+    }
+
+    private void SyncTaskbarControls()
+    {
+        var settings = _store.Portable.TaskbarAppearance;
+        SetToggle("taskbar.enabled", settings.Enabled);
+        SetCombo("taskbar.normal.mode", settings.NormalState.ToString());
+        SetText("taskbar.normal.color", settings.NormalColorHex);
+        SetSlider("taskbar.normal.opacity", settings.NormalOpacity, settings.NormalOpacity.ToString());
+        SetCombo("taskbar.peek.mode", settings.PeekButtonMode.ToString());
+        SetToggle("taskbar.peek.onlymain", settings.PeekOnlyMainMonitor);
+        SetToggle("taskbar.secondary", settings.ApplyToSecondaryMonitors);
+        SetToggle("taskbar.maximized.regularpeek", settings.RegularOnAeroPeek);
+        SyncDynamicRule("maximized", settings.MaximizedWindow);
+        SyncDynamicRule("start", settings.StartMenuOpen);
+        SyncDynamicRule("search", settings.SearchOpen);
+        SyncDynamicRule("taskview", settings.TaskViewOpen);
+    }
+
+    private void SyncDynamicRule(string id, DynamicTaskbarRule rule)
+    {
+        SetToggle($"rule.{id}.enabled", rule.Enabled);
+        SetCombo($"rule.{id}.mode", rule.Mode.ToString());
+        SetText($"rule.{id}.color", rule.ColorHex);
+        SetSlider($"rule.{id}.opacity", rule.Opacity, rule.Opacity.ToString());
+    }
+
+    private DynamicTaskbarRule ReadDynamicRule(string id, DynamicTaskbarRule fallback)
+    {
+        return fallback with
+        {
+            Enabled = GetToggle($"rule.{id}.enabled"),
+            Mode = Enum.Parse<TaskbarAccentMode>(GetCombo($"rule.{id}.mode") ?? fallback.Mode.ToString()),
+            ColorHex = GetText($"rule.{id}.color"),
+            Opacity = (int)GetSlider($"rule.{id}.opacity"),
+        };
+    }
+
+    private void ApplyTaskbarSettings()
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        var current = _store.Portable.TaskbarAppearance;
+        Control<TextBlock>("taskbar.normal.opacity.text").Text = ((int)GetSlider("taskbar.normal.opacity")).ToString();
+        foreach (var id in new[] { "maximized", "start", "search", "taskview" })
+        {
+            Control<TextBlock>($"rule.{id}.opacity.text").Text = ((int)GetSlider($"rule.{id}.opacity")).ToString();
+        }
+
+        _store.UpdatePortable(snapshot => snapshot with
+        {
+            TaskbarAppearance = current with
+            {
+                Enabled = GetToggle("taskbar.enabled"),
+                NormalState = Enum.Parse<TaskbarAccentMode>(GetCombo("taskbar.normal.mode") ?? current.NormalState.ToString()),
+                NormalColorHex = GetText("taskbar.normal.color"),
+                NormalOpacity = (int)GetSlider("taskbar.normal.opacity"),
+                PeekButtonMode = Enum.Parse<AeroPeekButtonMode>(GetCombo("taskbar.peek.mode") ?? current.PeekButtonMode.ToString()),
+                PeekOnlyMainMonitor = GetToggle("taskbar.peek.onlymain"),
+                ApplyToSecondaryMonitors = GetToggle("taskbar.secondary"),
+                RegularOnAeroPeek = GetToggle("taskbar.maximized.regularpeek"),
+                MaximizedWindow = ReadDynamicRule("maximized", current.MaximizedWindow),
+                StartMenuOpen = ReadDynamicRule("start", current.StartMenuOpen),
+                SearchOpen = ReadDynamicRule("search", current.SearchOpen),
+                TaskViewOpen = ReadDynamicRule("taskview", current.TaskViewOpen),
+            },
+        });
+    }
+
+    private UIElement BuildSpectrumPage()
+    {
+        var page = CreatePage();
+        page.Children.Add(CreateCard(
+            CreateToggleRow("spectrum.enabled", "启用音频频谱", "替代 Rainmeter + Fountain of Colors，默认 120 根频谱柱。", (_, _) => ApplySpectrumSettings()),
+            CreateDivider(),
+            CreateComboRow("spectrum.alignment", "频谱位置", "自定义坐标采用任务栏左侧为起点的 DIP 偏移。", [
+                ("CustomOffset", "自定义偏移"),
+                ("TaskbarLeftIdleArea", "任务栏左侧空闲区"),
+                ("TaskbarCenter", "任务栏居中"),
+            ], (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.offset", "自定义 X 坐标", "仅自定义偏移模式生效。", 0, 900, 5, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.opacity", "整体透明度", "与 Fountain of Colors 透明度设置对应。", 20, 100, 5, (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.pause.fullscreen", "全屏游戏时自动暂停", "避免频谱覆盖游戏画面。", (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.fade.idle", "静音时淡出并休眠", "静音持续 1.5 秒后停止 FFT 与绘制，降低 CPU 占用。", (_, _) => ApplySpectrumSettings())));
+
+        page.Children.Add(CreateCard(
+            CreateNote("频段、外观与动画：参数与原 Fountain of Colors 设置面板一一对应。"),
+            CreateSliderRow("spectrum.count", "频谱柱数量", "推荐 80–120。", 16, 160, 4, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.width", "柱体厚度", "每根频谱柱宽度（DIP）。", 1, 12, 0.5, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.gap", "柱体间距", "相邻频谱柱之间的空隙。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.height", "最大高度", "任务栏内允许的最大柱体高度。", 12, 40, 1, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.sensitivity", "灵敏度", "提高低声压音乐的频谱响应。", 0.2, 3, 0.1, (_, _) => ApplySpectrumSettings()),
+            CreateComboRow("spectrum.attack", "Attack rate", "频谱上升速度。", [
+                ("Fast", "Fast"),
+                ("Medium", "Medium"),
+                ("Slow", "Slow"),
+            ], (_, _) => ApplySpectrumSettings()),
+            CreateComboRow("spectrum.decay", "Decay rate", "频谱回落速度。", [
+                ("Fast", "Fast"),
+                ("Medium", "Medium"),
+                ("Slow", "Slow"),
+            ], (_, _) => ApplySpectrumSettings()),
+            CreateTextRow("spectrum.color.primary", "主颜色", "ARGB 或 RGB 十六进制，如 FFFFFFFF。", (_, _) => ApplySpectrumSettings(), 140),
+            CreateTextRow("spectrum.color.secondary", "渐变第二颜色", "启用渐变时生效。", (_, _) => ApplySpectrumSettings(), 140),
+            CreateToggleRow("spectrum.gradient", "启用双色渐变", "使用主颜色与第二颜色绘制纵向渐变。", (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.mirror", "Mirror（左右镜像）", "反转频段从左到右的排列顺序。", (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.invert", "Invert（上下翻转）", "让频谱柱从任务栏顶部向下生长。", (_, _) => ApplySpectrumSettings())));
+        return page;
+    }
+
+    private void SyncSpectrumControls()
+    {
+        var settings = _store.Portable.AudioSpectrum;
+        SetToggle("spectrum.enabled", settings.Enabled);
+        SetCombo("spectrum.alignment", settings.Alignment.ToString());
+        SetSlider("spectrum.offset", settings.CustomOffsetX, $"{settings.CustomOffsetX:0}");
+        SetSlider("spectrum.opacity", settings.OpacityPercent, $"{settings.OpacityPercent:0}%");
+        SetToggle("spectrum.pause.fullscreen", settings.PauseInFullscreen);
+        SetToggle("spectrum.fade.idle", settings.FadeOutOnIdle);
+        SetSlider("spectrum.count", settings.BarCount, settings.BarCount.ToString());
+        SetSlider("spectrum.width", settings.BarWidth, $"{settings.BarWidth:0.0}");
+        SetSlider("spectrum.gap", settings.BarGap, $"{settings.BarGap:0.0}");
+        SetSlider("spectrum.height", settings.MaxHeight, $"{settings.MaxHeight:0}px");
+        SetSlider("spectrum.sensitivity", settings.Sensitivity, $"{settings.Sensitivity:0.0}x");
+        SetCombo("spectrum.attack", settings.AttackRate.ToString());
+        SetCombo("spectrum.decay", settings.DecayRate.ToString());
+        SetText("spectrum.color.primary", settings.PrimaryColorHex);
+        SetText("spectrum.color.secondary", settings.SecondaryColorHex);
+        SetToggle("spectrum.gradient", settings.UseGradient);
+        SetToggle("spectrum.mirror", settings.Mirror);
+        SetToggle("spectrum.invert", settings.InvertVertical);
+    }
+
+    private void ApplySpectrumSettings()
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        var current = _store.Portable.AudioSpectrum;
+        Control<TextBlock>("spectrum.offset.text").Text = $"{GetSlider("spectrum.offset"):0}";
+        Control<TextBlock>("spectrum.opacity.text").Text = $"{GetSlider("spectrum.opacity"):0}%";
+        Control<TextBlock>("spectrum.count.text").Text = $"{(int)GetSlider("spectrum.count")}";
+        Control<TextBlock>("spectrum.width.text").Text = $"{GetSlider("spectrum.width"):0.0}";
+        Control<TextBlock>("spectrum.gap.text").Text = $"{GetSlider("spectrum.gap"):0.0}";
+        Control<TextBlock>("spectrum.height.text").Text = $"{GetSlider("spectrum.height"):0}px";
+        Control<TextBlock>("spectrum.sensitivity.text").Text = $"{GetSlider("spectrum.sensitivity"):0.0}x";
+
+        _store.UpdatePortable(snapshot => snapshot with
+        {
+            AudioSpectrum = current with
+            {
+                Enabled = GetToggle("spectrum.enabled"),
+                Alignment = Enum.Parse<SpectrumAlignment>(GetCombo("spectrum.alignment") ?? current.Alignment.ToString()),
+                CustomOffsetX = GetSlider("spectrum.offset"),
+                OpacityPercent = GetSlider("spectrum.opacity"),
+                PauseInFullscreen = GetToggle("spectrum.pause.fullscreen"),
+                FadeOutOnIdle = GetToggle("spectrum.fade.idle"),
+                BarCount = (int)GetSlider("spectrum.count"),
+                BarWidth = GetSlider("spectrum.width"),
+                BarGap = GetSlider("spectrum.gap"),
+                MaxHeight = GetSlider("spectrum.height"),
+                Sensitivity = GetSlider("spectrum.sensitivity"),
+                AttackRate = Enum.Parse<SpectrumRatePreset>(GetCombo("spectrum.attack") ?? current.AttackRate.ToString()),
+                DecayRate = Enum.Parse<SpectrumRatePreset>(GetCombo("spectrum.decay") ?? current.DecayRate.ToString()),
+                PrimaryColorHex = GetText("spectrum.color.primary"),
+                SecondaryColorHex = GetText("spectrum.color.secondary"),
+                UseGradient = GetToggle("spectrum.gradient"),
+                Mirror = GetToggle("spectrum.mirror"),
+                InvertVertical = GetToggle("spectrum.invert"),
+            },
+        });
+    }
+}

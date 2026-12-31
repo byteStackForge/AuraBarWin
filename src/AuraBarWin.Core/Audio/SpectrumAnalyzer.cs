@@ -21,7 +21,7 @@ public sealed class SpectrumAnalyzer
         }
 
         _fftSize = fftSize;
-        _barCount = Math.Clamp(barCount, 8, 128);
+        _barCount = Math.Clamp(barCount, 8, 160);
         _window = BuildHannWindow(fftSize);
         _fftBuffer = new Complex[fftSize];
         _smoothedBands = new float[_barCount];
@@ -29,7 +29,7 @@ public sealed class SpectrumAnalyzer
 
     public void SetBarCount(int barCount)
     {
-        var clamped = Math.Clamp(barCount, 8, 128);
+        var clamped = Math.Clamp(barCount, 8, 160);
         if (clamped == _barCount)
         {
             return;
@@ -42,9 +42,11 @@ public sealed class SpectrumAnalyzer
     public float[] ProcessSamples(
         ReadOnlySpan<float> monoSamples,
         double sensitivity,
-        double smoothingFactor,
+        double attackFactor,
+        double decayFactor,
         int idleSuspendMs,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        bool mirror = false)
     {
         var peak = 0f;
         var sampleCount = Math.Min(monoSamples.Length, _fftSize);
@@ -83,7 +85,8 @@ public sealed class SpectrumAnalyzer
         ComputeFftInPlace(_fftBuffer);
 
         var usableBins = _fftSize / 2;
-        var clampSmooth = (float)Math.Clamp(smoothingFactor, 0.05, 0.95);
+        var attack = (float)Math.Clamp(attackFactor, 0.10, 0.95);
+        var decay = (float)Math.Clamp(decayFactor, 0.10, 0.95);
         var gain = (float)Math.Clamp(sensitivity, 0.2, 4.0);
 
         for (var band = 0; band < _barCount; band++)
@@ -104,15 +107,21 @@ public sealed class SpectrumAnalyzer
             var prev = _smoothedBands[band];
             if (normalized > prev)
             {
-                _smoothedBands[band] = prev + (normalized - prev) * (1f - clampSmooth * 0.45f);
+                _smoothedBands[band] = prev + (normalized - prev) * attack;
             }
             else
             {
-                _smoothedBands[band] = prev * clampSmooth + normalized * (1f - clampSmooth);
+                _smoothedBands[band] = prev * (1f - decay) + normalized * decay;
             }
         }
 
-        return (float[])_smoothedBands.Clone();
+        var output = (float[])_smoothedBands.Clone();
+        if (mirror)
+        {
+            Array.Reverse(output);
+        }
+
+        return output;
     }
 
     private static int MapBandToBin(int bandIndex, int totalBands, int maxBin)

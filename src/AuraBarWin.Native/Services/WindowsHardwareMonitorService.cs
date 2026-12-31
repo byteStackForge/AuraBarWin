@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using AuraBarWin.Core.Monitoring;
+using AuraBarWin.Core.Settings;
 using LibreHardwareMonitor.Hardware;
 
 namespace AuraBarWin.Native.Services;
@@ -13,6 +14,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
     private Computer? _computer;
     private bool _sensorDriverRequested;
     private bool _sensorDriverActive;
+    private TaskbarMonitorBarSettings _monitorSettings = new();
     private ulong _prevIdleTime;
     private ulong _prevKernelTime;
     private ulong _prevUserTime;
@@ -20,6 +22,25 @@ public sealed class WindowsHardwareMonitorService : IDisposable
     private long _prevBytesReceived;
     private DateTimeOffset _prevNetSampleUtc = DateTimeOffset.MinValue;
     private bool _cpuInitialized;
+
+    public void Configure(TaskbarMonitorBarSettings settings)
+    {
+        lock (_sensorLock)
+        {
+            var hardwareGroupsChanged =
+                _monitorSettings.MonitorCpu != settings.MonitorCpu ||
+                _monitorSettings.MonitorGpu != settings.MonitorGpu ||
+                _monitorSettings.MonitorStorage != settings.MonitorStorage ||
+                _monitorSettings.MonitorMotherboard != settings.MonitorMotherboard;
+
+            _monitorSettings = settings;
+            if (hardwareGroupsChanged && _sensorDriverRequested)
+            {
+                CloseComputerLocked();
+                OpenComputerLocked();
+            }
+        }
+    }
 
     public void SetSensorDriverEnabled(bool enabled)
     {
@@ -37,26 +58,31 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                 return;
             }
 
-            try
+            OpenComputerLocked();
+        }
+    }
+
+    private void OpenComputerLocked()
+    {
+        try
+        {
+            var computer = new Computer
             {
-                var computer = new Computer
-                {
-                    IsCpuEnabled = true,
-                    IsGpuEnabled = true,
-                    IsMotherboardEnabled = true,
-                    IsStorageEnabled = true,
-                    IsMemoryEnabled = false,
-                    IsNetworkEnabled = false,
-                    IsControllerEnabled = false,
-                };
-                computer.Open();
-                _computer = computer;
-                _sensorDriverActive = true;
-            }
-            catch
-            {
-                CloseComputerLocked();
-            }
+                IsCpuEnabled = _monitorSettings.MonitorCpu,
+                IsGpuEnabled = _monitorSettings.MonitorGpu,
+                IsMotherboardEnabled = _monitorSettings.MonitorMotherboard,
+                IsStorageEnabled = _monitorSettings.MonitorStorage,
+                IsMemoryEnabled = false,
+                IsNetworkEnabled = false,
+                IsControllerEnabled = false,
+            };
+            computer.Open();
+            _computer = computer;
+            _sensorDriverActive = true;
+        }
+        catch
+        {
+            CloseComputerLocked();
         }
     }
 
@@ -75,6 +101,8 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         double? diskTemp = null;
         double? cpuFreqGHz = null;
         bool driverActive;
+        var availableDisks = new List<string>();
+        var availableCpuSensors = new List<string>();
 
         lock (_sensorLock)
         {
@@ -83,6 +111,10 @@ public sealed class WindowsHardwareMonitorService : IDisposable
             {
                 ReadLibreHardwareSensors(
                     _computer,
+                    _monitorSettings.PreferredDiskName,
+                    _monitorSettings.PreferredCpuTempSensor,
+                    availableDisks,
+                    availableCpuSensors,
                     ref gpuUsage,
                     ref cpuTemp,
                     ref gpuTemp,
@@ -114,11 +146,17 @@ public sealed class WindowsHardwareMonitorService : IDisposable
             LocalIpAddress = localIp,
             SensorDriverActive = driverActive,
             TopProcesses = topProcesses,
+            AvailableDisks = availableDisks,
+            AvailableCpuTempSensors = availableCpuSensors,
         };
     }
 
     private static void ReadLibreHardwareSensors(
         Computer computer,
+        string preferredDiskName,
+        string preferredCpuSensor,
+        List<string> availableDisks,
+        List<string> availableCpuSensors,
         ref double? gpuUsage,
         ref double? cpuTemp,
         ref double? gpuTemp,
@@ -129,6 +167,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
     {
         var cpuClockSumMHz = 0.0;
         var cpuClockCount = 0;
+        var cpuTempCandidates = new List<(string Name, double Value)>();
 
         try
         {
@@ -150,16 +189,35 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                                 continue;
                             }
 
-                            if (sensor.SensorType == SensorType.Temperature &&
-                                (cpuTemp is null || sensor.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) || sensor.Name.Contains("Tctl", StringComparison.OrdinalIgnoreCase)))
+                            if (sensor.SensorType == SensorType.Temperature)
                             {
-                                cpuTemp = sensor.Value.Value;
+                                availableCpuSensors.Add(sensor.Name);
+                                cpuTempCandidates.Add((sensor.Name, sensor.Value.Value));
                             }
                             else if (sensor.SensorType == SensorType.Clock &&
                                      sensor.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
                             {
                                 cpuClockSumMHz += sensor.Value.Value;
                                 cpuClockCount++;
+                            }
+                        }
+
+                        if (cpuTempCandidates.Count > 0)
+                        {
+                            var exact = cpuTempCandidates.FirstOrDefault(item =>
+                                !string.IsNullOrWhiteSpace(preferredCpuSensor) &&
+                                item.Name.Contains(preferredCpuSensor, StringComparison.OrdinalIgnoreCase));
+                            if (!string.IsNullOrEmpty(exact.Name))
+                            {
+                                cpuTemp = exact.Value;
+                            }
+                            else
+                            {
+                                var preferred = cpuTempCandidates.FirstOrDefault(item =>
+                                    item.Name.Contains("Average", StringComparison.OrdinalIgnoreCase) ||
+                                    item.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) ||
+                                    item.Name.Contains("Tctl", StringComparison.OrdinalIgnoreCase));
+                                cpuTemp = !string.IsNullOrEmpty(preferred.Name) ? preferred.Value : cpuTempCandidates[0].Value;
                             }
                         }
 
@@ -208,6 +266,9 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                         break;
 
                     case HardwareType.Storage:
+                        availableDisks.Add(hardware.Name);
+                        var isPreferredDisk = string.IsNullOrWhiteSpace(preferredDiskName) ||
+                                              hardware.Name.Contains(preferredDiskName, StringComparison.OrdinalIgnoreCase);
                         foreach (var sensor in hardware.Sensors)
                         {
                             if (!sensor.Value.HasValue)
@@ -215,7 +276,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                                 continue;
                             }
 
-                            if (sensor.SensorType == SensorType.Temperature && diskTemp is null)
+                            if (sensor.SensorType == SensorType.Temperature && (diskTemp is null || isPreferredDisk))
                             {
                                 diskTemp = sensor.Value.Value;
                             }

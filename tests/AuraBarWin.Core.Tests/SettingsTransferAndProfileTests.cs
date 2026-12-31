@@ -14,7 +14,7 @@ public sealed class SettingsTransferAndProfileTests
             Language = AppLanguage.English,
             AutoCheckForUpdates = false,
             AudioSpectrum = new AudioSpectrumSettings { BarCount = 96, UseGradient = true },
-            StatusPanel = new StatusPanelSettings { FloatingCardSpacing = 6.0, FloatingCardStyle = true },
+            DisplayBrightness = new DisplayBrightnessSettings { SyncAllDisplays = true, UpdateSpeedMs = 500 },
         };
 
         var json = SettingsTransferDocument.CreateFrom(original, "0.1.0").ToJson();
@@ -25,6 +25,8 @@ public sealed class SettingsTransferAndProfileTests
         Assert.False(imported.Preferences.AutoCheckForUpdates);
         Assert.Equal(96, imported.Preferences.AudioSpectrum.BarCount);
         Assert.True(imported.Preferences.AudioSpectrum.UseGradient);
+        Assert.True(imported.Preferences.DisplayBrightness.SyncAllDisplays);
+        Assert.Equal(500, imported.Preferences.DisplayBrightness.UpdateSpeedMs);
         Assert.Equal(6, imported.Preferences.MonitorBar.Columns.Count);
     }
 

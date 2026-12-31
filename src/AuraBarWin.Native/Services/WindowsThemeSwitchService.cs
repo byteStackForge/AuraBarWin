@@ -1,11 +1,13 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using AuraBarWin.Core.Modules;
 using AuraBarWin.Core.Settings;
 using AuraBarWin.Core.Theme;
 using Microsoft.Win32;
 
 namespace AuraBarWin.Native.Services;
 
-public sealed class WindowsThemeSwitchService : IDisposable
+public sealed class WindowsThemeSwitchService(IFullscreenDetector? fullscreenDetector = null) : IDisposable
 {
     private const string PersonalizeKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     private const string DwmKeyPath = @"Software\Microsoft\Windows\DWM";
@@ -14,11 +16,24 @@ public sealed class WindowsThemeSwitchService : IDisposable
     private const int HwndBroadcast = 0xFFFF;
     private const uint WmSettingChange = 0x001A;
     private const uint SmtoAbortIfHung = 0x0002;
+    private const uint SpiSetDeskWallpaper = 0x0014;
+    private const uint SpifUpdateIniFile = 0x01;
+    private const uint SpifSendChange = 0x02;
 
     private ThemeSwitchSettings _settings = new();
     private ResolvedThemeState? _lastApplied;
+    private DateTimeOffset? _deferredUntilUtc;
     private Timer? _scheduleTimer;
     private bool _disposed;
+
+    public event Action<bool>? ThemeSwitched;
+
+    public DateTimeOffset? DeferredUntilUtc => _deferredUntilUtc;
+
+    public void DeferForMinutes(int minutes)
+    {
+        _deferredUntilUtc = minutes <= 0 ? null : DateTimeOffset.UtcNow.AddMinutes(minutes);
+    }
 
     public void Apply(ThemeSwitchSettings settings, bool forceApply = false)
     {
@@ -50,8 +65,23 @@ public sealed class WindowsThemeSwitchService : IDisposable
             return;
         }
 
+        if (!forceApply && _deferredUntilUtc.HasValue && DateTimeOffset.UtcNow < _deferredUntilUtc.Value)
+        {
+            return;
+        }
+
+        if (!forceApply && _settings.SkipWhenGamingFullscreen && fullscreenDetector?.IsFullscreenAppActive() == true)
+        {
+            return;
+        }
+
+        if (!forceApply && IsAnyBlockedProcessRunning(_settings.BlockedProcessNames))
+        {
+            return;
+        }
+
         var now = TimeOnly.FromDateTime(DateTime.Now);
-        var desired = ThemeScheduleResolver.Resolve(_settings, now);
+        var desired = ThemeScheduleResolver.Resolve(_settings, now, TryReadWindowsNightLightState());
         if (!forceApply && desired == _lastApplied)
         {
             return;
@@ -68,8 +98,83 @@ public sealed class WindowsThemeSwitchService : IDisposable
             ToggleColorFilter(desired.ColorFilterEnabled);
         }
 
+        var targetWallpaper = desired.SystemUsesLightTheme ? _settings.LightWallpaperPath : _settings.DarkWallpaperPath;
+        if (!string.IsNullOrWhiteSpace(targetWallpaper) && File.Exists(targetWallpaper))
+        {
+            SystemParametersInfo(SpiSetDeskWallpaper, 0, targetWallpaper, SpifUpdateIniFile | SpifSendChange);
+        }
+
         BroadcastThemeChanged();
+        var themeChanged = _lastApplied is not null && _lastApplied.SystemUsesLightTheme != desired.SystemUsesLightTheme;
         _lastApplied = desired;
+        if (themeChanged && _settings.NotifyOnSwitch)
+        {
+            ThemeSwitched?.Invoke(desired.SystemUsesLightTheme);
+        }
+    }
+
+    private static bool IsAnyBlockedProcessRunning(string rawCsv)
+    {
+        if (string.IsNullOrWhiteSpace(rawCsv))
+        {
+            return false;
+        }
+
+        var blocked = rawCsv
+            .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(name => name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (blocked.Count == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            foreach (var proc in Process.GetProcesses())
+            {
+                try
+                {
+                    if (blocked.Contains(proc.ProcessName))
+                    {
+                        return true;
+                    }
+                }
+                finally
+                {
+                    proc.Dispose();
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return false;
+    }
+
+    private static bool? TryReadWindowsNightLightState()
+    {
+        const string keyPath = @"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate";
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: false);
+            if (key?.GetValue("Data") is not byte[] data || data.Length <= 18)
+            {
+                return null;
+            }
+
+            return data[18] switch
+            {
+                0x15 => true,
+                0x13 => false,
+                _ => null,
+            };
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static void ToggleColorFilter(bool enabled)
@@ -160,4 +265,8 @@ public sealed class WindowsThemeSwitchService : IDisposable
 
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
 }

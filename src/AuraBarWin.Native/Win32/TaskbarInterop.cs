@@ -70,6 +70,116 @@ public static class TaskbarInterop
     [DllImport("user32.dll")]
     public static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetCursorPos(out NativePoint point);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(NativePoint point);
+
+    public const int SwHide = 0;
+    public const int SwShow = 5;
+
+    public static string GetWindowClassName(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return string.Empty;
+        }
+
+        var sb = new System.Text.StringBuilder(128);
+        return GetClassName(hwnd, sb, sb.Capacity) > 0 ? sb.ToString() : string.Empty;
+    }
+
+    public static string GetWindowProcessName(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            GetWindowThreadProcessId(hwnd, out var pid);
+            if (pid == 0)
+            {
+                return string.Empty;
+            }
+
+            using var proc = System.Diagnostics.Process.GetProcessById((int)pid);
+            return proc.ProcessName;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    public static uint ComposeAbgrColor(string rgbHex, int opacity0To255)
+    {
+        var raw = (rgbHex ?? string.Empty).Trim().TrimStart('#');
+        if (raw.Length == 8)
+        {
+            raw = raw[2..];
+        }
+
+        uint rgb = 0;
+        if (raw.Length == 6)
+        {
+            uint.TryParse(raw, System.Globalization.NumberStyles.HexNumber, null, out rgb);
+        }
+
+        var alpha = (uint)Math.Clamp(opacity0To255, 0, 255);
+        var red = (rgb >> 16) & 0xFF;
+        var green = (rgb >> 8) & 0xFF;
+        var blue = rgb & 0xFF;
+        return (alpha << 24) | (blue << 16) | (green << 8) | red;
+    }
+
+    public static void SetAeroPeekButtonVisible(bool visible)
+    {
+        var taskbar = FindWindow("Shell_TrayWnd", null);
+        if (taskbar == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var tray = FindWindowEx(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
+        if (tray == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var peek = FindWindowEx(tray, IntPtr.Zero, "TrayShowDesktopButtonWClass", null);
+        if (peek != IntPtr.Zero)
+        {
+            ShowWindow(peek, visible ? SwShow : SwHide);
+        }
+    }
+
+    public static bool IsCursorOverAeroPeekButton()
+    {
+        return GetCursorPos(out var point) &&
+               GetWindowClassName(WindowFromPoint(point)).Equals("TrayShowDesktopButtonWClass", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);

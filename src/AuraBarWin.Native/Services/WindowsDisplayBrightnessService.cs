@@ -2,17 +2,33 @@ using System.Collections.Concurrent;
 using System.Management;
 using System.Runtime.InteropServices;
 using AuraBarWin.Core.Modules;
+using AuraBarWin.Core.Settings;
 
 namespace AuraBarWin.Native.Services;
 
 public sealed class WindowsDisplayBrightnessService : IDisplayBrightnessService
 {
     private const byte VcpCodeLuminance = 0x10;
+    private const int HwndBroadcast = 0xFFFF;
+    private const uint WmSysCommand = 0x0112;
+    private const int ScMonitorPower = 0xF170;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _debounceMap = new();
     private readonly ConcurrentDictionary<string, int> _cachedLevels = new();
-    private int _debounceMs = 50;
+    private DisplayBrightnessSettings _settings = new();
+    private int _debounceMs = 250;
 
-    public void SetDebounceMs(int debounceMs) => _debounceMs = Math.Clamp(debounceMs, 10, 300);
+    public void SetDebounceMs(int debounceMs) => _debounceMs = Math.Clamp(debounceMs, 20, 1000);
+
+    public void Configure(DisplayBrightnessSettings settings)
+    {
+        _settings = settings;
+        SetDebounceMs(settings.UpdateSpeedMs);
+    }
+
+    public void TurnOffDisplays()
+    {
+        PostMessage((IntPtr)HwndBroadcast, WmSysCommand, (IntPtr)ScMonitorPower, (IntPtr)2);
+    }
 
     public IReadOnlyList<DisplayBrightnessInfo> GetDisplays()
     {
@@ -24,6 +40,11 @@ public sealed class WindowsDisplayBrightnessService : IDisplayBrightnessService
 
     public async Task SetBrightnessAsync(string deviceId, int percent, CancellationToken cancellationToken = default)
     {
+        if (!_settings.Enabled || (_settings.DisableWhenLocked && IsWorkstationLocked()))
+        {
+            return;
+        }
+
         var clamped = Math.Clamp(percent, 0, 100);
         _cachedLevels[deviceId] = clamped;
 
@@ -75,7 +96,7 @@ public sealed class WindowsDisplayBrightnessService : IDisplayBrightnessService
                 var level = Convert.ToInt32(obj["CurrentBrightness"]);
                 var id = $"wmi:{index}";
                 _cachedLevels[id] = level;
-                list.Add(new DisplayBrightnessInfo(id, "内置显示器 / Internal Display", level, IsInternalPanel: true));
+                list.Add(new DisplayBrightnessInfo(id, "内置显示器", level, IsInternalPanel: true, CommunicationMethod: "WMI", IsSupported: true));
                 index++;
             }
         }
@@ -121,15 +142,20 @@ public sealed class WindowsDisplayBrightnessService : IDisplayBrightnessService
                 for (var i = 0; i < count; i++)
                 {
                     var pm = physicalMonitors[i];
+                    var id = $"ddc:{ddcIndex}";
+                    var name = string.IsNullOrWhiteSpace(pm.szPhysicalMonitorDescription)
+                        ? $"外接显示器 #{ddcIndex + 1}"
+                        : pm.szPhysicalMonitorDescription.Trim();
+
                     if (GetVCPFeatureAndVCPFeatureReply(pm.hPhysicalMonitor, VcpCodeLuminance, out _, out var current, out var max) && max > 0)
                     {
                         var pct = (int)Math.Round(current * 100.0 / max);
-                        var id = $"ddc:{ddcIndex}";
-                        var name = string.IsNullOrWhiteSpace(pm.szPhysicalMonitorDescription)
-                            ? $"外接显示器 #{ddcIndex + 1}"
-                            : pm.szPhysicalMonitorDescription.Trim();
                         _cachedLevels[id] = pct;
-                        list.Add(new DisplayBrightnessInfo(id, name, pct, IsInternalPanel: false));
+                        list.Add(new DisplayBrightnessInfo(id, name, pct, IsInternalPanel: false, CommunicationMethod: "DDC/CI", IsSupported: true));
+                    }
+                    else
+                    {
+                        list.Add(new DisplayBrightnessInfo(id, name, 100, IsInternalPanel: false, CommunicationMethod: "None (未启用 DDC/CI)", IsSupported: false));
                     }
 
                     ddcIndex++;
@@ -242,4 +268,58 @@ public sealed class WindowsDisplayBrightnessService : IDisplayBrightnessService
     [DllImport("dxva2.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetVCPFeature(IntPtr hMonitor, byte bVCPCode, uint dwNewValue);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    private static bool IsWorkstationLocked()
+    {
+        var desktop = OpenInputDesktop(0, false, 0x0100);
+        if (desktop == IntPtr.Zero)
+        {
+            return true;
+        }
+
+        try
+        {
+            var length = 0u;
+            GetUserObjectInformation(desktop, 2, IntPtr.Zero, 0, ref length);
+            if (length == 0)
+            {
+                return false;
+            }
+
+            var buffer = Marshal.AllocHGlobal((int)length);
+            try
+            {
+                if (!GetUserObjectInformation(desktop, 2, buffer, length, ref length))
+                {
+                    return false;
+                }
+
+                var name = Marshal.PtrToStringUni(buffer) ?? string.Empty;
+                return name.Equals("Winlogon", StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+        finally
+        {
+            CloseDesktop(desktop);
+        }
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr OpenInputDesktop(uint dwFlags, [MarshalAs(UnmanagedType.Bool)] bool fInherit, uint dwDesiredAccess);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseDesktop(IntPtr hDesktop);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetUserObjectInformation(IntPtr hObj, int nIndex, IntPtr pvInfo, uint nLength, ref uint lpnLengthNeeded);
 }
