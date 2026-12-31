@@ -27,11 +27,13 @@ public partial class StatusPanelWindow : Window
         WindowsDisplayBrightnessService brightnessService,
         Action openSettingsAction)
     {
-        InitializeComponent();
+        _isRefreshing = true;
         _store = store;
         _audioService = audioService;
         _brightnessService = brightnessService;
         _openSettingsAction = openSettingsAction;
+        InitializeComponent();
+        _isRefreshing = false;
     }
 
     public void TogglePanel(HardwareSnapshot latestSnapshot)

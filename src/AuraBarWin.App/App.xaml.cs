@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using AuraBarWin.App.Services;
@@ -47,6 +48,8 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
 
         _singleInstanceMutex = new Mutex(true, "AuraBarWin_SingleInstance_Mutex", out var isNewInstance);
         if (!isNewInstance)
@@ -55,53 +58,62 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
-        var startupService = new RegistryStartupService(AppMetadata.AppName, exePath);
-        _settingsStore = new AppSettingsStore(startupService);
-        _fullscreenDetector = new Win32FullscreenDetector();
-        _taskbarService = new Win10TaskbarAppearanceService();
-        _themeSwitchService = new WindowsThemeSwitchService();
-        _optimizerService = new Win10SystemOptimizerService();
-        _spectrumService = new WasapiLoopbackSpectrumService(_fullscreenDetector);
-        _audioService = new WasapiAudioControlService();
-        _brightnessService = new WindowsDisplayBrightnessService();
-        _hardwareService = new WindowsHardwareMonitorService();
-        _releaseChecker = new GitHubGiteeReleaseChecker();
-        _inAppUpdater = new InAppWindowsUpdater();
-
-        _spectrumWindow = new TaskbarSpectrumWindow();
-        _monitorBarWindow = new TaskbarMonitorBarWindow();
-        _statusPanelWindow = new StatusPanelWindow(_settingsStore, _audioService, _brightnessService, ShowSettingsWindow);
-
-        _monitorBarWindow.Clicked += ToggleStatusPanel;
-        _monitorBarWindow.WheelScrolled += HandleMonitorWheelScroll;
-        _statusPanelWindow.PanelVisibilityChanged += expanded =>
+        try
         {
-            _isPanelExpanded = expanded;
-            if (expanded)
+            var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
+            var startupService = new RegistryStartupService(AppMetadata.AppName, exePath);
+            _settingsStore = new AppSettingsStore(startupService);
+            _fullscreenDetector = new Win32FullscreenDetector();
+            _taskbarService = new Win10TaskbarAppearanceService();
+            _themeSwitchService = new WindowsThemeSwitchService();
+            _optimizerService = new Win10SystemOptimizerService();
+            _spectrumService = new WasapiLoopbackSpectrumService(_fullscreenDetector);
+            _audioService = new WasapiAudioControlService();
+            _brightnessService = new WindowsDisplayBrightnessService();
+            _hardwareService = new WindowsHardwareMonitorService();
+            _releaseChecker = new GitHubGiteeReleaseChecker();
+            _inAppUpdater = new InAppWindowsUpdater();
+
+            _spectrumWindow = new TaskbarSpectrumWindow();
+            _monitorBarWindow = new TaskbarMonitorBarWindow();
+            _statusPanelWindow = new StatusPanelWindow(_settingsStore, _audioService, _brightnessService, ShowSettingsWindow);
+
+            _monitorBarWindow.Clicked += ToggleStatusPanel;
+            _monitorBarWindow.WheelScrolled += HandleMonitorWheelScroll;
+            _statusPanelWindow.PanelVisibilityChanged += expanded =>
             {
-                SampleHardwareTick();
-            }
-        };
+                _isPanelExpanded = expanded;
+                if (expanded)
+                {
+                    SampleHardwareTick();
+                }
+            };
 
-        _spectrumService.BandsUpdated += bands =>
-            Dispatcher.BeginInvoke(() => _spectrumWindow?.UpdateBands(bands));
-        _spectrumService.SilenceStateChanged += suspended =>
-            Dispatcher.BeginInvoke(() => _spectrumWindow?.SetSilenceSuspended(suspended));
+            _spectrumService.BandsUpdated += bands =>
+                Dispatcher.BeginInvoke(() => _spectrumWindow?.UpdateBands(bands));
+            _spectrumService.SilenceStateChanged += suspended =>
+                Dispatcher.BeginInvoke(() => _spectrumWindow?.SetSilenceSuspended(suspended));
 
-        ApplyAllSettings();
-        StartSamplingLoop();
-        StartAutomaticUpdateLoop();
+            ApplyAllSettings();
+            StartSamplingLoop();
+            StartAutomaticUpdateLoop();
 
-        _settingsStore.SettingsChanged += OnSettingsChanged;
-        InitializeTrayIcon();
-        ShowSettingsWindow();
+            _settingsStore.SettingsChanged += OnSettingsChanged;
+            InitializeTrayIcon();
+            ShowSettingsWindow();
+        }
+        catch (Exception ex)
+        {
+            WriteCrashLog("Startup", ex);
+            System.Windows.MessageBox.Show($"AuraBarWin 启动异常：{ex.Message}\n\n详细日志已写入 %AppData%\\AuraBarWin\\crash.log", AppMetadata.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
+        }
     }
 
     public void ApplyLanguage(AppLanguage language)
     {
         var culture = AppLanguageResolver.ResolveCultureCode(language);
-        var dictionaryUri = new Uri($"Localization/Strings.{culture}.xaml", UriKind.Relative);
+        var dictionaryUri = new Uri($"pack://application:,,,/Localization/Strings.{culture}.xaml", UriKind.Absolute);
         var newDictionary = new ResourceDictionary { Source = dictionaryUri };
 
         var merged = Resources.MergedDictionaries;
@@ -179,6 +191,11 @@ public partial class App : System.Windows.Application
         var includeDetails = _samplingCoordinator.ShouldSamplePanelDetails(tier);
         _latestSnapshot = _hardwareService.Sample(includeDetails);
         _monitorBarWindow?.UpdateSnapshot(_latestSnapshot);
+        if (!_fullscreenDetector.IsFullscreenAppActive())
+        {
+            _monitorBarWindow?.KeepOnTopOfTaskbar();
+            _spectrumWindow?.KeepOnTopOfTaskbar();
+        }
         if (_isPanelExpanded)
         {
             _statusPanelWindow?.UpdateHardwareSnapshot(_latestSnapshot);
@@ -303,7 +320,7 @@ public partial class App : System.Windows.Application
 
         _trayIcon = new Forms.NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = LoadAppTrayIcon(),
             Text = $"{AppMetadata.AppName} v{AppMetadata.Version}",
             Visible = true,
             ContextMenuStrip = menu,
@@ -317,6 +334,67 @@ public partial class App : System.Windows.Application
             }
         };
         _trayIcon.DoubleClick += (_, _) => ShowSettingsWindow();
+    }
+
+    private static Icon LoadAppTrayIcon()
+    {
+        try
+        {
+            var streamInfo = GetResourceStream(new Uri("pack://application:,,,/Assets/AuraBarWin.ico", UriKind.Absolute));
+            if (streamInfo?.Stream is not null)
+            {
+                return new Icon(streamInfo.Stream);
+            }
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                var extracted = Icon.ExtractAssociatedIcon(exePath);
+                if (extracted is not null)
+                {
+                    return extracted;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return SystemIcons.Application;
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        WriteCrashLog("Dispatcher", e.Exception);
+        e.Handled = true;
+    }
+
+    private static void OnAppDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        if (e.ExceptionObject is Exception ex)
+        {
+            WriteCrashLog("AppDomain", ex);
+        }
+    }
+
+    private static void WriteCrashLog(string source, Exception ex)
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppMetadata.AppName);
+            Directory.CreateDirectory(dir);
+            var line = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] [{source}] {ex}\n\n";
+            File.AppendAllText(Path.Combine(dir, "crash.log"), line);
+        }
+        catch
+        {
+        }
     }
 
     private void ShowSettingsWindow()

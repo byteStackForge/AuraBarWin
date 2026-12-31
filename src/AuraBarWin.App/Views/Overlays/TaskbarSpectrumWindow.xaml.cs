@@ -76,6 +76,20 @@ public partial class TaskbarSpectrumWindow : Window
         SpectrumCanvas.Opacity = suspended ? 0.0 : 1.0;
     }
 
+    public void KeepOnTopOfTaskbar()
+    {
+        if (!_settings.Enabled || !IsVisible)
+        {
+            return;
+        }
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            TaskbarInterop.SetWindowPos(hwnd, TaskbarInterop.HwndTopMost, 0, 0, 0, 0, TaskbarInterop.SwpNoMove | TaskbarInterop.SwpNoSize | TaskbarInterop.SwpNoActivate);
+        }
+    }
+
     public void RepositionOnTaskbar()
     {
         if (!TaskbarInterop.TryGetPrimaryTaskbarLayout(out var taskbar, out var rebar, out _))

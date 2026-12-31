@@ -7,7 +7,11 @@
     <RootNamespace>AuraBarWin.App</RootNamespace>
     <AssemblyName>AuraBarWin</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AuraBarWin.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\AuraBarWin.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AuraBarWin.Core\AuraBarWin.Core.csproj" />
     <ProjectReference Include="..\AuraBarWin.Native\AuraBarWin.Native.csproj" />

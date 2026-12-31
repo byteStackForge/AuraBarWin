@@ -27,11 +27,12 @@ public partial class SettingsWindow : Window
         GitHubGiteeReleaseChecker releaseChecker,
         Win10SystemOptimizerService optimizerService)
     {
-        InitializeComponent();
+        _isInitializing = true;
         _store = store;
         _fullscreenDetector = fullscreenDetector;
         _releaseChecker = releaseChecker;
         _optimizerService = optimizerService;
+        InitializeComponent();
 
         SidebarVersionText.Text = $"v{AppMetadata.Version}";
         AboutVersionBadge.Text = $"v{AppMetadata.Version}";
@@ -146,6 +147,11 @@ public partial class SettingsWindow : Window
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (_isInitializing || SidebarList is null)
+        {
+            return;
+        }
+
         var query = SearchBox.Text ?? string.Empty;
         var matches = SettingsSearchCatalog.Search(query)
             .Select(item => item.PageId)
@@ -162,7 +168,7 @@ public partial class SettingsWindow : Window
 
     private void SidebarList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (SidebarList.SelectedItem is not ListBoxItem selected || selected.Tag is not string pageId)
+        if (_isInitializing || AppSettingsPage is null || SidebarList.SelectedItem is not ListBoxItem selected || selected.Tag is not string pageId)
         {
             return;
         }
