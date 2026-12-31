@@ -34,6 +34,13 @@ public partial class StatusPanelWindow : Window
         _openSettingsAction = openSettingsAction;
         InitializeComponent();
         _isRefreshing = false;
+        SizeChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                PositionAboveTray();
+            }
+        };
     }
 
     public void TogglePanel(HardwareSnapshot latestSnapshot)
@@ -44,11 +51,12 @@ public partial class StatusPanelWindow : Window
             return;
         }
 
+        MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 24);
         ApplyPanelStyling();
         RefreshAudioAndDisplays();
         UpdateHardwareSnapshot(latestSnapshot);
-        PositionAboveTray();
         Show();
+        PositionAboveTray();
         Activate();
         PanelVisibilityChanged?.Invoke(true);
     }
@@ -185,11 +193,13 @@ public partial class StatusPanelWindow : Window
 
             _displays = _brightnessService.GetDisplays();
             DisplaysPanel.Children.Clear();
+            BrightnessPresetsRow.Visibility = _displays.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (_displays.Count == 0)
             {
                 DisplaysPanel.Children.Add(new TextBlock
                 {
-                    Text = "未检测到支持 WMI / DDC-CI 的显示器",
+                    Text = "当前未检测到支持硬件亮度调节的显示器（需显示器开启 DDC/CI）",
+                    TextWrapping = TextWrapping.Wrap,
                     FontSize = 11.5,
                     Foreground = (System.Windows.Media.Brush)FindResource("SecondaryTextBrush"),
                 });
@@ -244,7 +254,12 @@ public partial class StatusPanelWindow : Window
     {
         var workArea = SystemParameters.WorkArea;
         UpdateLayout();
-        var h = ActualHeight > 100 ? ActualHeight : 500;
+        var h = ActualHeight > 40 ? ActualHeight : DesiredSize.Height;
+        if (h < 40)
+        {
+            h = 460;
+        }
+
         Left = Math.Max(workArea.Left + 8, workArea.Right - Width - 10);
         Top = Math.Max(workArea.Top + 8, workArea.Bottom - h - 8);
     }

@@ -288,14 +288,14 @@
                   <CheckBox x:Name="TitleBarAccentToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="ThemeConfigChanged"/>
                   <StackPanel>
                     <TextBlock Text="在标题栏和窗口边框上显示强调色" FontSize="13.5" FontWeight="SemiBold"/>
-                    <TextBlock Text="Accent color for title bars and window borders" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                    <TextBlock Text="将系统主题强调色同步应用到所有窗口标题栏与边框。" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <DockPanel Margin="0,0,0,12">
                   <CheckBox x:Name="TaskbarDarkAccentToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="ThemeConfigChanged"/>
                   <StackPanel>
                     <TextBlock Text="深色模式下在任务栏显示强调色" FontSize="13.5" FontWeight="SemiBold"/>
-                    <TextBlock Text="Accent color for the taskbar during dark mode" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                    <TextBlock Text="仅在深色系统主题时为任务栏启用主题强调色。" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <DockPanel>
@@ -397,6 +397,14 @@
                 <DockPanel Margin="0,0,0,12">
                   <CheckBox x:Name="MonitorBoldTextToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="MonitorConfigChanged"/>
                   <TextBlock Text="字体加粗增强（仿 StatusTrio 字体增强）" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <ComboBox x:Name="MonitorClickActionCombo" DockPanel.Dock="Right" Width="170" SelectionChanged="MonitorClickActionCombo_SelectionChanged">
+                    <ComboBoxItem Tag="OpenStatusPanel" Content="打开状态面板"/>
+                    <ComboBoxItem Tag="OpenSettings" Content="打开设置中心"/>
+                    <ComboBoxItem Tag="None" Content="不执行任何操作"/>
+                  </ComboBox>
+                  <TextBlock Text="点击任务栏监控条动作" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
                 <DockPanel Margin="0,0,0,12">
                   <CheckBox x:Name="HardwareSensorDriverToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="HardwareSensorDriverToggle_Click"/>

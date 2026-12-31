@@ -83,6 +83,7 @@ public partial class TaskbarSpectrumWindow : Window
             return;
         }
 
+        RepositionOnTaskbar();
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
         {
@@ -112,10 +113,26 @@ public partial class TaskbarSpectrumWindow : Window
             _ => (rebar.Width > 0 ? rebar.Left / dpiScale.X : taskbarLeftDip + 96) + 8,
         };
 
-        Left = leftDip;
-        Top = taskbarTopDip;
-        Width = Math.Min(desiredWidthDip, Math.Max(120, taskbarWidthDip * 0.35));
-        Height = taskbarHeightDip;
+        var targetWidth = Math.Min(desiredWidthDip, Math.Max(120, taskbarWidthDip * 0.35));
+        if (Math.Abs(Left - leftDip) >= 1.0)
+        {
+            Left = leftDip;
+        }
+
+        if (Math.Abs(Top - taskbarTopDip) >= 1.0)
+        {
+            Top = taskbarTopDip;
+        }
+
+        if (Math.Abs(Width - targetWidth) >= 1.0)
+        {
+            Width = targetWidth;
+        }
+
+        if (Math.Abs(Height - taskbarHeightDip) >= 1.0)
+        {
+            Height = taskbarHeightDip;
+        }
     }
 
     private void RebuildBars(int? overrideCount = null)

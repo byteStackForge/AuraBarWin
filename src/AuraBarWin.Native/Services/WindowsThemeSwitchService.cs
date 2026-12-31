@@ -29,7 +29,7 @@ public sealed class WindowsThemeSwitchService : IDisposable
             return;
         }
 
-        EvaluateAndApply(forceApply);
+        _ = Task.Run(() => EvaluateAndApply(forceApply));
         EnsureTimerRunning();
     }
 

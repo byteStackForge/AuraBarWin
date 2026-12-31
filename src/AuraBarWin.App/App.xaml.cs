@@ -44,6 +44,8 @@ public partial class App : System.Windows.Application
     private HardwareSnapshot _latestSnapshot = new();
     private bool _isPanelExpanded;
     private int _tickCounter;
+    private PortableSettingsSnapshot? _appliedPortable;
+    private LocalMachineSettings? _appliedLocal;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -78,7 +80,7 @@ public partial class App : System.Windows.Application
             _monitorBarWindow = new TaskbarMonitorBarWindow();
             _statusPanelWindow = new StatusPanelWindow(_settingsStore, _audioService, _brightnessService, ShowSettingsWindow);
 
-            _monitorBarWindow.Clicked += ToggleStatusPanel;
+            _monitorBarWindow.Clicked += HandleMonitorBarClicked;
             _monitorBarWindow.WheelScrolled += HandleMonitorWheelScroll;
             _statusPanelWindow.PanelVisibilityChanged += expanded =>
             {
@@ -141,17 +143,73 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        ApplyLanguage(_settingsStore.Portable.Language);
-        _taskbarService?.Apply(_settingsStore.Portable.TaskbarAppearance);
-        _themeSwitchService?.Apply(_settingsStore.Portable.ThemeSwitch, forceApply: true);
-        _brightnessService?.SetDebounceMs(_settingsStore.Portable.AudioBrightness.DdcDebounceMs);
-        _hardwareService?.SetSensorDriverEnabled(_settingsStore.Local.HardwareSensorDriverEnabled);
-        _spectrumWindow?.ApplySettings(_settingsStore.Portable.AudioSpectrum);
-        _spectrumService?.Configure(_settingsStore.Portable.AudioSpectrum);
-        _monitorBarWindow?.ApplySettings(_settingsStore.Portable.MonitorBar);
-        if (_samplingTimer is not null)
+        var nextPortable = _settingsStore.Portable;
+        var nextLocal = _settingsStore.Local;
+        var prevPortable = _appliedPortable;
+        var prevLocal = _appliedLocal;
+
+        if (prevPortable is null || prevPortable.Language != nextPortable.Language)
         {
-            _samplingTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(_settingsStore.Portable.MonitorBar.SamplingIntervalMs, 500, 5000));
+            ApplyLanguage(nextPortable.Language);
+        }
+
+        if (prevPortable is null || prevPortable.TaskbarAppearance != nextPortable.TaskbarAppearance)
+        {
+            _taskbarService?.Apply(nextPortable.TaskbarAppearance);
+        }
+
+        if (prevPortable is null || prevPortable.ThemeSwitch != nextPortable.ThemeSwitch)
+        {
+            _themeSwitchService?.Apply(nextPortable.ThemeSwitch, forceApply: prevPortable is not null);
+        }
+
+        if (prevPortable is null || prevPortable.AudioBrightness.DdcDebounceMs != nextPortable.AudioBrightness.DdcDebounceMs)
+        {
+            _brightnessService?.SetDebounceMs(nextPortable.AudioBrightness.DdcDebounceMs);
+        }
+
+        if (prevLocal is null || prevLocal.HardwareSensorDriverEnabled != nextLocal.HardwareSensorDriverEnabled)
+        {
+            var enableSensors = nextLocal.HardwareSensorDriverEnabled;
+            _ = Task.Run(() => _hardwareService?.SetSensorDriverEnabled(enableSensors));
+        }
+
+        if (prevPortable is null || prevPortable.AudioSpectrum != nextPortable.AudioSpectrum)
+        {
+            _spectrumWindow?.ApplySettings(nextPortable.AudioSpectrum);
+            _spectrumService?.Configure(nextPortable.AudioSpectrum);
+        }
+
+        if (prevPortable is null || prevPortable.MonitorBar != nextPortable.MonitorBar)
+        {
+            _monitorBarWindow?.ApplySettings(nextPortable.MonitorBar);
+            if (_samplingTimer is not null)
+            {
+                _samplingTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(nextPortable.MonitorBar.SamplingIntervalMs, 500, 5000));
+            }
+        }
+
+        _appliedPortable = nextPortable;
+        _appliedLocal = nextLocal;
+    }
+
+    private void HandleMonitorBarClicked()
+    {
+        if (_settingsStore is null)
+        {
+            return;
+        }
+
+        switch (_settingsStore.Portable.MonitorBar.ClickAction)
+        {
+            case MonitorBarClickAction.OpenStatusPanel:
+                ToggleStatusPanel();
+                break;
+            case MonitorBarClickAction.OpenSettings:
+                ShowSettingsWindow();
+                break;
+            case MonitorBarClickAction.None:
+                break;
         }
     }
 

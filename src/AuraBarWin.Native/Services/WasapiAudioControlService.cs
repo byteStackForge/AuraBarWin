@@ -185,7 +185,9 @@ public sealed class WasapiAudioControlService : IAudioControlService
 
     private static string ResolveSessionName(int pid, string fallback)
     {
-        if (!string.IsNullOrWhiteSpace(fallback) && !fallback.StartsWith('@'))
+        if (!string.IsNullOrWhiteSpace(fallback) &&
+            !fallback.StartsWith('@') &&
+            !fallback.Equals("Audio Session", StringComparison.OrdinalIgnoreCase))
         {
             return fallback;
         }
@@ -193,11 +195,29 @@ public sealed class WasapiAudioControlService : IAudioControlService
         try
         {
             using var proc = Process.GetProcessById(pid);
-            return string.IsNullOrWhiteSpace(proc.MainWindowTitle) ? proc.ProcessName : proc.ProcessName;
+            var name = proc.ProcessName;
+            if (name.Equals("Idle", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("System", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("audiodg", StringComparison.OrdinalIgnoreCase))
+            {
+                return "系统声音";
+            }
+
+            if (name.Equals("msedge", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Microsoft Edge";
+            }
+
+            if (name.Equals("chrome", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Google Chrome";
+            }
+
+            return name;
         }
         catch
         {
-            return $"PID {pid}";
+            return "系统声音";
         }
     }
 

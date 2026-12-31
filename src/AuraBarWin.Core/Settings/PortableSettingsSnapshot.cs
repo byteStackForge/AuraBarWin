@@ -27,6 +27,13 @@ public enum TrayRightClickAction
     ToggleSpectrum = 3,
 }
 
+public enum MonitorBarClickAction
+{
+    OpenStatusPanel = 0,
+    OpenSettings = 1,
+    None = 2,
+}
+
 public enum SpectrumAlignment
 {
     TaskbarLeftIdleArea = 0,
@@ -95,6 +102,7 @@ public sealed record AudioSpectrumSettings
 public sealed record TaskbarMonitorBarSettings
 {
     public bool Enabled { get; init; } = true;
+    public MonitorBarClickAction ClickAction { get; init; } = MonitorBarClickAction.OpenStatusPanel;
     public string FontFamily { get; init; } = "Segoe UI";
     public double FontSize { get; init; } = 11.0;
     public bool BoldText { get; init; } = false;

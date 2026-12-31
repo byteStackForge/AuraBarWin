@@ -66,6 +66,7 @@ public partial class TaskbarMonitorBarWindow : Window
             return;
         }
 
+        RepositionOnTaskbar();
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
         {
@@ -85,10 +86,23 @@ public partial class TaskbarMonitorBarWindow : Window
         var taskbarHeightDip = Math.Max(30, taskbar.Height / dpi.Y);
         var trayLeftDip = tray.Width > 0 ? tray.Left / dpi.X : (taskbar.Right / dpi.X) - 180;
 
-        Height = taskbarHeightDip;
-        Top = taskbarTopDip;
         var actualW = ActualWidth > 20 ? ActualWidth : 420;
-        Left = Math.Max(taskbar.Left / dpi.X + 200, trayLeftDip - actualW - 4);
+        var targetLeft = Math.Max(taskbar.Left / dpi.X + 200, trayLeftDip - actualW - 4);
+
+        if (Math.Abs(Height - taskbarHeightDip) >= 1.0)
+        {
+            Height = taskbarHeightDip;
+        }
+
+        if (Math.Abs(Top - taskbarTopDip) >= 1.0)
+        {
+            Top = taskbarTopDip;
+        }
+
+        if (Math.Abs(Left - targetLeft) >= 1.0)
+        {
+            Left = targetLeft;
+        }
     }
 
     private void RebuildGrid()

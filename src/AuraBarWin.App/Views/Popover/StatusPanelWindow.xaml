@@ -7,43 +7,43 @@
         ShowInTaskbar="False"
         Topmost="True"
         ResizeMode="NoResize"
-        Width="370"
+        Width="360"
         SizeToContent="Height"
-        MaxHeight="680"
+        MaxHeight="620"
         Deactivated="Window_Deactivated"
         PreviewKeyDown="Window_PreviewKeyDown">
   <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6">
     <StackPanel x:Name="CardsHost">
-      <Border x:Name="AudioCard" Background="#ECFFFFFF" BorderBrush="#D9DCE2" BorderThickness="1" CornerRadius="14" Padding="14,12" Margin="0,0,0,6">
+      <Border x:Name="AudioCard" Background="#F2FFFFFF" BorderBrush="#D9DCE2" BorderThickness="1" CornerRadius="14" Padding="14,11" Margin="0,0,0,6">
         <StackPanel>
           <DockPanel Margin="0,0,0,8">
             <Button x:Name="MuteButton" DockPanel.Dock="Right" Content="静音" Style="{StaticResource SecondaryPillButtonStyle}" Padding="10,3" FontSize="11.5" Click="MuteButton_Click"/>
             <TextBlock Text="音频输出与混音" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
           </DockPanel>
 
-          <ComboBox x:Name="OutputDeviceCombo" Margin="0,0,0,10" SelectionChanged="OutputDeviceCombo_SelectionChanged"/>
+          <ComboBox x:Name="OutputDeviceCombo" Margin="0,0,0,8" SelectionChanged="OutputDeviceCombo_SelectionChanged"/>
 
           <DockPanel Margin="0,0,0,6">
-            <TextBlock x:Name="MasterVolumeText" DockPanel.Dock="Right" Text="50%" Width="36" TextAlignment="Right" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+            <TextBlock x:Name="MasterVolumeText" DockPanel.Dock="Right" Text="50%" Width="42" TextAlignment="Right" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center"/>
             <Slider x:Name="MasterVolumeSlider" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="MasterVolumeSlider_ValueChanged" Margin="0,0,8,0"/>
           </DockPanel>
 
-          <Expander x:Name="PerAppExpander" Header="分应用音量混音" IsExpanded="True" Foreground="{StaticResource SecondaryTextBrush}" FontSize="12">
+          <Expander x:Name="PerAppExpander" Header="分应用音量混音" IsExpanded="False" Foreground="{StaticResource SecondaryTextBrush}" FontSize="12">
             <StackPanel x:Name="AudioSessionsPanel" Margin="0,6,0,0"/>
           </Expander>
         </StackPanel>
       </Border>
 
-      <Border x:Name="BrightnessCard" Background="#ECFFFFFF" BorderBrush="#D9DCE2" BorderThickness="1" CornerRadius="14" Padding="14,12" Margin="0,0,0,6">
+      <Border x:Name="BrightnessCard" Background="#F2FFFFFF" BorderBrush="#D9DCE2" BorderThickness="1" CornerRadius="14" Padding="14,11" Margin="0,0,0,6">
         <StackPanel>
           <DockPanel Margin="0,0,0,8">
             <CheckBox x:Name="SyncBrightnessCheck" DockPanel.Dock="Right" Content="联动同步" FontSize="11.5" VerticalAlignment="Center" Click="SyncBrightnessCheck_Click"/>
-            <TextBlock Text="显示器亮度 (WMI / DDC)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+            <TextBlock Text="显示器亮度" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
           </DockPanel>
 
           <StackPanel x:Name="DisplaysPanel"/>
 
-          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+          <StackPanel x:Name="BrightnessPresetsRow" Orientation="Horizontal" Margin="0,8,0,0">
             <Button Content="夜间 25%" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="10,4" Margin="0,0,6,0" Click="BrightnessPreset25_Click"/>
             <Button Content="办公 65%" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="10,4" Margin="0,0,6,0" Click="BrightnessPreset65_Click"/>
             <Button Content="明亮 100%" Style="{StaticResource SecondaryPillButtonStyle}" FontSize="11.5" Padding="10,4" Click="BrightnessPreset100_Click"/>

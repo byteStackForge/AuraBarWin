@@ -16,11 +16,11 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
         if (!settings.Enabled)
         {
             StopTimer();
-            RestoreDefault();
+            _ = Task.Run(RestoreDefault);
             return;
         }
 
-        ApplyCurrentState();
+        _ = Task.Run(ApplyCurrentState);
         EnsureTimerRunning();
     }
 

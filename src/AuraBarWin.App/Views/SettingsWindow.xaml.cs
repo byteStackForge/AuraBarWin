@@ -53,6 +53,7 @@ public partial class SettingsWindow : Window
             SelectComboByTag(TaskbarMaximizedModeCombo, _store.Portable.TaskbarAppearance.MaximizedWindowState.ToString());
             SelectComboByTag(WindowsThemeModeCombo, _store.Portable.ThemeSwitch.WindowsMode.ToString());
             SelectComboByTag(AppThemeModeCombo, _store.Portable.ThemeSwitch.AppMode.ToString());
+            SelectComboByTag(MonitorClickActionCombo, _store.Portable.MonitorBar.ClickAction.ToString());
             SelectComboByTag(VolumeScrollModeCombo, _store.Portable.AudioBrightness.VolumeScrollMode.ToString());
             SelectComboByTag(BrightnessScrollModeCombo, _store.Portable.AudioBrightness.BrightnessScrollMode.ToString());
 
@@ -478,6 +479,22 @@ public partial class SettingsWindow : Window
                 BoldText = MonitorBoldTextToggle.IsChecked == true,
             },
         });
+    }
+
+    private void MonitorClickActionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing || MonitorClickActionCombo.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        if (Enum.TryParse<MonitorBarClickAction>(item.Tag as string, out var action))
+        {
+            _store.UpdatePortable(c => c with
+            {
+                MonitorBar = c.MonitorBar with { ClickAction = action },
+            });
+        }
     }
 
     private void HardwareSensorDriverToggle_Click(object sender, RoutedEventArgs e)
