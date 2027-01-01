@@ -89,6 +89,9 @@ public partial class UpdateWindow : Window
         ProgressSection.Visibility = Visibility.Collapsed;
         SkipVersionButton.Visibility = isAutomatic ? Visibility.Visible : Visibility.Collapsed;
         ViewReleaseButton.Visibility = isAutomatic ? Visibility.Collapsed : Visibility.Visible;
+        UpdateNowButton.IsEnabled = true;
+        UpdateNowButton.IsHitTestVisible = true;
+        AvailableFooter.IsHitTestVisible = true;
         SetVisibleFooter(AvailableFooter);
         PlayPhaseTransition();
     }
@@ -105,24 +108,31 @@ public partial class UpdateWindow : Window
         PlayPhaseTransition();
     }
 
-    private async void UpdateNowButton_Click(object sender, RoutedEventArgs e)
+    private void UpdateNowButton_Click(object sender, RoutedEventArgs e)
     {
-        await StartInstallingAsync();
+        _ = StartInstallingAsync();
     }
 
-    private async void RetryButton_Click(object sender, RoutedEventArgs e)
+    private void RetryButton_Click(object sender, RoutedEventArgs e)
     {
-        await StartInstallingAsync();
+        _ = StartInstallingAsync();
     }
 
     private async Task StartInstallingAsync()
     {
-        if (_release is null || _phase == UpdateDialogPhase.Installing)
+        if (_phase == UpdateDialogPhase.Installing)
         {
             return;
         }
 
+        if (_release is null)
+        {
+            ShowFailed("无法启动更新", "没有获取到可安装的版本信息，请关闭弹窗后重新检查更新。", allowRetry: false);
+            return;
+        }
+
         _phase = UpdateDialogPhase.Installing;
+        UpdateNowButton.IsEnabled = false;
         _activeCts?.Cancel();
         _activeCts = new CancellationTokenSource();
 
@@ -170,6 +180,10 @@ public partial class UpdateWindow : Window
             {
                 ShowUpdateAvailable(_release, _isAutomaticPrompt);
             }
+        }
+        catch (Exception ex)
+        {
+            ShowFailed("无法启动更新", $"更新启动或下载过程中发生错误：{ex.Message}", allowRetry: true);
         }
         finally
         {

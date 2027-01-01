@@ -233,6 +233,10 @@ public sealed class InAppWindowsUpdater(HttpClient? httpClient = null)
 
             return (true, null);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             return (false, ex.Message);

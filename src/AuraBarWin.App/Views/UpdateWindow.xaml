@@ -42,7 +42,13 @@
           <Button x:Name="ViewReleaseButton" DockPanel.Dock="Left" Content="查看发布页" Style="{StaticResource SecondaryPillButtonStyle}" Visibility="Collapsed" Click="OpenPageButton_Click"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="稍后" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,0" Click="CloseButton_Click"/>
-            <Button Content="立即更新" Style="{StaticResource PrimaryPillButtonStyle}" Click="UpdateNowButton_Click"/>
+            <Button x:Name="UpdateNowButton"
+                    Content="立即更新"
+                    Style="{StaticResource PrimaryPillButtonStyle}"
+                    IsEnabled="True"
+                    IsHitTestVisible="True"
+                    Focusable="True"
+                    Click="UpdateNowButton_Click"/>
           </StackPanel>
         </DockPanel>
 
