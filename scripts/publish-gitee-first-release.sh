@@ -34,8 +34,8 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 echo "==> Waiting for Windows build run ${RUN_ID}..."
 gh run watch "$RUN_ID" -R "$GITHUB_REPO" --exit-status --interval 10
 
-echo "==> Downloading Windows build artifacts..."
-gh run download "$RUN_ID" -R "$GITHUB_REPO" -n AuraBarWin-win-x64 -D "$TMP_DIR"
+echo "==> Downloading assets from Draft GitHub Release ${VERSION}..."
+gh release download "$VERSION" -R "$GITHUB_REPO" -D "$TMP_DIR"
 
 ZIP_NAME="AuraBarWin-${VERSION}-Portable-win-x64.zip"
 SETUP_NAME="AuraBarWin-${VERSION}-Setup-win-x64.exe"
@@ -91,10 +91,7 @@ with urllib.request.urlopen(req) as resp:
 PY
 )"
 
-declare -A EXISTING_ASSETS=()
-while IFS= read -r existing_name; do
-  EXISTING_ASSETS["$existing_name"]=1
-done < <(python3 - "$GITEE_REPO" "$RELEASE_ID" "$GITEE_TOKEN" <<'PY'
+EXISTING_NAMES="$(python3 - "$GITEE_REPO" "$RELEASE_ID" "$GITEE_TOKEN" <<'PY'
 import json, sys, urllib.request, urllib.parse
 repo, release_id, token = sys.argv[1:4]
 url = f"https://gitee.com/api/v5/repos/{repo}/releases/{release_id}/attach_files?access_token={urllib.parse.quote(token)}"
@@ -102,11 +99,11 @@ with urllib.request.urlopen(url) as resp:
     for attachment in json.load(resp):
         print(attachment["name"])
 PY
-)
+)"
 
 for asset in "${ASSETS[@]}"; do
   name="$(basename "$asset")"
-  if [[ -n "${EXISTING_ASSETS[$name]:-}" ]]; then
+  if printf '%s\n' "$EXISTING_NAMES" | grep -Fxq "$name"; then
     echo "Gitee asset already exists, skipping: $name"
     continue
   fi
@@ -119,20 +116,7 @@ done
 
 echo "==> Gitee Release ready: https://gitee.com/${GITEE_REPO}/releases/tag/${VERSION}"
 
-echo "==> Publishing GitHub Release ${VERSION}..."
-if gh release view "$VERSION" -R "$GITHUB_REPO" >/dev/null 2>&1; then
-  gh release edit "$VERSION" -R "$GITHUB_REPO" --title "AuraBarWin ${VERSION}" --notes "$NOTES_BODY"
-  for asset in "${ASSETS[@]}"; do
-    gh release upload "$VERSION" "$asset" -R "$GITHUB_REPO" --clobber
-  done
-else
-  ORIGINAL_ASSETS=(
-    "$TMP_DIR/$ZIP_NAME"
-    "$TMP_DIR/$ZIP_NAME.sha256"
-    "$TMP_DIR/$SETUP_NAME"
-    "$TMP_DIR/$SETUP_NAME.sha256"
-  )
-  gh release create "$VERSION" "${ORIGINAL_ASSETS[@]}" -R "$GITHUB_REPO" --title "AuraBarWin ${VERSION}" --notes "$NOTES_BODY"
-fi
+echo "==> Publishing GitHub Release ${VERSION} (un-drafting)..."
+gh release edit "$VERSION" -R "$GITHUB_REPO" --draft=false --title "AuraBarWin ${VERSION}" --notes "$NOTES_BODY"
 
 echo "==> Dual-platform release complete: ${VERSION}"
