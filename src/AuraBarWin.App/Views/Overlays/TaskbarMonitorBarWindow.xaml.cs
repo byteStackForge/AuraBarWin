@@ -36,11 +36,7 @@ public partial class TaskbarMonitorBarWindow : Window
 
     public event Action? Clicked;
     public event Action? DoubleClicked;
-    public event Action? SettingsRequested;
-    public event Action? NetworkConnectionsRequested;
-    public event Action? TaskManagerRequested;
-    public event Action? ExitRequested;
-    public event Action<string, bool, bool>? CellVisibilityChanged;
+    public Func<TaskbarOverlayBounds?>? LeftNeighborBoundsProvider { get; set; }
 
     public TaskbarMonitorBarWindow()
     {
@@ -58,7 +54,6 @@ public partial class TaskbarMonitorBarWindow : Window
         _settings = settings;
         _isLightTheme = settings.AutoAdaptWindowsTheme && IsWindowsLightTheme();
         RebuildGrid();
-        RebuildContextMenu();
         if (!settings.Enabled)
         {
             Hide();
@@ -135,6 +130,22 @@ public partial class TaskbarMonitorBarWindow : Window
         }
     }
 
+    public TaskbarOverlayBounds? GetNativeTaskbarOccupiedBounds()
+    {
+        if (!_settings.Enabled || !IsVisible)
+        {
+            return null;
+        }
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || !TaskbarInterop.GetWindowRect(hwnd, out var bounds) || bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return null;
+        }
+
+        return new TaskbarOverlayBounds(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+    }
+
     public void RepositionOnTaskbar()
     {
         if (!TaskbarInterop.TryGetTaskbarLayout(_settings.TargetMonitorDeviceName, out var taskbar, out var rebar, out var tray))
@@ -145,10 +156,20 @@ public partial class TaskbarMonitorBarWindow : Window
         var dpi = GetDpiScale();
         var taskbarTopDip = taskbar.Top / dpi.Y + _settings.WindowOffsetTop;
         var taskbarHeightDip = Math.Max(30, taskbar.Height / dpi.Y);
+        var taskbarLeftDip = taskbar.Left / dpi.X;
         var trayLeftDip = tray.Width > 0 ? tray.Left / dpi.X : taskbar.Right / dpi.X - 180;
+        var fallbackRightLeft = Math.Max(taskbarLeftDip, trayLeftDip - Width - 4) + _settings.WindowOffsetLeft;
         var targetLeft = _settings.AlignLeft
-            ? (rebar.Width > 0 ? rebar.Left / dpi.X : taskbar.Left / dpi.X + 96) + _settings.WindowOffsetLeft
-            : Math.Max(taskbar.Left / dpi.X, trayLeftDip - Width - 4) + _settings.WindowOffsetLeft;
+            ? TaskbarOverlayLayoutPolicy.ResolveMonitorLeft(
+                (rebar.Width > 0 ? rebar.Left / dpi.X : taskbarLeftDip + 96) + _settings.WindowOffsetLeft,
+                fallbackRightLeft,
+                Width,
+                trayLeftDip - 4,
+                _settings.WindowOffsetLeft,
+                taskbarTopDip,
+                taskbarHeightDip,
+                LeftNeighborBoundsProvider?.Invoke())
+            : fallbackRightLeft;
 
         if (Math.Abs(Height - taskbarHeightDip) >= 0.5)
         {
@@ -204,45 +225,6 @@ public partial class TaskbarMonitorBarWindow : Window
         Width = Math.Max(1, totalWidth);
         ColumnsPanel.Width = Width;
         RootBorder.Width = Width;
-    }
-
-    private void RebuildContextMenu()
-    {
-        var menu = new ContextMenu();
-        var displayItems = new MenuItem { Header = "显示项目" };
-        foreach (var column in _settings.Columns)
-        {
-            AddDisplayItemMenu(displayItems, column.ColumnId, true, column.TopRow);
-            AddDisplayItemMenu(displayItems, column.ColumnId, false, column.BottomRow);
-        }
-
-        menu.Items.Add(displayItems);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(CreateMenuItem("打开网络连接", () => NetworkConnectionsRequested?.Invoke()));
-        menu.Items.Add(CreateMenuItem("打开任务管理器", () => TaskManagerRequested?.Invoke()));
-        menu.Items.Add(CreateMenuItem("选项设置", () => SettingsRequested?.Invoke()));
-        menu.Items.Add(new Separator());
-        menu.Items.Add(CreateMenuItem("退出 AuraBarWin", () => ExitRequested?.Invoke()));
-        ContextMenu = menu;
-    }
-
-    private void AddDisplayItemMenu(MenuItem parent, string columnId, bool topRow, MonitorCellConfig config)
-    {
-        var item = new MenuItem
-        {
-            Header = $"{MetricDisplayName(config.Kind)}（{(topRow ? "上行" : "下行")}）",
-            IsCheckable = true,
-            IsChecked = config.Visible,
-        };
-        item.Click += (_, _) => CellVisibilityChanged?.Invoke(columnId, topRow, item.IsChecked);
-        parent.Items.Add(item);
-    }
-
-    private static MenuItem CreateMenuItem(string header, Action action)
-    {
-        var item = new MenuItem { Header = header };
-        item.Click += (_, _) => action();
-        return item;
     }
 
     private double AddColumn(
@@ -502,25 +484,6 @@ public partial class TaskbarMonitorBarWindow : Window
             return false;
         }
     }
-
-    private static string MetricDisplayName(MetricKind kind) => kind switch
-    {
-        MetricKind.NetworkUpload => "上传速度",
-        MetricKind.NetworkDownload => "下载速度",
-        MetricKind.NetworkTotal => "总网速",
-        MetricKind.CpuUsage => "CPU 利用率",
-        MetricKind.MemoryUsage => "内存",
-        MetricKind.GpuUsage => "显卡利用率",
-        MetricKind.CpuTemperature => "CPU 温度",
-        MetricKind.GpuTemperature => "显卡温度",
-        MetricKind.DiskTemperature => "硬盘温度",
-        MetricKind.MotherboardTemperature => "主板温度",
-        MetricKind.DiskUsage => "硬盘利用率",
-        MetricKind.CpuFrequency => "CPU 频率",
-        MetricKind.TodayTraffic => "今日已用流量",
-        MetricKind.BatteryPercentage => "电池电量",
-        _ => kind.ToString(),
-    };
 
     private System.Windows.Point GetDpiScale()
     {

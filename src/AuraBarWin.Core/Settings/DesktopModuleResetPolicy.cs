@@ -16,6 +16,11 @@ public static class DesktopModuleResetPolicy
                 AudioSpectrum = new AudioSpectrumSettings(),
                 SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "spectrum."),
             },
+            "Icons" => snapshot with
+            {
+                TaskbarIcons = new TaskbarIconSettings(),
+                SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "icons."),
+            },
             "Monitor" => snapshot with
             {
                 MonitorBar = new TaskbarMonitorBarSettings(),
@@ -42,6 +47,11 @@ public static class DesktopModuleResetPolicy
             {
                 AudioSpectrum = profile.AudioSpectrum,
                 SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "spectrum."),
+            },
+            "Icons" => snapshot with
+            {
+                TaskbarIcons = profile.TaskbarIcons,
+                SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "icons."),
             },
             "Monitor" => snapshot with
             {

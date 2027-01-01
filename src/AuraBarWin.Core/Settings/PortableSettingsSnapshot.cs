@@ -348,6 +348,14 @@ public sealed record TaskbarMonitorBarSettings
     ];
 }
 
+public sealed record TaskbarIconSettings
+{
+    public bool DynamicCentering { get; init; } = false;
+    public bool SmoothAnimation { get; init; } = true;
+    public double AnimationDurationMs { get; init; } = 180;
+    public double HorizontalOffset { get; init; } = 0;
+}
+
 public sealed record PortableSettingsSnapshot
 {
     public int CompatibilityRevision { get; init; }
@@ -359,6 +367,7 @@ public sealed record PortableSettingsSnapshot
     public TaskbarAppearanceSettings TaskbarAppearance { get; init; } = new();
     public ThemeSwitchSettings ThemeSwitch { get; init; } = new();
     public AudioSpectrumSettings AudioSpectrum { get; init; } = new();
+    public TaskbarIconSettings TaskbarIcons { get; init; } = new();
     public TaskbarMonitorBarSettings MonitorBar { get; init; } = new();
 
     public static PortableSettingsSnapshot CreateDefault() => new() { CompatibilityRevision = 2 };

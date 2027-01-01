@@ -13,6 +13,7 @@ WPF App
         ▼
 Native Services
 ├─ Win10TaskbarAppearanceService
+├─ TaskbarIconCenteringService（Win10 原生图标区动态居中）
 ├─ WasapiLoopbackSpectrumService
 ├─ WindowsHardwareMonitorService（LibreHardwareMonitor + PDH）
 ├─ WindowsThemeSwitchService
@@ -21,6 +22,7 @@ Native Services
         ▼
 Core
 ├─ SpectrumAnalyzer
+├─ TaskbarIconCenteringPolicy / TaskbarOverlayLayoutPolicy
 ├─ HardwareSnapshot / ByteRateFormatter
 ├─ ThemeScheduleResolver
 └─ 配置、Profile、阈值与更新策略
@@ -53,7 +55,15 @@ Core
 - 全屏游戏、指定进程、用户推迟和系统空闲条件可延后切换。
 - 电池放电或节能模式可优先请求深色；状态恢复后重新解析计划。
 
-## 5. 配置与发布
+## 5. 任务栏布局协调
+
+- `TaskbarIconCenteringService` 定位主任务栏的 `ReBarWindow32 / MSTaskSwWClass / MSTaskListWClass`，保留 Windows 原生图标交互。
+- 每 250ms 读取原生窗口矩形；只有目标位置变化时才启动约 16ms 帧间隔的短时缓动动画。
+- `TaskbarIconCenteringPolicy` 从任务栏原生可用区域中扣除频谱和监控条占用的区间，在剩余最大可放置区域内居中。
+- 频谱和监控条都选择左侧时，`TaskbarOverlayLayoutPolicy` 先把监控条移到频谱右侧；空间不足时回退右侧。
+- 图标区域过宽、任务栏变为纵向或原生窗口暂不可用时回退原始位置；关闭功能或退出应用时恢复布局。
+
+## 6. 配置与发布
 
 - 可迁移配置与本机授权/流量状态分开保存。
 - 旧版本配置中的已移除亮度字段会被忽略，旧监控列保留并补齐新增列。

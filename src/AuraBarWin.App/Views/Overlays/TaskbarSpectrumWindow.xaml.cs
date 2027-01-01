@@ -126,6 +126,42 @@ public partial class TaskbarSpectrumWindow : Window
         RenderBands(bands);
     }
 
+    public TaskbarOverlayBounds? GetLeftTaskbarOccupiedBounds()
+    {
+        if (!_settings.Enabled ||
+            !IsVisible ||
+            _settings.Alignment != SpectrumAlignment.TaskbarLeftIdleArea ||
+            !double.IsFinite(Left) ||
+            !double.IsFinite(Top) ||
+            !double.IsFinite(Width) ||
+            !double.IsFinite(Height))
+        {
+            return null;
+        }
+
+        return new TaskbarOverlayBounds(
+            Left,
+            Top + Math.Max(0, Height - _taskbarHeightDip),
+            Width,
+            _taskbarHeightDip);
+    }
+
+    public TaskbarOverlayBounds? GetNativeTaskbarOccupiedBounds()
+    {
+        if (!_settings.Enabled || !IsVisible)
+        {
+            return null;
+        }
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || !TaskbarInterop.GetWindowRect(hwnd, out var bounds) || bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return null;
+        }
+
+        return new TaskbarOverlayBounds(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+    }
+
     private void RenderBands(float[] bands)
     {
         var maxHeight = SpectrumBarLayoutPolicy.ResolveMaxHeight(_settings.MaxHeight, Height - 2);

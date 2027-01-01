@@ -176,6 +176,11 @@ public sealed class AppSettingsStore
         return snapshot with
         {
             SliderSteps = new Dictionary<string, double>(snapshot.SliderSteps ?? [], StringComparer.OrdinalIgnoreCase),
+            TaskbarIcons = snapshot.TaskbarIcons with
+            {
+                AnimationDurationMs = Math.Clamp(snapshot.TaskbarIcons.AnimationDurationMs, 80, 400),
+                HorizontalOffset = Math.Clamp(snapshot.TaskbarIcons.HorizontalOffset, -200, 200),
+            },
             TrayRightClickAction = snapshot.TrayRightClickAction == TrayRightClickAction.ShowContextMenu
                 ? TrayRightClickAction.OpenSettings
                 : snapshot.TrayRightClickAction,

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
 using Forms = System.Windows.Forms;
@@ -36,6 +37,8 @@ public partial class SettingsWindow
     private string? _diskSensorChoicesSignature;
     private string? _cpuSensorChoicesSignature;
     private string? _networkChoicesSignature;
+    private string? _selectedMonitorColumnId;
+    private bool _selectedMonitorCellTopRow = true;
 
     private UIElement BuildMonitorPage()
     {
@@ -155,7 +158,7 @@ public partial class SettingsWindow
             CreateToggleRow("monitor.alert.motherboard", "主板温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
             CreateTextRow("monitor.alert.motherboard.value", "主板温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100)));
 
-        var columnsCard = CreateCard(CreateNote("显示项目：每项都可修改指标、标签、颜色和占用图；使用按钮调整列顺序。"));
+        var columnsCard = CreateCard(CreateNote("显示项目：点击一列进行编辑，右侧按钮调整顺序；高级样式默认收起。"));
         var columnsStack = (StackPanel)columnsCard.Child;
         var resetButton = CreateButton("恢复默认显示项目", (_, _) =>
         {
@@ -446,27 +449,111 @@ public partial class SettingsWindow
         var host = Control<StackPanel>("monitor.columns.host");
         host.Children.Clear();
         var columns = _store.Portable.MonitorBar.Columns;
+        if (columns.Count == 0)
+        {
+            return;
+        }
+
+        if (columns.All(column => column.ColumnId != _selectedMonitorColumnId))
+        {
+            _selectedMonitorColumnId = columns[0].ColumnId;
+        }
+
+        var list = new StackPanel();
         for (var columnIndex = 0; columnIndex < columns.Count; columnIndex++)
         {
             var column = columns[columnIndex];
-            var expander = new Expander
+            var row = new Grid { Margin = new Thickness(0, 1, 0, 1) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var selector = new RadioButton
             {
-                Header = $"第 {columnIndex + 1} 列：{GetMetricName(column.TopRow.Kind)} / {GetMetricName(column.BottomRow.Kind)}",
-                Margin = new Thickness(0, 8, 0, 4),
+                Style = (Style)FindResource("SidebarNavButtonStyle"),
+                GroupName = "MonitorColumnSelection",
+                Content = $"第 {columnIndex + 1} 列：{GetMetricName(column.TopRow.Kind)} / {GetMetricName(column.BottomRow.Kind)}",
+                IsChecked = column.ColumnId == _selectedMonitorColumnId,
             };
-            var panel = new StackPanel();
-            var moveRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            selector.Click += (_, _) =>
+            {
+                _selectedMonitorColumnId = column.ColumnId;
+                RenderMonitorColumns();
+            };
+            row.Children.Add(selector);
+
             var moveUp = CreateButton("上移", (_, _) => MoveMonitorColumn(column.ColumnId, -1));
-            moveUp.Margin = new Thickness(0, 0, 6, 0);
+            moveUp.Content = "↑";
+            moveUp.ToolTip = "上移此列";
+            moveUp.Width = 34;
+            moveUp.Padding = new Thickness(4, 3, 4, 3);
+            moveUp.Margin = new Thickness(4, 5, 4, 5);
+            moveUp.IsEnabled = columnIndex > 0;
+            Grid.SetColumn(moveUp, 1);
+            row.Children.Add(moveUp);
+
             var moveDown = CreateButton("下移", (_, _) => MoveMonitorColumn(column.ColumnId, 1));
-            moveRow.Children.Add(moveUp);
-            moveRow.Children.Add(moveDown);
-            panel.Children.Add(moveRow);
-            panel.Children.Add(CreateMonitorCellEditor(column.ColumnId, true, column.TopRow));
-            panel.Children.Add(CreateMonitorCellEditor(column.ColumnId, false, column.BottomRow));
-            expander.Content = panel;
-            host.Children.Add(expander);
+            moveDown.Content = "↓";
+            moveDown.ToolTip = "下移此列";
+            moveDown.Width = 34;
+            moveDown.Padding = new Thickness(4, 3, 4, 3);
+            moveDown.Margin = new Thickness(0, 5, 0, 5);
+            moveDown.IsEnabled = columnIndex < columns.Count - 1;
+            Grid.SetColumn(moveDown, 2);
+            row.Children.Add(moveDown);
+            list.Children.Add(row);
         }
+
+        host.Children.Add(list);
+        var selectedColumn = columns.First(column => column.ColumnId == _selectedMonitorColumnId);
+        var selectedIndex = columns.ToList().IndexOf(selectedColumn);
+        var editorHost = new Border
+        {
+            Background = (Brush)FindResource("InputBackgroundBrush"),
+            BorderBrush = (Brush)FindResource("CardBorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 10, 12, 4),
+            Margin = new Thickness(0, 10, 0, 0),
+        };
+        var editorPanel = new StackPanel();
+        var editorHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal };
+        DockPanel.SetDock(tabs, Dock.Right);
+        tabs.Children.Add(CreateMonitorCellTab("上行项目", true));
+        tabs.Children.Add(CreateMonitorCellTab("下行项目", false));
+        editorHeader.Children.Add(tabs);
+        editorHeader.Children.Add(new TextBlock
+        {
+            Text = $"当前编辑：第 {selectedIndex + 1} 列",
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        editorPanel.Children.Add(editorHeader);
+        editorPanel.Children.Add(_selectedMonitorCellTopRow
+            ? CreateMonitorCellEditor(selectedColumn.ColumnId, true, selectedColumn.TopRow)
+            : CreateMonitorCellEditor(selectedColumn.ColumnId, false, selectedColumn.BottomRow));
+        editorHost.Child = editorPanel;
+        host.Children.Add(editorHost);
+    }
+
+    private RadioButton CreateMonitorCellTab(string title, bool topRow)
+    {
+        var tab = new RadioButton
+        {
+            Style = (Style)FindResource("SidebarNavButtonStyle"),
+            GroupName = "MonitorCellSelection",
+            Content = title,
+            IsChecked = _selectedMonitorCellTopRow == topRow,
+            Margin = new Thickness(6, 0, 0, 0),
+            Padding = new Thickness(8, 3, 8, 3),
+        };
+        tab.Click += (_, _) =>
+        {
+            _selectedMonitorCellTopRow = topRow;
+            RenderMonitorColumns();
+        };
+        return tab;
     }
 
     private UIElement CreateMonitorCellEditor(string columnId, bool topRow, MonitorCellConfig config)
@@ -504,14 +591,21 @@ public partial class SettingsWindow
         panel.Children.Add(firstRow);
         panel.Children.Add(CreateCellTextEditor("显示文本 / 图标标签", config.Label, value => UpdateMonitorCell(columnId, topRow, cell => cell with { Label = value })));
 
+        var advancedPanel = new StackPanel();
         if (_store.Portable.MonitorBar.SpecifyEachItemColor)
         {
-            panel.Children.Add(CreateCellColorEditor("标签颜色", config.LabelColorHex, value => UpdateMonitorCell(columnId, topRow, cell => cell with { LabelColorHex = value })));
-            panel.Children.Add(CreateCellColorEditor("数值颜色", config.ValueColorHex, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ValueColorHex = value })));
+            advancedPanel.Children.Add(CreateCellColorEditor("标签颜色", config.LabelColorHex, value => UpdateMonitorCell(columnId, topRow, cell => cell with { LabelColorHex = value })));
+            advancedPanel.Children.Add(CreateCellColorEditor("数值颜色", config.ValueColorHex, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ValueColorHex = value })));
         }
 
-        panel.Children.Add(CreateCellOverrideEditor("占用图", config.ShowGraph, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ShowGraph = value })));
-        panel.Children.Add(CreateCellOverrideEditor("虚线外框", config.ShowGraphBorder, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ShowGraphBorder = value })));
+        advancedPanel.Children.Add(CreateCellOverrideEditor("占用图", config.ShowGraph, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ShowGraph = value })));
+        advancedPanel.Children.Add(CreateCellOverrideEditor("虚线外框", config.ShowGraphBorder, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ShowGraphBorder = value })));
+        panel.Children.Add(new Expander
+        {
+            Header = "高级样式",
+            Content = advancedPanel,
+            Margin = new Thickness(0, 2, 0, 4),
+        });
         border.Child = panel;
         return border;
     }
@@ -585,6 +679,7 @@ public partial class SettingsWindow
                         : column with { BottomRow = mutator(column.BottomRow) }).ToList(),
             },
         });
+        Dispatcher.BeginInvoke(new Action(RenderMonitorColumns));
     }
 
     private void MoveMonitorColumn(string columnId, int direction)

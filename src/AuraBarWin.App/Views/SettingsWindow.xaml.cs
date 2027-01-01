@@ -38,6 +38,8 @@ public partial class SettingsWindow : Window
     private readonly Dictionary<string, UIElement> _modulePages = [];
     private readonly Dictionary<string, FrameworkElement> _controls = [];
     private readonly Dictionary<string, DynamicRuleEditor> _ruleEditors = [];
+    private readonly Dictionary<Slider, RoutedPropertyChangedEventHandler<double>> _sliderCommitHandlers = [];
+    private readonly Dictionary<Slider, double> _sliderValuesOnFocus = [];
     private bool _isInitializing = true;
     private string _currentPageId = "AppSettings";
 
@@ -62,6 +64,7 @@ public partial class SettingsWindow : Window
         AboutVersionBadge.Text = $"v{AppMetadata.Version}";
 
         _modulePages["Taskbar"] = BuildTaskbarPage();
+        _modulePages["Icons"] = BuildTaskbarIconsPage();
         _modulePages["Spectrum"] = BuildSpectrumPage();
         _modulePages["Monitor"] = BuildMonitorPage();
         _modulePages["Theme"] = BuildThemePage();
@@ -92,6 +95,7 @@ public partial class SettingsWindow : Window
         PageHeaderText.Text = pageId switch
         {
             "Taskbar" => "透明任务栏",
+            "Icons" => "任务栏图标",
             "Spectrum" => "音频频谱",
             "Monitor" => "任务栏监控",
             "Theme" => "自动暗模式",
@@ -134,6 +138,7 @@ public partial class SettingsWindow : Window
             AutoUpdateToggle.IsChecked = _store.Portable.AutoCheckForUpdates;
 
             SyncTaskbarControls();
+            SyncTaskbarIconControls();
             SyncSpectrumControls();
             SyncMonitorControls();
             SyncThemeControls();
@@ -208,6 +213,7 @@ public partial class SettingsWindow : Window
         var moduleName = _currentPageId switch
         {
             "Taskbar" => "透明任务栏",
+            "Icons" => "任务栏图标",
             "Spectrum" => "音频频谱",
             "Monitor" => "任务栏监控",
             "Theme" => "自动暗模式",
@@ -259,7 +265,7 @@ public partial class SettingsWindow : Window
 
     private void UpdateModuleResetButtons()
     {
-        var isDesktopModule = _currentPageId is "Taskbar" or "Spectrum" or "Monitor" or "Theme";
+        var isDesktopModule = _currentPageId is "Taskbar" or "Icons" or "Spectrum" or "Monitor" or "Theme";
         ResetModuleButton.Visibility = isDesktopModule ? Visibility.Visible : Visibility.Collapsed;
         ResetProfileButton.Visibility = isDesktopModule ? Visibility.Visible : Visibility.Collapsed;
         if (!isDesktopModule)
@@ -704,7 +710,11 @@ public partial class SettingsWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0),
         });
-        slider.ToolTip = $"选中后可用 ↑ ↓ ← → 或鼠标滚轮调节；当前步长：{FormatSliderStep(effectiveStep)}";
+        slider.ToolTip = $"点击选中后用方向键或滚轮调节；未选中时滚轮滚动页面，失焦自动保存。当前步长：{FormatSliderStep(effectiveStep)}";
+        _sliderCommitHandlers[slider] = handler;
+        slider.GotKeyboardFocus += Slider_GotKeyboardFocus;
+        slider.LostKeyboardFocus += Slider_LostKeyboardFocus;
+        slider.PreviewMouseLeftButtonDown += Slider_PreviewMouseLeftButtonDown;
         slider.PreviewKeyDown += Slider_PreviewKeyDown;
         slider.PreviewMouseWheel += Slider_PreviewMouseWheel;
         slider.ValueChanged += handler;
@@ -756,7 +766,7 @@ public partial class SettingsWindow : Window
         slider.TickFrequency = step;
         slider.SmallChange = step;
         slider.LargeChange = step * 10;
-        slider.ToolTip = $"选中后可用 ↑ ↓ ← → 或鼠标滚轮调节；当前步长：{FormatSliderStep(step)}";
+        slider.ToolTip = $"点击选中后用方向键或滚轮调节；未选中时滚轮滚动页面，失焦自动保存。当前步长：{FormatSliderStep(step)}";
         if (stepBox is not null)
         {
             stepBox.Text = FormatSliderStep(step);
@@ -765,7 +775,7 @@ public partial class SettingsWindow : Window
 
     private void Slider_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (sender is not Slider slider)
+        if (sender is not Slider slider || !slider.IsKeyboardFocusWithin)
         {
             return;
         }
@@ -785,18 +795,44 @@ public partial class SettingsWindow : Window
 
     private void Slider_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (sender is not Slider slider || e.Delta == 0)
+        if (sender is not Slider slider || e.Delta == 0 || !slider.IsKeyboardFocusWithin)
         {
             return;
         }
 
-        if (!slider.IsKeyboardFocused)
-        {
-            slider.Focus();
-        }
-
         AdjustSlider(slider, e.Delta > 0 ? 1 : -1);
         e.Handled = true;
+    }
+
+    private void Slider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is Slider slider && !slider.IsKeyboardFocusWithin)
+        {
+            Keyboard.Focus(slider);
+        }
+    }
+
+    private void Slider_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is Slider slider)
+        {
+            _sliderValuesOnFocus[slider] = slider.Value;
+        }
+    }
+
+    private void Slider_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is not Slider slider || slider.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        if (_sliderValuesOnFocus.Remove(slider, out var initialValue) &&
+            Math.Abs(initialValue - slider.Value) > 0.0001 &&
+            _sliderCommitHandlers.TryGetValue(slider, out var handler))
+        {
+            handler(slider, new RoutedPropertyChangedEventArgs<double>(initialValue, slider.Value));
+        }
     }
 
     private static void AdjustSlider(Slider slider, int direction)

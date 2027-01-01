@@ -3,6 +3,7 @@
 一款面向 **Windows 10**（兼容 Windows 11）的单进程任务栏增强工具，集中提供：
 
 - **透明任务栏**：TranslucentTB 风格的常规、最大化、开始菜单、搜索、任务视图动态规则，支持颜色、透明度、Aero Peek 和副屏。
+- **任务栏图标**：Win10 原生图标列表动态居中和平滑动画，自动避让频谱、监控条与系统托盘，保留原生图标交互。
 - **任务栏音频频谱**：WASAPI Loopback 采集，60fps 绘制；采用 Rainmeter AudioLevel 的 Hann 窗、功率域 Attack/Decay、对数频段积分与 dB 灵敏度映射。
 - **任务栏系统信息**：TrafficMonitor 风格固定宽度双行布局，标签与数值独立对齐，支持逐项颜色、资源占用图、网络选择、硬件传感器和阈值通知。
 - **自动深浅主题**：定时、日出日落、Windows 夜间模式、图片/纯色壁纸、主题色、光标方案、`.theme` 文件、全屏/进程/空闲条件、电池与节能模式优先策略。
@@ -15,7 +16,7 @@
 ## 项目结构
 
 - `src/AuraBarWin.Core`：跨平台配置、Profile、频谱算法、格式化、主题计划与更新策略。
-- `src/AuraBarWin.Native`：Win32 任务栏、WASAPI、LibreHardwareMonitor、PDH/电源状态与注册表适配。
+- `src/AuraBarWin.Native`：Win32 任务栏与图标居中、WASAPI、LibreHardwareMonitor、PDH/电源状态与注册表适配。
 - `src/AuraBarWin.App`：WPF 设置中心、任务栏频谱层、固定宽度监控条、托盘与更新交互。
 - `tests/AuraBarWin.Core.Tests`：配置迁移、频谱、格式化、主题和更新策略单元测试。
 

@@ -28,6 +28,7 @@ public partial class App : System.Windows.Application
     private Win32FullscreenDetector? _fullscreenDetector;
     private WasapiLoopbackSpectrumService? _spectrumService;
     private WindowsHardwareMonitorService? _hardwareService;
+    private TaskbarIconCenteringService? _taskbarIconCenteringService;
     private GitHubGiteeReleaseChecker? _releaseChecker;
     private InAppWindowsUpdater? _inAppUpdater;
     private TaskbarSpectrumWindow? _spectrumWindow;
@@ -36,6 +37,8 @@ public partial class App : System.Windows.Application
     private UpdateWindow? _updateWindow;
     private DispatcherTimer? _samplingTimer;
     private DispatcherTimer? _autoUpdateTimer;
+    private DispatcherTimer? _iconLayoutTimer;
+    private DispatcherTimer? _iconAnimationTimer;
     private readonly OnDemandSamplingCoordinator _samplingCoordinator = new();
     private readonly UpdateCheckPolicy _updatePolicy = new();
     private HardwareSnapshot _latestSnapshot = new();
@@ -73,6 +76,7 @@ public partial class App : System.Windows.Application
             _optimizerService = new Win10SystemOptimizerService();
             _spectrumService = new WasapiLoopbackSpectrumService(_fullscreenDetector);
             _hardwareService = new WindowsHardwareMonitorService();
+            _taskbarIconCenteringService = new TaskbarIconCenteringService();
             _hardwareService.RestoreTodayTraffic(
                 _settingsStore.Local.TrafficDay,
                 _settingsStore.Local.TodayUploadBytes,
@@ -86,13 +90,9 @@ public partial class App : System.Windows.Application
             _spectrumWindow = new TaskbarSpectrumWindow();
             _monitorBarWindow = new TaskbarMonitorBarWindow();
 
+            _monitorBarWindow.LeftNeighborBoundsProvider = () => _spectrumWindow?.GetLeftTaskbarOccupiedBounds();
             _monitorBarWindow.Clicked += HandleMonitorBarClicked;
             _monitorBarWindow.DoubleClicked += HandleMonitorBarDoubleClicked;
-            _monitorBarWindow.SettingsRequested += ShowSettingsWindow;
-            _monitorBarWindow.NetworkConnectionsRequested += () => OpenSystemTool("ncpa.cpl");
-            _monitorBarWindow.TaskManagerRequested += () => OpenSystemTool("taskmgr.exe");
-            _monitorBarWindow.ExitRequested += Shutdown;
-            _monitorBarWindow.CellVisibilityChanged += HandleMonitorCellVisibilityChanged;
             _themeSwitchService.ThemeSwitched += isLight =>
                 Dispatcher.BeginInvoke(() => ShowBalloon("自动暗模式", isLight ? "已自动切换至浅色主题。" : "已自动切换至深色主题。"));
 
@@ -101,6 +101,7 @@ public partial class App : System.Windows.Application
                 Dispatcher.BeginInvoke(() => _spectrumWindow?.SetSilenceSuspended(suspended));
 
             ApplyAllSettings();
+            StartTaskbarIconCenteringLoop();
             StartSamplingLoop();
             StartAutomaticUpdateLoop();
 
@@ -222,6 +223,12 @@ public partial class App : System.Windows.Application
             }
 
             _spectrumService?.Configure(nextPortable.AudioSpectrum);
+            _monitorBarWindow?.RepositionOnTaskbar();
+        }
+
+        if (prevPortable is null || prevPortable.TaskbarIcons != nextPortable.TaskbarIcons)
+        {
+            _taskbarIconCenteringService?.Apply(nextPortable.TaskbarIcons);
         }
 
         if (prevPortable is null || prevPortable.MonitorBar != nextPortable.MonitorBar)
@@ -242,6 +249,48 @@ public partial class App : System.Windows.Application
         }
 
         _appliedPortable = nextPortable;
+        RefreshTaskbarIcons();
+    }
+
+    private void StartTaskbarIconCenteringLoop()
+    {
+        _iconAnimationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _iconAnimationTimer.Tick += (_, _) =>
+        {
+            if (_taskbarIconCenteringService?.TickAnimation() != true)
+            {
+                _iconAnimationTimer.Stop();
+            }
+        };
+
+        _iconLayoutTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _iconLayoutTimer.Tick += (_, _) => RefreshTaskbarIcons();
+        _iconLayoutTimer.Start();
+        RefreshTaskbarIcons();
+    }
+
+    private void RefreshTaskbarIcons()
+    {
+        if (_taskbarIconCenteringService is null)
+        {
+            return;
+        }
+
+        var obstacles = new List<TaskbarOverlayBounds>(2);
+        if (_spectrumWindow?.GetNativeTaskbarOccupiedBounds() is { } spectrumBounds)
+        {
+            obstacles.Add(spectrumBounds);
+        }
+
+        if (_monitorBarWindow?.GetNativeTaskbarOccupiedBounds() is { } monitorBounds)
+        {
+            obstacles.Add(monitorBounds);
+        }
+
+        if (_taskbarIconCenteringService.Refresh(obstacles) && _iconAnimationTimer is { IsEnabled: false })
+        {
+            _iconAnimationTimer.Start();
+        }
     }
 
     private void HandleMonitorBarClicked()
@@ -286,32 +335,6 @@ public partial class App : System.Windows.Application
                     Process.Start(new ProcessStartInfo(settings.DoubleClickCustomPath) { UseShellExecute = true });
                     break;
             }
-        }
-        catch
-        {
-        }
-    }
-
-    private void HandleMonitorCellVisibilityChanged(string columnId, bool topRow, bool visible)
-    {
-        _settingsStore?.UpdatePortable(current => current with
-        {
-            MonitorBar = current.MonitorBar with
-            {
-                Columns = current.MonitorBar.Columns.Select(column => column.ColumnId != columnId
-                    ? column
-                    : topRow
-                        ? column with { TopRow = column.TopRow with { Visible = visible } }
-                        : column with { BottomRow = column.BottomRow with { Visible = visible } }).ToList(),
-            },
-        });
-    }
-
-    private static void OpenSystemTool(string path)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch
         {
@@ -374,8 +397,9 @@ public partial class App : System.Windows.Application
             {
                 if (!_fullscreenDetector.IsFullscreenAppActive())
                 {
-                    _monitorBarWindow?.KeepOnTopOfTaskbar();
                     _spectrumWindow?.KeepOnTopOfTaskbar();
+                    _monitorBarWindow?.KeepOnTopOfTaskbar();
+                    RefreshTaskbarIcons();
                 }
             }
             catch
@@ -805,6 +829,9 @@ public partial class App : System.Windows.Application
         PersistTodayTraffic(force: true);
         _samplingTimer?.Stop();
         _autoUpdateTimer?.Stop();
+        _iconLayoutTimer?.Stop();
+        _iconAnimationTimer?.Stop();
+        _taskbarIconCenteringService?.Restore();
         _spectrumWindow?.Close();
         _monitorBarWindow?.Close();
         _spectrumService?.Dispose();
