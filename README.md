@@ -35,7 +35,11 @@ macOS / Linux 可运行 Core 测试；跨平台编译 Windows 项目时使用：
 dotnet build AuraBarWin.sln -c Release -p:EnableWindowsTargeting=true
 ```
 
-推送版本标签后，`.github/workflows/build-windows.yml` 会在 Windows  runner 上测试、编译并发布便携版 ZIP 和中文安装程序 EXE。
+推送版本标签后，`.github/workflows/build-windows.yml` 会在 Windows runner 上测试、编译并生成便携版 ZIP 和中文安装程序 EXE。正式发布统一使用以下命令，先上传 Gitee Release，再创建 GitHub Release：
+
+```bash
+bash scripts/publish-gitee-first-release.sh <version> [run-id] [notes-file]
+```
 
 每次同步 Gitee 正式版后，运行以下命令可预览或清理双平台最老的一个带二进制附件的历史版本；只删除 ZIP、EXE 和 SHA-256，保留 Release、标签与源码：
 
