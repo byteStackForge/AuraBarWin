@@ -14,6 +14,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
     private Computer? _computer;
     private bool _sensorDriverRequested;
     private bool _sensorDriverActive;
+    private DateTimeOffset _sensorRetryNotBeforeUtc = DateTimeOffset.MinValue;
     private string _sensorStatusMessage = "硬件传感器尚未初始化。";
     private TaskbarMonitorBarSettings _monitorSettings = new();
     private ulong _prevIdleTime;
@@ -94,6 +95,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         catch (Exception ex)
         {
             CloseComputerLocked();
+            _sensorRetryNotBeforeUtc = DateTimeOffset.UtcNow.AddSeconds(5);
             _sensorStatusMessage = $"硬件传感器初始化失败：{ex.Message}";
         }
     }
@@ -127,6 +129,11 @@ public sealed class WindowsHardwareMonitorService : IDisposable
 
         lock (_sensorLock)
         {
+            if (_sensorDriverRequested && _computer is null && DateTimeOffset.UtcNow >= _sensorRetryNotBeforeUtc)
+            {
+                OpenComputerLocked();
+            }
+
             driverActive = _sensorDriverActive && _computer is not null;
             if (_computer is not null && _sensorDriverRequested)
             {

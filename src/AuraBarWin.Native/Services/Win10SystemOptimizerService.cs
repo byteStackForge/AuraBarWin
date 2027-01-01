@@ -39,7 +39,7 @@ public sealed class Win10SystemOptimizerService
         {
             "disable-wsearch" => IsServiceDisabled("WSearch"),
             "disable-sysmain" => IsServiceDisabled("SysMain") && ReadLMDword(@"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnablePrefetcher", 3) == 0,
-            "disable-defrag-task" => RunCommand("schtasks", @"/Query /TN ""\Microsoft\Windows\Defrag\ScheduledDefrag"" /FO LIST").Output.Contains("Disabled", StringComparison.OrdinalIgnoreCase),
+            "disable-defrag-task" => IsScheduledDefragDisabled(),
             "enable-ssd-trim" => RunCommand("fsutil", "behavior query DisableDeleteNotify").Output.Contains("= 0", StringComparison.OrdinalIgnoreCase),
             "disable-hibernation" => !File.Exists(@"C:\hiberfil.sys") && ReadLMDword(@"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled", 1) == 0,
             "enable-fast-startup" => ReadLMDword(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0) == 1,
@@ -245,6 +245,12 @@ public sealed class Win10SystemOptimizerService
     private static bool IsServiceDisabled(string serviceName)
     {
         return ReadLMDword($@"SYSTEM\CurrentControlSet\Services\{serviceName}", "Start", 2) == 4;
+    }
+
+    private static bool IsScheduledDefragDisabled()
+    {
+        var result = RunCommand("schtasks", @"/Query /TN ""\Microsoft\Windows\Defrag\ScheduledDefrag"" /XML");
+        return result.ExitCode == 0 && ScheduledTaskStatusParser.IsDisabled(result.Output);
     }
 
     private static bool IsFirewallOff()

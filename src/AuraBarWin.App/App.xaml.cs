@@ -107,6 +107,11 @@ public partial class App : System.Windows.Application
             _settingsStore.SettingsChanged += OnSettingsChanged;
             InitializeTrayIcon();
             ShowSettingsWindow();
+            Dispatcher.BeginInvoke(() =>
+            {
+                _appliedPortable = null;
+                ApplyAllSettings();
+            }, DispatcherPriority.Loaded);
         }
         catch (Exception ex)
         {
@@ -352,17 +357,24 @@ public partial class App : System.Windows.Application
             _settingsWindow?.UpdateHardwareSnapshot(_latestSnapshot);
             CheckThresholdAlerts(_latestSnapshot);
             PersistTodayTraffic();
-            if (!_fullscreenDetector.IsFullscreenAppActive())
-            {
-                _monitorBarWindow?.KeepOnTopOfTaskbar();
-                _spectrumWindow?.KeepOnTopOfTaskbar();
-            }
         }
         catch
         {
         }
         finally
         {
+            try
+            {
+                if (!_fullscreenDetector.IsFullscreenAppActive())
+                {
+                    _monitorBarWindow?.KeepOnTopOfTaskbar();
+                    _spectrumWindow?.KeepOnTopOfTaskbar();
+                }
+            }
+            catch
+            {
+            }
+
             Interlocked.Exchange(ref _samplingInProgress, 0);
         }
     }
@@ -520,6 +532,11 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (window.IsInstalling)
+        {
+            return;
+        }
+
         window.ShowUpdateAvailable(release, isAutomatic, channels);
         window.Show();
         window.Activate();
@@ -538,6 +555,13 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (window.IsInstalling)
+        {
+            window.Show();
+            window.Activate();
+            return;
+        }
+
         using var cts = new CancellationTokenSource();
         window.ShowChecking(cts);
         window.Show();
@@ -546,7 +570,7 @@ public partial class App : System.Windows.Application
         try
         {
             var channels = await _releaseChecker.FetchLatestReleasesAsync(cts.Token);
-            if (!window.IsLoaded)
+            if (!window.IsLoaded || window.IsInstalling)
             {
                 return;
             }

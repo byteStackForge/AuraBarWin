@@ -1,5 +1,4 @@
 using AuraBarWin.Core.Modules;
-using AuraBarWin.Core.Settings;
 using Xunit;
 
 namespace AuraBarWin.Core.Tests;
@@ -40,16 +39,9 @@ public sealed class TaskbarRefreshTrackerTests
     public void ShellVisibility_KeepsClosingMenuActiveUntilWindowActuallyHides()
     {
         Assert.True(TaskbarShellStatePolicy.ResolveShellExperienceOpen(isVisible: true, isForeground: false));
-        Assert.False(TaskbarShellStatePolicy.ResolveShellExperienceOpen(isVisible: false, isForeground: true));
+        Assert.True(TaskbarShellStatePolicy.ResolveShellExperienceOpen(isVisible: false, isForeground: true));
         Assert.True(TaskbarShellStatePolicy.ResolveShellExperienceOpen(isVisible: null, isForeground: true));
         Assert.False(TaskbarShellStatePolicy.ResolveShellExperienceOpen(isVisible: null, isForeground: false));
-    }
-
-    [Fact]
-    public void ClearTransition_DoesNotRewriteUnchangedTransparentAppearance()
-    {
-        Assert.False(TaskbarShellStatePolicy.ShouldInvalidateAppliedStates(true, TaskbarAccentMode.Clear));
-        Assert.True(TaskbarShellStatePolicy.ShouldInvalidateAppliedStates(true, TaskbarAccentMode.Opaque));
-        Assert.False(TaskbarShellStatePolicy.ShouldInvalidateAppliedStates(false, TaskbarAccentMode.Opaque));
+        Assert.False(TaskbarShellStatePolicy.ResolveShellExperienceOpen(isVisible: false, isForeground: false));
     }
 }

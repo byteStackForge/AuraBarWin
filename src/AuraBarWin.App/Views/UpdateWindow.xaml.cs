@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
+using AuraBarWin.App.Services;
 using AuraBarWin.Core;
 using AuraBarWin.Core.Updates;
 using AuraBarWin.Native.Services;
@@ -28,6 +29,8 @@ public partial class UpdateWindow : Window
     private bool _isAutomaticPrompt;
     private UpdateDialogPhase _phase;
 
+    public bool IsInstalling => _phase == UpdateDialogPhase.Installing;
+
     public UpdateWindow(
         InAppWindowsUpdater updater,
         Action<string> onSkipVersion,
@@ -37,6 +40,7 @@ public partial class UpdateWindow : Window
         _updater = updater;
         _onSkipVersion = onSkipVersion;
         _onRequestShutdownForRestart = onRequestShutdownForRestart;
+        UiThemeManager.ApplyWindowTheme(this, UiThemeManager.CurrentUseLightTheme);
     }
 
     public void ShowChecking(CancellationTokenSource checkCts)

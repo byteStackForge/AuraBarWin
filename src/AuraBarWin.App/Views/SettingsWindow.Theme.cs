@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using AuraBarWin.Core.Settings;
+using AuraBarWin.Core.Theme;
 using AuraBarWin.Native.Services;
 
 namespace AuraBarWin.App.Views;
@@ -279,6 +280,7 @@ public partial class SettingsWindow
         SetText("theme.idle.minutes", settings.IdleThresholdMinutes.ToString());
         SetToggle("theme.notify", settings.NotifyOnSwitch);
         SetCombo("theme.defer.minutes", "0");
+        UpdateScheduleTimeEditors(settings);
         UpdateThemeDeferralText();
     }
 
@@ -290,6 +292,9 @@ public partial class SettingsWindow
         }
 
         var current = _store.Portable.ThemeSwitch;
+        var scheduleSource = Enum.Parse<ThemeScheduleSource>(GetCombo("theme.schedule.source") ?? current.ScheduleSource.ToString());
+        var preserveCustomTimes = scheduleSource == ThemeScheduleSource.GeoCoordinates ||
+                                  current.ScheduleSource == ThemeScheduleSource.GeoCoordinates;
         _store.UpdatePortable(snapshot => snapshot with
         {
             ThemeSwitch = current with
@@ -297,11 +302,19 @@ public partial class SettingsWindow
                 Enabled = GetToggle("theme.enabled"),
                 WindowsMode = Enum.Parse<ThemeModePolicy>(GetCombo("theme.windows.mode") ?? current.WindowsMode.ToString()),
                 AppMode = Enum.Parse<AppThemeModePolicy>(GetCombo("theme.app.mode") ?? current.AppMode.ToString()),
-                ScheduleSource = Enum.Parse<ThemeScheduleSource>(GetCombo("theme.schedule.source") ?? current.ScheduleSource.ToString()),
-                LightStartHour = Math.Clamp(ParseInt(GetCombo("theme.light.hour") ?? current.LightStartHour.ToString(), current.LightStartHour), 0, 23),
-                LightStartMinute = Math.Clamp(ParseInt(GetCombo("theme.light.minute") ?? current.LightStartMinute.ToString(), current.LightStartMinute), 0, 59),
-                DarkStartHour = Math.Clamp(ParseInt(GetCombo("theme.dark.hour") ?? current.DarkStartHour.ToString(), current.DarkStartHour), 0, 23),
-                DarkStartMinute = Math.Clamp(ParseInt(GetCombo("theme.dark.minute") ?? current.DarkStartMinute.ToString(), current.DarkStartMinute), 0, 59),
+                ScheduleSource = scheduleSource,
+                LightStartHour = preserveCustomTimes
+                    ? current.LightStartHour
+                    : Math.Clamp(ParseInt(GetCombo("theme.light.hour") ?? current.LightStartHour.ToString(), current.LightStartHour), 0, 23),
+                LightStartMinute = preserveCustomTimes
+                    ? current.LightStartMinute
+                    : Math.Clamp(ParseInt(GetCombo("theme.light.minute") ?? current.LightStartMinute.ToString(), current.LightStartMinute), 0, 59),
+                DarkStartHour = preserveCustomTimes
+                    ? current.DarkStartHour
+                    : Math.Clamp(ParseInt(GetCombo("theme.dark.hour") ?? current.DarkStartHour.ToString(), current.DarkStartHour), 0, 23),
+                DarkStartMinute = preserveCustomTimes
+                    ? current.DarkStartMinute
+                    : Math.Clamp(ParseInt(GetCombo("theme.dark.minute") ?? current.DarkStartMinute.ToString(), current.DarkStartMinute), 0, 59),
                 Latitude = ParseDouble(GetText("theme.latitude"), current.Latitude),
                 Longitude = ParseDouble(GetText("theme.longitude"), current.Longitude),
                 SunriseOffsetMinutes = ParseInt(GetText("theme.sunrise.offset"), current.SunriseOffsetMinutes),
@@ -333,6 +346,32 @@ public partial class SettingsWindow
                 NotifyOnSwitch = GetToggle("theme.notify"),
             },
         });
+        UpdateScheduleTimeEditors(_store.Portable.ThemeSwitch);
+    }
+
+    private void UpdateScheduleTimeEditors(ThemeSwitchSettings settings)
+    {
+        var previousInitializing = _isInitializing;
+        _isInitializing = true;
+        try
+        {
+            var useSolarTimes = settings.ScheduleSource == ThemeScheduleSource.GeoCoordinates;
+            var (lightStart, darkStart) = ThemeScheduleResolver.ResolveWindowTimes(
+                settings,
+                DateOnly.FromDateTime(DateTime.Now));
+            SetCombo("theme.light.hour", lightStart.Hour.ToString());
+            SetCombo("theme.light.minute", lightStart.Minute.ToString());
+            SetCombo("theme.dark.hour", darkStart.Hour.ToString());
+            SetCombo("theme.dark.minute", darkStart.Minute.ToString());
+            foreach (var key in new[] { "theme.light.hour", "theme.light.minute", "theme.dark.hour", "theme.dark.minute" })
+            {
+                Control<ComboBox>(key).IsEnabled = !useSolarTimes;
+            }
+        }
+        finally
+        {
+            _isInitializing = previousInitializing;
+        }
     }
 
     private void ApplyThemeDeferral()

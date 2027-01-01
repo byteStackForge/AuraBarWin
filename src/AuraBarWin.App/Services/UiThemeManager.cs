@@ -1,10 +1,14 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace AuraBarWin.App.Services;
 
 public static class UiThemeManager
 {
+    public static bool CurrentUseLightTheme { get; private set; } = true;
+
     private static readonly IReadOnlyDictionary<string, (string Light, string Dark)> Palette =
         new Dictionary<string, (string Light, string Dark)>
         {
@@ -33,6 +37,7 @@ public static class UiThemeManager
 
     public static void Apply(ResourceDictionary applicationResources, bool useLightTheme)
     {
+        CurrentUseLightTheme = useLightTheme;
         var theme = applicationResources.MergedDictionaries.FirstOrDefault(dictionary =>
             dictionary.Source?.OriginalString.Contains("AuraTheme.xaml", StringComparison.OrdinalIgnoreCase) == true);
         if (theme is null)
@@ -52,5 +57,42 @@ public static class UiThemeManager
                 theme[key] = new SolidColorBrush(color);
             }
         }
+
+        if (Application.Current is not null)
+        {
+            foreach (Window window in Application.Current.Windows)
+            {
+                ApplyWindowTheme(window, useLightTheme);
+            }
+        }
     }
+
+    public static void ApplyWindowTheme(Window window, bool useLightTheme)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            window.SourceInitialized += (_, _) => SetImmersiveDarkMode(new WindowInteropHelper(window).Handle, useLightTheme);
+            return;
+        }
+
+        SetImmersiveDarkMode(hwnd, useLightTheme);
+    }
+
+    private static void SetImmersiveDarkMode(IntPtr hwnd, bool useLightTheme)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var enabled = useLightTheme ? 0 : 1;
+        if (DwmSetWindowAttribute(hwnd, 20, ref enabled, sizeof(int)) != 0)
+        {
+            DwmSetWindowAttribute(hwnd, 19, ref enabled, sizeof(int));
+        }
+    }
+
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
 }

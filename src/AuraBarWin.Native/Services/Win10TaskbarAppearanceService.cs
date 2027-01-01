@@ -130,7 +130,7 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
                 opacity = _settings.MaximizedWindow.Opacity;
             }
 
-            if (TaskbarShellStatePolicy.ShouldInvalidateAppliedStates(refreshRequested, mode))
+            if (refreshRequested)
             {
                 _appliedStates.Clear();
             }

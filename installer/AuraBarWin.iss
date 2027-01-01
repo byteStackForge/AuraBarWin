@@ -46,7 +46,7 @@ Name: "{autoprograms}\AuraBarWin"; Filename: "{app}\AuraBarWin.exe"
 Name: "{autodesktop}\AuraBarWin"; Filename: "{app}\AuraBarWin.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\AuraBarWin.exe"; Description: "{cm:LaunchProgram,AuraBarWin}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AuraBarWin.exe"; Description: "{cm:LaunchProgram,AuraBarWin}"; Flags: nowait postinstall
 
 [Code]
 function StopAuraBarWin(const Force: Boolean): Integer;

@@ -36,6 +36,13 @@ dotnet build AuraBarWin.sln -c Release -p:EnableWindowsTargeting=true
 
 推送版本标签后，`.github/workflows/build-windows.yml` 会在 Windows  runner 上测试、编译并发布便携版 ZIP 和中文安装程序 EXE。
 
+每次同步 Gitee 正式版后，运行以下命令可预览或清理双平台最老的一个带二进制附件的历史版本；只删除 ZIP、EXE 和 SHA-256，保留 Release、标签与源码：
+
+```bash
+python3 scripts/prune-oldest-release-assets.py <version>
+python3 scripts/prune-oldest-release-assets.py <version> --apply
+```
+
 ## 实现参考
 
 - [TranslucentTB](https://github.com/TranslucentTB/TranslucentTB)

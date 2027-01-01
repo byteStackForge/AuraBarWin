@@ -57,6 +57,7 @@ public partial class SettingsWindow : Window
         _snapshotProvider = snapshotProvider;
 
         InitializeComponent();
+        UiThemeManager.ApplyWindowTheme(this, UiThemeManager.CurrentUseLightTheme);
         SidebarVersionText.Text = $"v{AppMetadata.Version}";
         AboutVersionBadge.Text = $"v{AppMetadata.Version}";
 
