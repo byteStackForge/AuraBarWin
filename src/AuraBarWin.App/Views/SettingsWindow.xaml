@@ -29,17 +29,17 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel>
             <TextBlock Text="桌面增强" Style="{StaticResource SidebarGroupHeaderStyle}" Margin="10,0,0,4"/>
-            <RadioButton Tag="Taskbar" Content="▦  透明任务栏" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
+            <RadioButton Tag="Taskbar" Content="▦  透明任务栏" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="True" Click="NavigationButton_Click"/>
             <RadioButton Tag="Icons" Content="⊞  任务栏图标" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
-            <RadioButton Tag="Spectrum" Content="♫  音频频谱" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
             <RadioButton Tag="Monitor" Content="▥  任务栏监控" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
+            <RadioButton Tag="Spectrum" Content="♫  音频频谱" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
             <RadioButton Tag="Theme" Content="◐  自动暗模式" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
 
             <TextBlock Text="系统工具" Style="{StaticResource SidebarGroupHeaderStyle}"/>
             <RadioButton Tag="Optimization" Content="⚙  装机优化" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
 
             <TextBlock Text="应用" Style="{StaticResource SidebarGroupHeaderStyle}"/>
-            <RadioButton Tag="AppSettings" Content="⚙  通用设置" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="True" Click="NavigationButton_Click"/>
+            <RadioButton Tag="AppSettings" Content="⚙  通用设置" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
             <RadioButton Tag="About" Content="ⓘ  关于" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
           </StackPanel>
         </ScrollViewer>
@@ -79,7 +79,7 @@
         <Grid>
           <ContentControl x:Name="ModulePageHost" Visibility="Collapsed"/>
 
-          <StackPanel x:Name="AppSettingsPage" Visibility="Visible">
+          <StackPanel x:Name="AppSettingsPage" Visibility="Collapsed">
             <TextBlock Text="通用" Style="{StaticResource SectionLabelStyle}"/>
             <Border Style="{StaticResource SettingsCardStyle}">
               <StackPanel>

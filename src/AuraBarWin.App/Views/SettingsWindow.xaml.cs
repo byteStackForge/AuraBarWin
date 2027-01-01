@@ -41,7 +41,7 @@ public partial class SettingsWindow : Window
     private readonly Dictionary<Slider, RoutedPropertyChangedEventHandler<double>> _sliderCommitHandlers = [];
     private readonly Dictionary<Slider, double> _sliderValuesOnFocus = [];
     private bool _isInitializing = true;
-    private string _currentPageId = "AppSettings";
+    private string _currentPageId = "Taskbar";
 
     public SettingsWindow(
         AppSettingsStore store,
@@ -73,7 +73,7 @@ public partial class SettingsWindow : Window
         SyncControlsFromStore();
         RenderSavedProfiles();
         _isInitializing = false;
-        NavigateTo("AppSettings");
+        NavigateTo("Taskbar");
     }
 
     private void NavigationButton_Click(object sender, RoutedEventArgs e)

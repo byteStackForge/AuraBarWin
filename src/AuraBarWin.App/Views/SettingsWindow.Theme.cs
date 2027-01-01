@@ -75,7 +75,7 @@ public partial class SettingsWindow
             CreateColorRow("theme.wallpaper.color.light", "浅色模式背景色", "纯色模式使用，点击选择颜色。", (_, _) => ApplyThemeSettings()),
             CreateColorRow("theme.wallpaper.color.dark", "深色模式背景色", "纯色模式使用，点击选择颜色。", (_, _) => ApplyThemeSettings())));
 
-        page.Children.Add(CreateCard(
+        var conditionsCard = CreateCard(
             CreateNote("条件与推迟控制：游戏、指定进程运行时可跳过自动切换。"),
             CreateToggleRow("theme.skip.games", "玩游戏时不进行切换", "检测到全屏游戏或演示时推迟自动主题切换。", (_, _) => ApplyThemeSettings()),
             CreateBlockedProcessRow(),
@@ -89,7 +89,7 @@ public partial class SettingsWindow
                 ("15", "15 分钟"),
                 ("30", "30 分钟"),
                 ("60", "60 分钟"),
-            ], (_, _) => { }, 140)));
+            ], (_, _) => { }, 140));
 
         var deferRow = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         var deferButton = CreateButton("应用推迟", (_, _) => ApplyThemeDeferral(), primary: true);
@@ -103,7 +103,8 @@ public partial class SettingsWindow
             VerticalAlignment = VerticalAlignment.Center,
         });
         deferRow.Children.Add(deferStatus);
-        ((StackPanel)((Border)page.Children[3]).Child).Children.Add(deferRow);
+        ((StackPanel)conditionsCard.Child).Children.Add(deferRow);
+        page.Children.Insert(1, conditionsCard);
         page.Children.Add(CreateCard(
             CreateNote("主题色与鼠标光标：分别配置浅色和深色模式，留空光标方案则不修改。"),
             CreateToggleRow("theme.color.enabled", "启用主题色切换", "写入 Windows DWM 与 Explorer 强调色。", (_, _) => ApplyThemeSettings()),

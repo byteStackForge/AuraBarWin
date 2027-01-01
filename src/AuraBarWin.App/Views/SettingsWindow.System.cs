@@ -11,6 +11,7 @@ public partial class SettingsWindow
     private TextBox? _autoLogonUserBox;
     private PasswordBox? _autoLogonPasswordBox;
     private SelectableHoverPopup? _activeTweakPopup;
+    public event Action? ExplorerRestarted;
 
     private UIElement BuildOptimizationPage()
     {
@@ -44,10 +45,10 @@ public partial class SettingsWindow
         var restartExplorer = CreateButton("重启资源管理器", (_, _) => RestartWindowsExplorer());
         restartExplorer.Margin = new Thickness(0, 0, 8, 6);
         buttons.Children.Add(activation);
-        buttons.Children.Add(netplwiz);
-        buttons.Children.Add(guide);
         buttons.Children.Add(restartExplorer);
         buttons.Children.Add(CreateButton("清理 C 盘 / Windows.old", (_, _) => _optimizerService.LaunchDiskCleanup()));
+        buttons.Children.Add(netplwiz);
+        buttons.Children.Add(guide);
         toolsStack.Children.Add(buttons);
 
         _autoLogonUserBox = new TextBox { Width = 145, Margin = new Thickness(0, 0, 8, 6), Text = Environment.UserName, ToolTip = "Windows 用户名" };
@@ -234,7 +235,11 @@ public partial class SettingsWindow
         }
 
         var result = _optimizerService.RestartWindowsExplorer();
-        if (!result.Success)
+        if (result.Success)
+        {
+            ExplorerRestarted?.Invoke();
+        }
+        else
         {
             ShowWarning(result.Message);
         }

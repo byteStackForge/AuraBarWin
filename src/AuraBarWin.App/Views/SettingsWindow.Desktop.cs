@@ -45,7 +45,16 @@ public partial class SettingsWindow
             CreateDivider(),
             CreateComboRow("taskbar.normal.mode", "常规状态样式", "桌面没有最大化窗口、开始菜单或搜索界面时生效。", AccentModeOptions, (_, _) => ApplyTaskbarSettings()),
             CreateColorRow("taskbar.normal.color", "常规状态颜色", "点击选择颜色，高级用户也可直接输入 RGB 代码。", (_, _) => ApplyTaskbarSettings()),
-            CreateSliderRow("taskbar.normal.opacity", "常规状态不透明度", "0 为完全透明，255 为完全不透明。", 0, 255, 1, (_, _) => ApplyTaskbarSettings()),
+            CreateSliderRow("taskbar.normal.opacity", "常规状态不透明度", "0 为完全透明，255 为完全不透明。", 0, 255, 1, (_, _) => ApplyTaskbarSettings())));
+
+        page.Children.Add(CreateDynamicRuleCard("start", "打开开始菜单", "开始菜单打开时应用独立样式，默认保持透明。", "dynamic-start"));
+        page.Children.Add(CreateDynamicRuleCard("search", "打开小娜 / 搜索", "Windows 搜索界面打开时应用独立样式。", "dynamic-cortana"));
+        var maximizedCard = CreateDynamicRuleCard("maximized", "窗口最大化", "窗口最大化时切换样式；默认保持透明，并支持 Aero Peek 时恢复常规。", "dynamic-ws");
+        ((StackPanel)maximizedCard.Child).Children.Add(CreateToggleRow("taskbar.maximized.regularpeek", "Aero Peek 时恢复常规样式", "鼠标停留在显示桌面预览按钮时，临时按常规状态渲染。", (_, _) => ApplyTaskbarSettings()));
+        page.Children.Add(maximizedCard);
+        page.Children.Add(CreateDynamicRuleCard("taskview", "打开时间轴 / 任务视图", "任务视图打开时应用独立样式。", "dynamic-timeline"));
+        page.Children.Add(CreateCard(
+            CreateNote("高级任务栏选项：控制显示桌面按钮和副显示器。"),
             CreateComboRow("taskbar.peek.mode", "显示桌面预览按钮", "控制任务栏最右侧「显示桌面」按钮。", [
                 ("Always", "总是显示"),
                 ("Dynamic", "动态（透明时隐藏）"),
@@ -53,13 +62,6 @@ public partial class SettingsWindow
             ], (_, _) => ApplyTaskbarSettings()),
             CreateToggleRow("taskbar.peek.onlymain", "仅考虑主显示器", "动态显示桌面预览按钮时仅参考主屏状态。", (_, _) => ApplyTaskbarSettings()),
             CreateToggleRow("taskbar.secondary", "同步副显示器任务栏", "将当前样式同步到所有副屏任务栏。", (_, _) => ApplyTaskbarSettings())));
-
-        var maximizedCard = CreateDynamicRuleCard("maximized", "窗口最大化", "窗口最大化时切换样式；默认保持透明，并支持 Aero Peek 时恢复常规。", "dynamic-ws");
-        ((StackPanel)maximizedCard.Child).Children.Add(CreateToggleRow("taskbar.maximized.regularpeek", "Aero Peek 时恢复常规样式", "鼠标停留在显示桌面预览按钮时，临时按常规状态渲染。", (_, _) => ApplyTaskbarSettings()));
-        page.Children.Add(maximizedCard);
-        page.Children.Add(CreateDynamicRuleCard("start", "打开开始菜单", "开始菜单打开时应用独立样式，默认保持透明。", "dynamic-start"));
-        page.Children.Add(CreateDynamicRuleCard("search", "打开小娜 / 搜索", "Windows 搜索界面打开时应用独立样式。", "dynamic-cortana"));
-        page.Children.Add(CreateDynamicRuleCard("taskview", "打开时间轴 / 任务视图", "任务视图打开时应用独立样式。", "dynamic-timeline"));
         return page;
     }
 
@@ -149,25 +151,30 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateToggleRow("spectrum.enabled", "启用音频频谱", "替代 Rainmeter + Fountain of Colors，默认 120 根频谱柱。", (_, _) => ApplySpectrumSettings()),
             CreateDivider(),
-            CreateComboRow("spectrum.alignment", "频谱位置", "自定义坐标采用任务栏左侧为起点的 DIP 偏移。", [
-                ("CustomOffset", "自定义偏移"),
-                ("TaskbarLeftIdleArea", "任务栏左侧空闲区"),
-                ("TaskbarCenter", "任务栏居中"),
-            ], (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.offset", "自定义 X 坐标", "仅自定义偏移模式生效。", 0, 900, 5, (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.offset.y", "自定义 Y 坐标", "相对任务栏顶部的偏移。", -20, 20, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.opacity", "整体透明度", "与 Fountain of Colors 透明度设置对应。", 20, 100, 5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.pause.fullscreen", "全屏游戏时自动暂停", "避免频谱覆盖游戏画面。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.fade.idle", "静音时淡出并休眠", "静音持续 1.5 秒后停止 FFT 与绘制，降低 CPU 占用。", (_, _) => ApplySpectrumSettings())));
 
         page.Children.Add(CreateCard(
-            CreateNote("频段、外观与动画：参数与原 Fountain of Colors 设置面板一一对应。"),
+            CreateNote("位置与柱体：先选择定位方式，再调整柱体布局和生长方向。"),
+            CreateComboRow("spectrum.alignment", "频谱位置", "自定义坐标采用任务栏左侧为起点的 DIP 偏移。", [
+                ("CustomOffset", "自定义偏移"),
+                ("TaskbarLeftIdleArea", "任务栏左侧空闲区"),
+                ("TaskbarCenter", "任务栏居中"),
+            ], (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.offset", "自定义 X 坐标", "仅自定义偏移模式生效；以任务栏左侧为起点，最大 10000 DIP，允许超出屏幕。其他定位模式下不可编辑并保留原值。", 0, 10000, 5, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.offset.y", "自定义 Y 坐标", "相对任务栏顶部的偏移。", -20, 20, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.count", "频谱柱数量", "推荐 80–120，最多 480。", 2, 480, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.width", "柱体厚度", "每根频谱柱宽度（DIP）。", 1, 12, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.gap", "柱体间距", "相邻频谱柱之间的空隙。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.idle.visible", "静音时显示底部基线（Idle）", "对应原插件的 Idle 显示设置；关闭后，无信号的能量柱高度为 0，不再显示一条线。", (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height.min", "底部基线高度", "开启 Idle 基线后生效，支持 0–8 像素。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height", "峰值最大高度", "能量达到满量程时允许的最高柱体高度，并非所有柱子的固定高度；支持 12–120 像素，超出任务栏的部分向上延伸。调节时频谱区域会显示虚线高度标尺。", 12, 120, 1, (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.mirror", "Mirror（左右镜像）", "反转频段从左到右的排列顺序。", (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.invert", "Invert（上下翻转）", "让频谱柱从任务栏顶部向下生长。", (_, _) => ApplySpectrumSettings())));
+
+        page.Children.Add(CreateCard(
+            CreateNote("音频分析：调整采样、平滑和频率范围，高级参数保持与原 Fountain of Colors 对应。"),
             CreateSliderRow("spectrum.sensitivity", "灵敏度（dB）", "与 AudioLevel 的 Sensitivity 一致，默认 35 dB。", 10, 60, 1, (_, _) => ApplySpectrumSettings()),
             CreateComboRow("spectrum.average", "Filters", "对当前值与延迟帧取平均，减少跳动。", [
                 ("0", "Real-time"),
@@ -221,12 +228,13 @@ public partial class SettingsWindow
                 ("BackRight", "BR"),
                 ("SideLeft", "SL"),
                 ("SideRight", "SR"),
-            ], (_, _) => ApplySpectrumSettings()),
+            ], (_, _) => ApplySpectrumSettings())));
+
+        page.Children.Add(CreateCard(
+            CreateNote("颜色与渐变"),
             CreateColorRow("spectrum.color.primary", "主颜色", "点击选择颜色；已有 ARGB 颜色会保留透明度。", (_, _) => ApplySpectrumSettings()),
             CreateColorRow("spectrum.color.secondary", "渐变第二颜色", "启用渐变时生效；已有 ARGB 颜色会保留透明度。", (_, _) => ApplySpectrumSettings()),
-            CreateToggleRow("spectrum.gradient", "启用双色渐变", "使用主颜色与第二颜色绘制纵向渐变。", (_, _) => ApplySpectrumSettings()),
-            CreateToggleRow("spectrum.mirror", "Mirror（左右镜像）", "反转频段从左到右的排列顺序。", (_, _) => ApplySpectrumSettings()),
-            CreateToggleRow("spectrum.invert", "Invert（上下翻转）", "让频谱柱从任务栏顶部向下生长。", (_, _) => ApplySpectrumSettings())));
+            CreateToggleRow("spectrum.gradient", "启用双色渐变", "使用主颜色与第二颜色绘制纵向渐变。", (_, _) => ApplySpectrumSettings())));
         return page;
     }
 
@@ -235,6 +243,7 @@ public partial class SettingsWindow
         var settings = _store.Portable.AudioSpectrum;
         SetToggle("spectrum.enabled", settings.Enabled);
         SetCombo("spectrum.alignment", settings.Alignment.ToString());
+        UpdateSpectrumOffsetEditingState();
         SetSlider("spectrum.offset", settings.CustomOffsetX, $"{settings.CustomOffsetX:0}");
         SetSlider("spectrum.offset.y", settings.CustomOffsetY, $"{settings.CustomOffsetY:0}");
         SetSlider("spectrum.opacity", settings.OpacityPercent, $"{settings.OpacityPercent:0}%");
@@ -270,6 +279,7 @@ public partial class SettingsWindow
         }
 
         var current = _store.Portable.AudioSpectrum;
+        UpdateSpectrumOffsetEditingState();
         Control<TextBlock>("spectrum.offset.text").Text = $"{GetSlider("spectrum.offset"):0}";
         Control<TextBlock>("spectrum.offset.y.text").Text = $"{GetSlider("spectrum.offset.y"):0}";
         Control<TextBlock>("spectrum.opacity.text").Text = $"{GetSlider("spectrum.opacity"):0}%";
@@ -313,5 +323,16 @@ public partial class SettingsWindow
                 InvertVertical = GetToggle("spectrum.invert"),
             },
         });
+    }
+
+    private void UpdateSpectrumOffsetEditingState()
+    {
+        var isCustomOffset = GetCombo("spectrum.alignment") == SpectrumAlignment.CustomOffset.ToString();
+        Control<Slider>("spectrum.offset").IsEnabled = isCustomOffset;
+        Control<TextBlock>("spectrum.offset.text").IsEnabled = isCustomOffset;
+        if (_controls.TryGetValue("spectrum.offset.step", out var stepControl))
+        {
+            stepControl.IsEnabled = isCustomOffset;
+        }
     }
 }

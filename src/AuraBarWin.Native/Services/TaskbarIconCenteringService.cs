@@ -9,6 +9,7 @@ public sealed class TaskbarIconCenteringService
     private readonly record struct NativeLayout(
         IntPtr Rebar,
         IntPtr TaskListContainer,
+        IntPtr TaskList,
         TaskbarInterop.Rect Taskbar,
         TaskbarInterop.Rect RebarBounds,
         TaskbarInterop.Rect ContainerBounds,
@@ -19,6 +20,7 @@ public sealed class TaskbarIconCenteringService
     private TaskbarIconSettings _settings = new();
     private IntPtr _rebar;
     private IntPtr _taskListContainer;
+    private IntPtr _taskList;
     private bool _hasOriginalLayout;
     private int _originalClientX;
     private int _originalClientY;
@@ -57,12 +59,15 @@ public sealed class TaskbarIconCenteringService
         var dpiScale = layout.Dpi / 96.0;
         var nativeLeft = layout.Taskbar.Left + _originalTaskListOffsetFromTaskbar;
         var nativeRight = layout.TrayBounds.Width > 0 ? layout.TrayBounds.Left : layout.Taskbar.Right;
+        var iconContentWidth = TaskbarAccessibility.TryGetTaskListContentWidth(layout.TaskList, out var accessibilityWidth)
+            ? accessibilityWidth
+            : layout.TaskListBounds.Width;
         var targetTaskListLeft = TaskbarIconCenteringPolicy.ResolveCenteredIconLeft(
             nativeLeft,
             nativeRight,
             layout.Taskbar.Top,
             layout.Taskbar.Bottom,
-            layout.TaskListBounds.Width,
+            iconContentWidth,
             _settings.HorizontalOffset * dpiScale,
             obstacles,
             Math.Round(8 * dpiScale));
@@ -73,10 +78,9 @@ public sealed class TaskbarIconCenteringService
             return false;
         }
 
-        var taskListOffset = layout.TaskListBounds.Left - layout.ContainerBounds.Left;
-        var targetClientX = (int)Math.Round(targetTaskListLeft.Value - taskListOffset - layout.RebarBounds.Left);
-        var currentClientX = layout.ContainerBounds.Left - layout.RebarBounds.Left;
-        var targetClientY = layout.ContainerBounds.Top - layout.RebarBounds.Top;
+        var targetClientX = (int)Math.Round(targetTaskListLeft.Value - layout.ContainerBounds.Left);
+        var currentClientX = layout.TaskListBounds.Left - layout.ContainerBounds.Left;
+        var targetClientY = layout.TaskListBounds.Top - layout.ContainerBounds.Top;
 
         if (_isAnimating && _settings.SmoothAnimation && targetClientX == _animationTargetX)
         {
@@ -89,7 +93,7 @@ public sealed class TaskbarIconCenteringService
             _isAnimating = false;
             if (Math.Abs(currentClientX - targetClientX) > 0)
             {
-                MoveContainer(targetClientX, targetClientY);
+                MoveTaskList(targetClientX, targetClientY);
             }
 
             return false;
@@ -105,7 +109,7 @@ public sealed class TaskbarIconCenteringService
 
     public bool TickAnimation()
     {
-        if (!_isAnimating || _taskListContainer == IntPtr.Zero)
+        if (!_isAnimating || _taskList == IntPtr.Zero)
         {
             return false;
         }
@@ -114,12 +118,12 @@ public sealed class TaskbarIconCenteringService
         var progress = Math.Clamp(elapsed / Math.Max(1, _animationDurationMs), 0, 1);
         var eased = 1 - Math.Pow(1 - progress, 3);
         var currentX = (int)Math.Round(_animationStartX + (_animationTargetX - _animationStartX) * eased);
-        MoveContainer(currentX, _animationTargetY);
+        MoveTaskList(currentX, _animationTargetY);
 
         if (progress >= 1)
         {
             _isAnimating = false;
-            MoveContainer(_animationTargetX, _animationTargetY);
+            MoveTaskList(_animationTargetX, _animationTargetY);
         }
 
         return _isAnimating;
@@ -131,13 +135,14 @@ public sealed class TaskbarIconCenteringService
         RestoreOriginalPosition();
         _rebar = IntPtr.Zero;
         _taskListContainer = IntPtr.Zero;
+        _taskList = IntPtr.Zero;
         _hasOriginalLayout = false;
         _originalTaskListOffsetFromTaskbar = 0;
     }
 
     private void EnsureOriginalLayout(NativeLayout layout)
     {
-        if (_hasOriginalLayout && _rebar == layout.Rebar && _taskListContainer == layout.TaskListContainer)
+        if (_hasOriginalLayout && _rebar == layout.Rebar && _taskListContainer == layout.TaskListContainer && _taskList == layout.TaskList)
         {
             return;
         }
@@ -145,8 +150,9 @@ public sealed class TaskbarIconCenteringService
         RestoreOriginalPosition();
         _rebar = layout.Rebar;
         _taskListContainer = layout.TaskListContainer;
-        _originalClientX = layout.ContainerBounds.Left - layout.RebarBounds.Left;
-        _originalClientY = layout.ContainerBounds.Top - layout.RebarBounds.Top;
+        _taskList = layout.TaskList;
+        _originalClientX = layout.TaskListBounds.Left - layout.ContainerBounds.Left;
+        _originalClientY = layout.TaskListBounds.Top - layout.ContainerBounds.Top;
         _originalTaskListOffsetFromTaskbar = layout.TaskListBounds.Left - layout.Taskbar.Left;
         _hasOriginalLayout = true;
         _isAnimating = false;
@@ -155,37 +161,41 @@ public sealed class TaskbarIconCenteringService
     private void RestoreOriginalPosition()
     {
         _isAnimating = false;
-        if (!_hasOriginalLayout || _taskListContainer == IntPtr.Zero)
+        if (!_hasOriginalLayout || _taskList == IntPtr.Zero || _taskListContainer == IntPtr.Zero)
         {
             return;
         }
 
-        if (TaskbarInterop.GetWindowRect(_taskListContainer, out var current) &&
-            TaskbarInterop.GetWindowRect(_rebar, out var rebar) &&
-            current.Left - rebar.Left == _originalClientX &&
-            current.Top - rebar.Top == _originalClientY)
+        if (TaskbarInterop.GetWindowRect(_taskList, out var current) &&
+            TaskbarInterop.GetWindowRect(_taskListContainer, out var container) &&
+            current.Left - container.Left == _originalClientX &&
+            current.Top - container.Top == _originalClientY)
         {
             return;
         }
 
-        MoveContainer(_originalClientX, _originalClientY);
+        MoveTaskList(_originalClientX, _originalClientY);
     }
 
-    private void MoveContainer(int clientX, int clientY)
+    private void MoveTaskList(int clientX, int clientY)
     {
-        if (_taskListContainer == IntPtr.Zero)
+        if (_taskList == IntPtr.Zero)
         {
             return;
         }
 
         TaskbarInterop.SetWindowPos(
-            _taskListContainer,
+            _taskList,
             IntPtr.Zero,
             clientX,
             clientY,
             0,
             0,
-            TaskbarInterop.SwpNoSize | TaskbarInterop.SwpNoZOrder | TaskbarInterop.SwpNoActivate);
+            TaskbarInterop.SwpNoSize |
+            TaskbarInterop.SwpNoZOrder |
+            TaskbarInterop.SwpNoActivate |
+            TaskbarInterop.SwpNoSendChanging |
+            TaskbarInterop.SwpAsyncWindowPos);
     }
 
     private static bool TryGetPrimaryLayout(out NativeLayout layout)
@@ -220,6 +230,7 @@ public sealed class TaskbarIconCenteringService
         layout = new NativeLayout(
             rebar,
             container,
+            taskList,
             taskbarBounds,
             rebarBounds,
             containerBounds,

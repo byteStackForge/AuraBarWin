@@ -46,20 +46,10 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateToggleRow("monitor.enabled", "启用任务栏监控条", "按 TrafficMonitor 的固定样本宽度、双行布局和逐项绘制方式显示。", (_, _) => ApplyMonitorSettings()),
             CreateDivider(),
-            CreateComboRow("monitor.click", "单击监控条动作", "默认不执行操作，避免误触。", [
-                ("None", "不执行任何操作"),
-                ("OpenSettings", "打开设置中心"),
-            ], (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.doubleclick", "双击动作", "与原版任务栏窗口双击动作对应。", [
-                ("None", "不执行任何操作"),
-                ("OpenNetworkConnections", "打开网络连接"),
-                ("OpenSettings", "打开设置中心"),
-                ("OpenTaskManager", "打开任务管理器"),
-                ("OpenCustomApplication", "打开指定程序"),
-            ], (_, _) => ApplyMonitorSettings()),
-            CreateProgramPathRow("monitor.doubleclick.path", "指定程序路径", "仅双击动作选择“打开指定程序”时使用，可点击浏览选择程序。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.alignleft", "任务栏窗口显示在左侧", "关闭时贴齐通知区域左侧。", (_, _) => ApplyMonitorSettings()),
             CreateComboRow("monitor.targetdisplay", "显示任务栏窗口的显示器", "按 Windows 显示器设备名选择。", BuildMonitorOptions(), (_, _) => ApplyMonitorSettings(), 230),
+            CreateToggleRow("monitor.alignleft", "任务栏窗口显示在左侧", "关闭时贴齐通知区域左侧。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.offset.left", "窗口左侧偏移", "相对自动位置的 DIP 偏移。", -300, 300, 1, (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.offset.top", "窗口顶部偏移", "相对任务栏顶部的 DIP 偏移。", -20, 20, 1, (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.horizontal", "水平排列", "开启后每项单行横排；关闭后按列双行排列。", (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.interval", "监控时间间隔", "200–30000 毫秒，默认 1000 毫秒。", 200, 30000, 100, (_, _) => ApplyMonitorSettings())));
 
@@ -77,8 +67,6 @@ public partial class SettingsWindow
             CreateToggleRow("monitor.itemcolors", "指定每个项目的颜色", "在下方显示项目中分别设置标签和数值颜色。", (_, _) => { ApplyMonitorSettings(); RenderMonitorColumns(); }),
             CreateSliderRow("monitor.itemspacing", "项目间距", "列与列之间的像素间距。", 0, 100, 1, (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.verticalspacing", "垂直间距", "双行之间的额外像素间距。", 0, 30, 0.5, (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.offset.left", "窗口左侧偏移", "相对自动位置的 DIP 偏移。", -300, 300, 1, (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.offset.top", "窗口顶部偏移", "相对任务栏顶部的 DIP 偏移。", -20, 20, 1, (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.rightalign", "数值右对齐", "标签始终左对齐，数值只在固定区域内对齐。", (_, _) => ApplyMonitorSettings())));
 
         page.Children.Add(CreateCard(
@@ -170,7 +158,21 @@ public partial class SettingsWindow
         });
         columnsStack.Children.Add(resetButton);
         columnsStack.Children.Add(Register("monitor.columns.host", new StackPanel()));
-        page.Children.Add(columnsCard);
+        page.Children.Insert(1, columnsCard);
+        page.Children.Add(CreateCard(
+            CreateNote("交互行为：数据区域没有右键菜单，只保留这里配置的单击和双击动作。"),
+            CreateComboRow("monitor.click", "单击监控条动作", "默认不执行操作，避免误触。", [
+                ("None", "不执行任何操作"),
+                ("OpenSettings", "打开设置中心"),
+            ], (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.doubleclick", "双击动作", "与原版任务栏窗口双击动作对应。", [
+                ("None", "不执行任何操作"),
+                ("OpenNetworkConnections", "打开网络连接"),
+                ("OpenSettings", "打开设置中心"),
+                ("OpenTaskManager", "打开任务管理器"),
+                ("OpenCustomApplication", "打开指定程序"),
+            ], (_, _) => ApplyMonitorSettings()),
+            CreateProgramPathRow("monitor.doubleclick.path", "指定程序路径", "仅双击动作选择“打开指定程序”时使用，可点击浏览选择程序。", (_, _) => ApplyMonitorSettings())));
         return page;
     }
 

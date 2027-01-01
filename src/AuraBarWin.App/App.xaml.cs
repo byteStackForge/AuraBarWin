@@ -816,11 +816,39 @@ public partial class App : System.Windows.Application
                 _themeSwitchService,
                 () => _latestSnapshot);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.ExplorerRestarted += HandleExplorerRestarted;
             _settingsWindow.Show();
             return;
         }
 
         _settingsWindow.Activate();
+    }
+
+    private void HandleExplorerRestarted()
+    {
+        ScheduleExplorerRecovery(1500);
+        ScheduleExplorerRecovery(4000);
+    }
+
+    private void ScheduleExplorerRecovery(int delayMs)
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(delayMs) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (_settingsStore is null)
+            {
+                return;
+            }
+
+            var portable = _settingsStore.Portable;
+            _taskbarService?.Apply(portable.TaskbarAppearance);
+            _spectrumWindow?.ApplySettings(portable.AudioSpectrum);
+            _monitorBarWindow?.ApplySettings(portable.MonitorBar);
+            _taskbarIconCenteringService?.Restore();
+            RefreshTaskbarIcons();
+        };
+        timer.Start();
     }
 
     protected override void OnExit(ExitEventArgs e)

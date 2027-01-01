@@ -221,7 +221,7 @@ public partial class TaskbarSpectrumWindow : Window
         var leftDip = _settings.Alignment switch
         {
             SpectrumAlignment.TaskbarCenter => taskbarLeftDip + Math.Max(0, (taskbarWidthDip - desiredWidthDip) / 2.0),
-            SpectrumAlignment.CustomOffset => taskbarLeftDip + Math.Clamp(_settings.CustomOffsetX, 0, Math.Max(0, taskbarWidthDip - 80)),
+            SpectrumAlignment.CustomOffset => taskbarLeftDip + _settings.CustomOffsetX,
             _ => (rebar.Width > 0 ? rebar.Left / dpiScale.X : taskbarLeftDip + 96) + 8,
         };
 

@@ -58,6 +58,7 @@ Core
 ## 5. 任务栏布局协调
 
 - `TaskbarIconCenteringService` 定位主任务栏的 `ReBarWindow32 / MSTaskSwWClass / MSTaskListWClass`，保留 Windows 原生图标交互。
+- 通过 MSAA 读取可见图标的真实总宽度，直接移动 `MSTaskListWClass`；资源管理器重启后重新获取句柄并延迟恢复任务栏样式和覆盖层。
 - 每 250ms 读取原生窗口矩形；只有目标位置变化时才启动约 16ms 帧间隔的短时缓动动画。
 - `TaskbarIconCenteringPolicy` 从任务栏原生可用区域中扣除频谱和监控条占用的区间，在剩余最大可放置区域内居中。
 - 频谱和监控条都选择左侧时，`TaskbarOverlayLayoutPolicy` 先把监控条移到频谱右侧；空间不足时回退右侧。

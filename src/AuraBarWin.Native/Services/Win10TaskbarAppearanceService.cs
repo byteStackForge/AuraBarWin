@@ -144,10 +144,8 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
             {
                 if (_appliedStates.TryGetValue(hwnd, out var applied) && applied.State == state && applied.Color == abgr)
                 {
-                    var isCurrent = state == TaskbarInterop.AccentState.AccentEnableTransparentGradient
-                        ? TaskbarInterop.IsAccentCurrent(hwnd, state, abgr)
-                        : null;
-                    if (isCurrent != false)
+                    var isCurrent = TaskbarInterop.IsAccentCurrent(hwnd, state, abgr);
+                    if (isCurrent == true)
                     {
                         continue;
                     }
