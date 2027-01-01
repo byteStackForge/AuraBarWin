@@ -42,6 +42,7 @@ public sealed class ThemeAndOptimizationTests
         Assert.Contains("disable-sysmain", ids);
         Assert.Contains("enable-ssd-trim", ids);
         Assert.Contains("unlock-netplwiz-autologon", ids);
+        Assert.Contains("show-taskbar-seconds", ids);
     }
 
     [Fact]

@@ -14,10 +14,17 @@
   <SolidColorBrush x:Key="PillBackgroundBrush" Color="#EFEFF4"/>
   <SolidColorBrush x:Key="EditionBadgeBgBrush" Color="#FFF2E0"/>
   <SolidColorBrush x:Key="EditionBadgeFgBrush" Color="#E67E22"/>
+  <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#FBFCFD"/>
+  <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="InputBorderBrush" Color="#D6D9DF"/>
+  <SolidColorBrush x:Key="SidebarHoverBrush" Color="#EAECEF"/>
+  <SolidColorBrush x:Key="ToggleTrackBrush" Color="#D1D1D6"/>
+  <SolidColorBrush x:Key="AccentIconBorderBrush" Color="#CFE5FF"/>
+  <SolidColorBrush x:Key="ProgressTrackBrush" Color="#E5E5EA"/>
 
   <Style TargetType="Window">
     <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
-    <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
   </Style>
 
   <Style TargetType="TextBlock">
@@ -28,8 +35,9 @@
     <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
     <Setter Property="FontSize" Value="12.5"/>
     <Setter Property="Padding" Value="8,5"/>
-    <Setter Property="Background" Value="#FFFFFF"/>
-    <Setter Property="BorderBrush" Value="#D6D9DF"/>
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template">
@@ -40,7 +48,7 @@
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBlueBrush}"/>
+              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -54,19 +62,46 @@
     <Setter Property="Height" Value="30"/>
     <Setter Property="Padding" Value="8,4"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+
+  <Style TargetType="ComboBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+  </Style>
+
+  <Style TargetType="PasswordBox">
+    <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="Padding" Value="8,5"/>
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+
+  <Style TargetType="ToolTip">
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="10,7"/>
   </Style>
 
   <Style x:Key="SectionLabelStyle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="12"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
     <Setter Property="Margin" Value="4,4,0,8"/>
   </Style>
 
   <Style x:Key="SidebarGroupHeaderStyle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="11"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
     <Setter Property="Margin" Value="10,12,0,4"/>
   </Style>
 
@@ -74,7 +109,7 @@
     <Setter Property="GroupName" Value="SidebarNavigation"/>
     <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
     <Setter Property="FontSize" Value="13"/>
-    <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Margin" Value="0,1"/>
     <Setter Property="Template">
@@ -85,11 +120,11 @@
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Pill" Property="Background" Value="#EAECEF"/>
+              <Setter TargetName="Pill" Property="Background" Value="{DynamicResource SidebarHoverBrush}"/>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Pill" Property="Background" Value="{StaticResource AccentBlueSoftBrush}"/>
-              <Setter Property="Foreground" Value="{StaticResource AccentBlueBrush}"/>
+              <Setter TargetName="Pill" Property="Background" Value="{DynamicResource AccentBlueSoftBrush}"/>
+              <Setter Property="Foreground" Value="{DynamicResource AccentBlueBrush}"/>
               <Setter Property="FontWeight" Value="SemiBold"/>
             </Trigger>
           </ControlTemplate.Triggers>
@@ -99,8 +134,8 @@
   </Style>
 
   <Style x:Key="SettingsCardStyle" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}"/>
-    <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="12"/>
     <Setter Property="Padding" Value="18,15"/>
@@ -110,9 +145,9 @@
   <Style x:Key="SecondaryPillButtonStyle" TargetType="Button">
     <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
     <Setter Property="FontSize" Value="12.5"/>
-    <Setter Property="Background" Value="#FFFFFF"/>
-    <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}"/>
-    <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Padding" Value="13,6"/>
     <Setter Property="Cursor" Value="Hand"/>
@@ -138,9 +173,9 @@
   </Style>
 
   <Style x:Key="PrimaryPillButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryPillButtonStyle}">
-    <Setter Property="Background" Value="{StaticResource AccentBlueBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource AccentBlueBrush}"/>
     <Setter Property="Foreground" Value="#FFFFFF"/>
-    <Setter Property="BorderBrush" Value="{StaticResource AccentBlueBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}"/>
   </Style>
 
   <Style x:Key="AppleToggleSwitchStyle" TargetType="CheckBox">
@@ -150,12 +185,12 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="CheckBox">
-          <Border x:Name="Track" Background="#D1D1D6" CornerRadius="12" Padding="2">
+          <Border x:Name="Track" Background="{DynamicResource ToggleTrackBrush}" CornerRadius="12" Padding="2">
             <Ellipse x:Name="Thumb" Width="20" Height="20" Fill="#FFFFFF" HorizontalAlignment="Left"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Track" Property="Background" Value="#007AFF"/>
+              <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBlueBrush}"/>
               <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
             </Trigger>
           </ControlTemplate.Triggers>

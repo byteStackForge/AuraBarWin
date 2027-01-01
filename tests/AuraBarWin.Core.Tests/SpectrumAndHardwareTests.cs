@@ -130,6 +130,7 @@ public sealed class SpectrumAndHardwareTests
         Assert.Equal(TaskbarAccentMode.Clear, defaults.TaskbarAppearance.SearchOpen.Mode);
         Assert.Equal(TaskbarAccentMode.Clear, defaults.TaskbarAppearance.TaskViewOpen.Mode);
         Assert.Equal(2048, defaults.AudioSpectrum.FftSize);
+        Assert.True(defaults.AudioSpectrum.ShowIdleBars);
         Assert.Equal(0, defaults.AudioSpectrum.AverageSize);
         Assert.Equal(0, defaults.AudioSpectrum.AttackMs);
         Assert.Equal(62.5, defaults.AudioSpectrum.DecayMs);

@@ -68,6 +68,9 @@ public static class TaskbarInterop
     public static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
 
     [DllImport("user32.dll")]
+    private static extern int GetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
+
+    [DllImport("user32.dll")]
     public static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -360,6 +363,38 @@ public static class TaskbarInterop
                 SizeOfData = size,
             };
             return SetWindowCompositionAttribute(hwnd, ref data) != 0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ptr);
+        }
+    }
+
+    public static bool? IsAccentCurrent(IntPtr hwnd, AccentState state, uint abgrColor)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var size = Marshal.SizeOf<AccentPolicy>();
+        var ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(default(AccentPolicy), ptr, false);
+            var data = new WindowCompositionAttributeData
+            {
+                Attribute = WindowCompositionAttribute.WcaAccentPolicy,
+                Data = ptr,
+                SizeOfData = size,
+            };
+            if (GetWindowCompositionAttribute(hwnd, ref data) == 0)
+            {
+                return null;
+            }
+
+            var current = Marshal.PtrToStructure<AccentPolicy>(ptr);
+            return current.AccentState == state && current.GradientColor == abgrColor;
         }
         finally
         {

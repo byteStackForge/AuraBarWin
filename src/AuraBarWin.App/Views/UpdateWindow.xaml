@@ -6,30 +6,30 @@
         SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource ContentBackgroundBrush}">
+        Background="{DynamicResource ContentBackgroundBrush}">
   <Border x:Name="RootContentBorder" Padding="18">
     <StackPanel>
       <DockPanel Margin="0,0,0,14">
-        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="11" Background="#EEF6FF" BorderBrush="#CFE5FF" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="11" Background="{DynamicResource AccentBlueSoftBrush}" BorderBrush="{DynamicResource AccentIconBorderBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
           <Image Source="pack://application:,,,/Assets/AuraBarWin.ico" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/>
         </Border>
-        <Border x:Name="SourceBadgeBorder" DockPanel.Dock="Right" Background="{StaticResource PillBackgroundBrush}" CornerRadius="6" Padding="8,3" VerticalAlignment="Top" Margin="8,0,0,0">
-          <TextBlock x:Name="SourceBadgeText" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}"/>
+        <Border x:Name="SourceBadgeBorder" DockPanel.Dock="Right" Background="{DynamicResource PillBackgroundBrush}" CornerRadius="6" Padding="8,3" VerticalAlignment="Top" Margin="8,0,0,0">
+          <TextBlock x:Name="SourceBadgeText" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}"/>
         </Border>
         <StackPanel VerticalAlignment="Center">
-          <TextBlock x:Name="TitleText" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" TextWrapping="Wrap"/>
-          <TextBlock x:Name="SubtitleText" FontSize="12.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+          <TextBlock x:Name="TitleText" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"/>
+          <TextBlock x:Name="SubtitleText" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>
         </StackPanel>
       </DockPanel>
 
-      <Border x:Name="ReleaseNotesCard" Background="#FFFFFF" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12" MaxHeight="200" Margin="0,0,0,14" Visibility="Collapsed">
+      <Border x:Name="ReleaseNotesCard" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12" MaxHeight="200" Margin="0,0,0,14" Visibility="Collapsed">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <TextBlock x:Name="ReleaseNotesText" TextWrapping="Wrap" FontSize="12.5" LineHeight="19" Foreground="{StaticResource PrimaryTextBrush}"/>
+          <TextBlock x:Name="ReleaseNotesText" TextWrapping="Wrap" FontSize="12.5" LineHeight="19" Foreground="{DynamicResource PrimaryTextBrush}"/>
         </ScrollViewer>
       </Border>
 
       <StackPanel x:Name="ProgressSection" Visibility="Collapsed" Margin="0,0,0,14">
-        <ProgressBar x:Name="DownloadProgressBar" Minimum="0" Maximum="100" Height="7" Foreground="{StaticResource AccentBlueBrush}" Background="#E5E5EA" BorderThickness="0"/>
+        <ProgressBar x:Name="DownloadProgressBar" Minimum="0" Maximum="100" Height="7" Foreground="{DynamicResource AccentBlueBrush}" Background="{DynamicResource ProgressTrackBrush}" BorderThickness="0"/>
       </StackPanel>
 
       <Grid>

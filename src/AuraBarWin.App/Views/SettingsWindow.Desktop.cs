@@ -37,7 +37,7 @@ public partial class SettingsWindow
             CreateToggleRow("taskbar.enabled", "启用透明任务栏", "完全复刻 TranslucentTB 的动态状态、颜色和透明度。", (_, _) => ApplyTaskbarSettings()),
             CreateDivider(),
             CreateComboRow("taskbar.normal.mode", "常规状态样式", "桌面没有最大化窗口、开始菜单或搜索界面时生效。", AccentModeOptions, (_, _) => ApplyTaskbarSettings()),
-            CreateTextRow("taskbar.normal.color", "常规状态颜色", "6 位 RGB 十六进制，例如 000000。", (_, _) => ApplyTaskbarSettings(), 140),
+            CreateColorRow("taskbar.normal.color", "常规状态颜色", "点击选择颜色，高级用户也可直接输入 RGB 代码。", (_, _) => ApplyTaskbarSettings()),
             CreateSliderRow("taskbar.normal.opacity", "常规状态不透明度", "0 为完全透明，255 为完全不透明。", 0, 255, 1, (_, _) => ApplyTaskbarSettings()),
             CreateComboRow("taskbar.peek.mode", "显示桌面预览按钮", "控制任务栏最右侧「显示桌面」按钮。", [
                 ("Always", "总是显示"),
@@ -62,7 +62,7 @@ public partial class SettingsWindow
             CreateNote($"{title}（对应 TranslucentTB {sourceName}）：{description}"),
             CreateToggleRow($"rule.{id}.enabled", $"启用{title}动态规则", string.Empty, (_, _) => ApplyTaskbarSettings()),
             CreateComboRow($"rule.{id}.mode", "任务栏样式", string.Empty, AccentModeOptions, (_, _) => ApplyTaskbarSettings()),
-            CreateTextRow($"rule.{id}.color", "颜色", "6 位 RGB 十六进制。", (_, _) => ApplyTaskbarSettings(), 140),
+            CreateColorRow($"rule.{id}.color", "颜色", "点击选择颜色，高级用户也可直接输入 RGB 代码。", (_, _) => ApplyTaskbarSettings()),
             CreateSliderRow($"rule.{id}.opacity", "不透明度", "0–255。", 0, 255, 1, (_, _) => ApplyTaskbarSettings()));
     }
 
@@ -158,7 +158,8 @@ public partial class SettingsWindow
             CreateSliderRow("spectrum.count", "频谱柱数量", "推荐 80–120，最多 480。", 2, 480, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.width", "柱体厚度", "每根频谱柱宽度（DIP）。", 1, 12, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.gap", "柱体间距", "相邻频谱柱之间的空隙。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.height.min", "最小高度（Idle）", "无信号时保留的柱体高度。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.idle.visible", "静音时显示底部基线（Idle）", "对应原插件的 Idle 显示设置；关闭后，无信号的能量柱高度为 0，不再显示一条线。", (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.height.min", "底部基线高度", "开启 Idle 基线后生效，支持 0–8 像素。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height", "最大高度", "任务栏内允许的最大柱体高度。", 12, 40, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.sensitivity", "灵敏度（dB）", "与 AudioLevel 的 Sensitivity 一致，默认 35 dB。", 10, 60, 1, (_, _) => ApplySpectrumSettings()),
             CreateComboRow("spectrum.average", "Filters", "对当前值与延迟帧取平均，减少跳动。", [
@@ -214,8 +215,8 @@ public partial class SettingsWindow
                 ("SideLeft", "SL"),
                 ("SideRight", "SR"),
             ], (_, _) => ApplySpectrumSettings()),
-            CreateTextRow("spectrum.color.primary", "主颜色", "ARGB 或 RGB 十六进制，如 FFFFFFFF。", (_, _) => ApplySpectrumSettings(), 140),
-            CreateTextRow("spectrum.color.secondary", "渐变第二颜色", "启用渐变时生效。", (_, _) => ApplySpectrumSettings(), 140),
+            CreateColorRow("spectrum.color.primary", "主颜色", "点击选择颜色；已有 ARGB 颜色会保留透明度。", (_, _) => ApplySpectrumSettings()),
+            CreateColorRow("spectrum.color.secondary", "渐变第二颜色", "启用渐变时生效；已有 ARGB 颜色会保留透明度。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.gradient", "启用双色渐变", "使用主颜色与第二颜色绘制纵向渐变。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.mirror", "Mirror（左右镜像）", "反转频段从左到右的排列顺序。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.invert", "Invert（上下翻转）", "让频谱柱从任务栏顶部向下生长。", (_, _) => ApplySpectrumSettings())));
@@ -232,6 +233,7 @@ public partial class SettingsWindow
         SetSlider("spectrum.opacity", settings.OpacityPercent, $"{settings.OpacityPercent:0}%");
         SetToggle("spectrum.pause.fullscreen", settings.PauseInFullscreen);
         SetToggle("spectrum.fade.idle", settings.FadeOutOnIdle);
+        SetToggle("spectrum.idle.visible", settings.ShowIdleBars);
         SetSlider("spectrum.count", settings.BarCount, settings.BarCount.ToString());
         SetSlider("spectrum.width", settings.BarWidth, $"{settings.BarWidth:0.0}");
         SetSlider("spectrum.gap", settings.BarGap, $"{settings.BarGap:0.0}");
@@ -282,6 +284,7 @@ public partial class SettingsWindow
                 OpacityPercent = GetSlider("spectrum.opacity"),
                 PauseInFullscreen = GetToggle("spectrum.pause.fullscreen"),
                 FadeOutOnIdle = GetToggle("spectrum.fade.idle"),
+                ShowIdleBars = GetToggle("spectrum.idle.visible"),
                 BarCount = (int)GetSlider("spectrum.count"),
                 BarWidth = GetSlider("spectrum.width"),
                 BarGap = GetSlider("spectrum.gap"),

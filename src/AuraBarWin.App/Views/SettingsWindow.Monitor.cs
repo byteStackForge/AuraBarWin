@@ -54,7 +54,7 @@ public partial class SettingsWindow
                 ("OpenTaskManager", "打开任务管理器"),
                 ("OpenCustomApplication", "打开指定程序"),
             ], (_, _) => ApplyMonitorSettings()),
-            CreateTextRow("monitor.doubleclick.path", "指定程序路径", "仅双击动作选择“打开指定程序”时使用。", (_, _) => ApplyMonitorSettings(), 280),
+            CreateProgramPathRow("monitor.doubleclick.path", "指定程序路径", "仅双击动作选择“打开指定程序”时使用，可点击浏览选择程序。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.alignleft", "任务栏窗口显示在左侧", "关闭时贴齐通知区域左侧。", (_, _) => ApplyMonitorSettings()),
             CreateComboRow("monitor.targetdisplay", "显示任务栏窗口的显示器", "按 Windows 显示器设备名选择。", BuildMonitorOptions(), (_, _) => ApplyMonitorSettings(), 230),
             CreateToggleRow("monitor.horizontal", "水平排列", "开启后每项单行横排；关闭后按列双行排列。", (_, _) => ApplyMonitorSettings()),
@@ -62,12 +62,12 @@ public partial class SettingsWindow
 
         page.Children.Add(CreateCard(
             CreateNote("颜色和字体：标签与数值分开绘制，数据刷新不会改变区域宽度。"),
-            CreateTextRow("monitor.fontfamily", "字体", "默认 Microsoft YaHei UI，可填写系统已安装字体。", (_, _) => ApplyMonitorSettings(), 190),
+            CreateFontRow("monitor.fontfamily", "字体", "从系统已安装字体中选择，也可手动填写字体名称。", (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.fontsize", "字体大小", "6–32。", 6, 32, 0.5, (_, _) => ApplyMonitorSettings()),
-            CreateTextRow("monitor.textcolor", "深色主题文本颜色", "RGB 或 ARGB 十六进制。", (_, _) => ApplyMonitorSettings(), 130),
-            CreateTextRow("monitor.textcolor.light", "浅色主题文本颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings(), 130),
-            CreateTextRow("monitor.background", "深色主题背景颜色", "关闭背景透明时生效。", (_, _) => ApplyMonitorSettings(), 130),
-            CreateTextRow("monitor.background.light", "浅色主题背景颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings(), 130),
+            CreateColorRow("monitor.textcolor", "深色主题文本颜色", "点击选择颜色，左侧色块显示当前预览。", (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.textcolor.light", "浅色主题文本颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.background", "深色主题背景颜色", "关闭背景透明时生效。", (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.background.light", "浅色主题背景颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.background.transparent", "背景透明", "推荐在透明任务栏上开启。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.background.taskbar", "根据任务栏颜色自动设置背景色", "优先于手动背景颜色。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.autotheme", "自动适应 Windows 深色/浅色主题", "分别使用两套文本和背景颜色。", (_, _) => ApplyMonitorSettings()),
@@ -111,7 +111,7 @@ public partial class SettingsWindow
                 ("false", "KB"),
                 ("true", "MB"),
             ], (_, _) => ApplyMonitorSettings(), 100),
-            CreateTextRow("monitor.graph.color", "占用图颜色", "支持 ARGB，例如 665A5A5A。", (_, _) => ApplyMonitorSettings(), 130),
+            CreateColorRow("monitor.graph.color", "占用图颜色", "点击选择颜色；已有 ARGB 颜色会保留透明度。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.graph.accent", "跟随 Windows 主题颜色", "使用系统强调色绘制占用图。", (_, _) => ApplyMonitorSettings()),
             CreateComboRow("monitor.graph.type", "占用图类型", string.Empty, [
                 ("Bar", "填充柱状图"),
@@ -506,8 +506,8 @@ public partial class SettingsWindow
 
         if (_store.Portable.MonitorBar.SpecifyEachItemColor)
         {
-            panel.Children.Add(CreateCellTextEditor("标签颜色", config.LabelColorHex, value => UpdateMonitorCell(columnId, topRow, cell => cell with { LabelColorHex = value })));
-            panel.Children.Add(CreateCellTextEditor("数值颜色", config.ValueColorHex, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ValueColorHex = value })));
+            panel.Children.Add(CreateCellColorEditor("标签颜色", config.LabelColorHex, value => UpdateMonitorCell(columnId, topRow, cell => cell with { LabelColorHex = value })));
+            panel.Children.Add(CreateCellColorEditor("数值颜色", config.ValueColorHex, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ValueColorHex = value })));
         }
 
         panel.Children.Add(CreateCellOverrideEditor("占用图", config.ShowGraph, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ShowGraph = value })));
@@ -524,6 +524,24 @@ public partial class SettingsWindow
         DockPanel.SetDock(box, Dock.Right);
         row.Children.Add(box);
         row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
+    private UIElement CreateCellColorEditor(string title, string value, Action<string> apply)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var box = new TextBox { Width = 105, Text = value, VerticalAlignment = VerticalAlignment.Center };
+        RoutedEventHandler handler = (_, _) => apply(box.Text.Trim());
+        box.LostFocus += handler;
+        var host = CreateColorEditorHost(box, handler);
+        DockPanel.SetDock(host, Dock.Right);
+        row.Children.Add(host);
+        row.Children.Add(new TextBlock
+        {
+            Text = title,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "留空表示跟随全局颜色，也可点击选择为此项目单独设置。",
+        });
         return row;
     }
 

@@ -1,6 +1,7 @@
 using AuraBarWin.Core.Audio;
 using AuraBarWin.Core.Modules;
 using AuraBarWin.Core.Settings;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace AuraBarWin.Native.Services;
@@ -13,7 +14,7 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
     private float[] _orderedSamples = new float[2048];
     private AudioSpectrumSettings _settings = new();
     private bool _analyzerInitialized;
-    private WasapiLoopbackCapture? _capture;
+    private WasapiCapture? _capture;
     private Timer? _renderTimer;
     private int _ringWritePos;
     private int _processingTick;
@@ -26,6 +27,13 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
 
     public event Action<float[]>? BandsUpdated;
     public event Action<bool>? SilenceStateChanged;
+
+    private sealed class LowLatencyWasapiLoopbackCapture(MMDevice captureDevice)
+        : WasapiCapture(captureDevice, useEventSync: true, audioBufferMillisecondsLength: 20)
+    {
+        protected override AudioClientStreamFlags GetAudioClientStreamFlags() =>
+            AudioClientStreamFlags.Loopback | base.GetAudioClientStreamFlags();
+    }
 
     public void Configure(AudioSpectrumSettings settings)
     {
@@ -72,21 +80,36 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
 
             try
             {
-                _capture = new WasapiLoopbackCapture();
-                _captureSampleRate = _capture.WaveFormat.SampleRate;
-                _capture.DataAvailable += OnAudioDataAvailable;
-                _capture.RecordingStopped += OnRecordingStopped;
-                _capture.StartRecording();
-                _running = true;
-                _lastProcessUtc = DateTimeOffset.UtcNow;
-                _renderTimer = new Timer(_ => ProcessSpectrumTick(), null, 0, 16);
+                StartCaptureLocked(new LowLatencyWasapiLoopbackCapture(
+                    WasapiLoopbackCapture.GetDefaultLoopbackCaptureDevice()));
             }
             catch
             {
                 CleanupCaptureLocked();
                 StopRenderTimerLocked();
+                try
+                {
+                    StartCaptureLocked(new WasapiLoopbackCapture());
+                }
+                catch
+                {
+                    CleanupCaptureLocked();
+                    StopRenderTimerLocked();
+                }
             }
         }
+    }
+
+    private void StartCaptureLocked(WasapiCapture capture)
+    {
+        _capture = capture;
+        _captureSampleRate = capture.WaveFormat.SampleRate;
+        capture.DataAvailable += OnAudioDataAvailable;
+        capture.RecordingStopped += OnRecordingStopped;
+        capture.StartRecording();
+        _running = true;
+        _lastProcessUtc = DateTimeOffset.UtcNow;
+        _renderTimer = new Timer(_ => ProcessSpectrumTick(), null, 0, 16);
     }
 
     public void Stop()

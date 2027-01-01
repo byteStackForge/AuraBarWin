@@ -57,7 +57,7 @@ public partial class TaskbarSpectrumWindow : Window
         }
 
         var maxHeight = Math.Clamp(_settings.MaxHeight, 2, Math.Max(2, Height - 2));
-        var minHeight = Math.Clamp(_settings.MinHeight, 0, maxHeight);
+        var minHeight = _settings.ShowIdleBars ? Math.Clamp(_settings.MinHeight, 0, maxHeight) : 0;
         var baseBottom = Height - 1;
         for (var i = 0; i < bands.Length && i < _bars.Count; i++)
         {
@@ -147,19 +147,21 @@ public partial class TaskbarSpectrumWindow : Window
         var count = Math.Clamp(overrideCount ?? _settings.BarCount, 2, 480);
         var brush = CreateBarBrush();
         var step = Math.Max(1.0, _settings.BarWidth + _settings.BarGap);
+        var idleHeight = _settings.ShowIdleBars ? Math.Max(0, _settings.MinHeight) : 0;
 
         for (var i = 0; i < count; i++)
         {
             var rect = new MediaRectangle
             {
                 Width = Math.Max(1.0, _settings.BarWidth),
-                Height = 2.0,
+                Height = idleHeight,
                 RadiusX = _settings.BarCornerRadius,
                 RadiusY = _settings.BarCornerRadius,
                 Fill = brush,
+                SnapsToDevicePixels = true,
             };
             Canvas.SetLeft(rect, i * step);
-            Canvas.SetTop(rect, Math.Max(0, Height - 5));
+            Canvas.SetTop(rect, _settings.InvertVertical ? 1 : Math.Max(0, Height - 1 - idleHeight));
             SpectrumCanvas.Children.Add(rect);
             _bars.Add(rect);
         }

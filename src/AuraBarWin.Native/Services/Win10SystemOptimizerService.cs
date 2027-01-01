@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using AuraBarWin.Core.Optimization;
 using Microsoft.Win32;
@@ -9,6 +10,10 @@ public sealed record TweakOperationResult(bool Success, string Message);
 
 public sealed class Win10SystemOptimizerService
 {
+    private const int HwndBroadcast = 0xFFFF;
+    private const uint WmSettingChange = 0x001A;
+    private const uint SmtoAbortIfHung = 0x0002;
+
     public bool IsAdministrator()
     {
         try
@@ -43,12 +48,13 @@ public sealed class Win10SystemOptimizerService
             "disable-onedrive" => ReadLMDword(@"SOFTWARE\Policies\Microsoft\Windows\OneDrive", "DisableFileSyncNGSC", 0) == 1,
             "fast-shutdown" => string.Equals(ReadCUString(@"Control Panel\Desktop", "AutoEndTasks", "0"), "1", StringComparison.Ordinal),
             "disable-fade-effects" => string.Equals(ReadCUString(@"Control Panel\Desktop\WindowMetrics", "MinAnimate", "1"), "0", StringComparison.Ordinal),
+            "show-taskbar-seconds" => ReadCUDword(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowSecondsInSystemClock", 0) == 1,
             "unlock-netplwiz-autologon" => ReadLMDword(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device", "DevicePasswordLessBuildVersion", 2) == 0,
             "disable-firewall-profiles" => IsFirewallOff(),
             _ => false,
         };
 
-        var statusText = optimized ? "已优化" : "系统默认";
+        var statusText = optimized ? "已开启" : "已关闭";
         return new SystemTweakState(definition, optimized, statusText);
     }
 
@@ -80,6 +86,7 @@ public sealed class Win10SystemOptimizerService
                 "disable-onedrive" => WriteLMDwordResult(@"SOFTWARE\Policies\Microsoft\Windows\OneDrive", "DisableFileSyncNGSC", enableOptimization ? 1 : 0),
                 "fast-shutdown" => WriteCUStringResult(@"Control Panel\Desktop", "AutoEndTasks", enableOptimization ? "1" : "0"),
                 "disable-fade-effects" => WriteCUStringResult(@"Control Panel\Desktop\WindowMetrics", "MinAnimate", enableOptimization ? "0" : "1"),
+                "show-taskbar-seconds" => ApplyTaskbarClockSeconds(enableOptimization),
                 "unlock-netplwiz-autologon" => WriteLMDwordResult(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device", "DevicePasswordLessBuildVersion", enableOptimization ? 0 : 2),
                 "disable-firewall-profiles" => RunResult("netsh", $"advfirewall set allprofiles state {(enableOptimization ? "off" : "on")}"),
                 _ => new TweakOperationResult(false, "未实现的优化项。"),
@@ -145,6 +152,24 @@ public sealed class Win10SystemOptimizerService
     public void LaunchNetplwiz() => Process.Start(new ProcessStartInfo("netplwiz.exe") { UseShellExecute = true });
 
     public void LaunchDiskCleanup() => Process.Start(new ProcessStartInfo("cleanmgr.exe", "/d C") { UseShellExecute = true });
+
+    public TweakOperationResult RestartWindowsExplorer()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c taskkill /f /im explorer.exe & timeout /t 1 /nobreak >nul & start \"\" explorer.exe")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Hidden,
+            });
+            return new TweakOperationResult(true, "正在重启 Windows 资源管理器，任务栏和桌面将在几秒后恢复。");
+        }
+        catch (Exception ex)
+        {
+            return new TweakOperationResult(false, $"重启 Windows 资源管理器失败：{ex.Message}");
+        }
+    }
 
     public bool RestartAsAdministrator(string executablePath)
     {
@@ -309,4 +334,27 @@ public sealed class Win10SystemOptimizerService
         key?.SetValue(name, value, RegistryValueKind.String);
         return new TweakOperationResult(true, "已更新当前用户配置。");
     }
+
+    private static TweakOperationResult ApplyTaskbarClockSeconds(bool showSeconds)
+    {
+        var result = WriteCUDwordResult(
+            @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "ShowSecondsInSystemClock",
+            showSeconds ? 1 : 0);
+        SendMessageTimeout((IntPtr)HwndBroadcast, WmSettingChange, IntPtr.Zero, "TraySettings", SmtoAbortIfHung, 500, out _);
+        return result with
+        {
+            Message = showSeconds ? "已开启任务栏时钟秒数。" : "已关闭任务栏时钟秒数。",
+        };
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(
+        IntPtr hWnd,
+        uint msg,
+        IntPtr wParam,
+        string lParam,
+        uint fuFlags,
+        uint uTimeout,
+        out IntPtr lpdwResult);
 }

@@ -7,22 +7,22 @@
         MinWidth="900"
         MinHeight="600"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource ContentBackgroundBrush}">
+        Background="{DynamicResource ContentBackgroundBrush}">
   <Grid>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="220"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
-    <Border Grid.Column="0" Background="{StaticResource SidebarBackgroundBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,1,0" Padding="14,16,14,12">
+    <Border Grid.Column="0" Background="{DynamicResource SidebarBackgroundBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0" Padding="14,16,14,12">
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,18">
-          <Border Width="34" Height="34" CornerRadius="9" Background="#E8F3FF" VerticalAlignment="Center">
+          <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentBlueSoftBrush}" VerticalAlignment="Center">
             <Image Source="pack://application:,,,/Assets/AuraBarWin.ico" Width="25" Height="25" RenderOptions.BitmapScalingMode="HighQuality"/>
           </Border>
           <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
             <TextBlock Text="AuraBarWin" FontSize="15" FontWeight="SemiBold"/>
-            <TextBlock x:Name="SidebarVersionText" FontSize="10.5" Foreground="{StaticResource MutedTextBrush}" Margin="0,2,0,0"/>
+            <TextBlock x:Name="SidebarVersionText" FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" Margin="0,2,0,0"/>
           </StackPanel>
         </StackPanel>
 
@@ -51,7 +51,7 @@
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
 
-      <Border Grid.Row="0" Background="#FBFCFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1">
+      <Border Grid.Row="0" Background="{DynamicResource HeaderBackgroundBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1">
         <TextBlock x:Name="PageHeaderText" Text="通用设置" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Border>
 
@@ -69,38 +69,33 @@
                     <ComboBoxItem Tag="SimplifiedChinese" Content="简体中文"/>
                     <ComboBoxItem Tag="English" Content="English"/>
                   </ComboBox>
-                  <StackPanel>
+                  <StackPanel ToolTip="更改后立即应用。">
                     <TextBlock Text="语言" FontSize="13.5" FontWeight="SemiBold"/>
-                    <TextBlock Text="更改后立即应用。" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <Separator Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
                 <DockPanel Margin="0,0,0,14">
                   <CheckBox x:Name="LaunchAtLoginToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="LaunchAtLoginToggle_Click"/>
-                  <StackPanel>
+                  <StackPanel ToolTip="登录 Windows 后自动启动 AuraBarWin。">
                     <TextBlock Text="开机时启动" FontSize="13.5" FontWeight="SemiBold"/>
-                    <TextBlock Text="登录 Windows 后自动启动 AuraBarWin。" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <Separator Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
                 <DockPanel Margin="0,0,0,14">
                   <CheckBox x:Name="AutoUpdateToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="AutoUpdateToggle_Click"/>
-                  <StackPanel>
+                  <StackPanel ToolTip="每天自动检查新版本，全屏专注时自动延后提醒。">
                     <TextBlock Text="自动检查更新" FontSize="13.5" FontWeight="SemiBold"/>
-                    <TextBlock Text="每天自动检查新版本，全屏专注时自动延后提醒。" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <Separator Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
                 <DockPanel>
                   <ComboBox x:Name="TrayRightClickCombo" DockPanel.Dock="Right" Width="170" SelectionChanged="TrayRightClickCombo_SelectionChanged">
-                    <ComboBoxItem Tag="ShowContextMenu" Content="显示右键菜单"/>
                     <ComboBoxItem Tag="OpenSettings" Content="打开设置中心"/>
                     <ComboBoxItem Tag="ToggleSpectrum" Content="开关音频频谱"/>
                     <ComboBoxItem Tag="ToggleDarkMode" Content="切换深浅主题"/>
                   </ComboBox>
-                  <StackPanel>
+                  <StackPanel ToolTip="左键和默认右键均打开设置中心，也可将右键设为快捷开关。">
                     <TextBlock Text="托盘图标右键操作" FontSize="13.5" FontWeight="SemiBold"/>
-                    <TextBlock Text="左键打开设置中心，右键行为可自定义。" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
                   </StackPanel>
                 </DockPanel>
               </StackPanel>
@@ -108,16 +103,25 @@
 
             <TextBlock Text="窗口" Style="{StaticResource SectionLabelStyle}"/>
             <Border Style="{StaticResource SettingsCardStyle}">
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Content="恢复默认" Style="{StaticResource SecondaryPillButtonStyle}" Click="ResetWindowSizeButton_Click"/>
-                <TextBlock Text="恢复设置窗口尺寸" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-              </DockPanel>
+              <StackPanel>
+                <DockPanel Margin="0,0,0,14">
+                  <Button DockPanel.Dock="Right" Content="恢复默认" Style="{StaticResource SecondaryPillButtonStyle}" Click="ResetWindowSizeButton_Click"/>
+                  <TextBlock Text="恢复设置窗口尺寸" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Separator Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="退出 AuraBarWin" Style="{StaticResource SecondaryPillButtonStyle}" Click="ExitAppButton_Click"/>
+                  <StackPanel ToolTip="关闭任务栏监控、音频频谱和托盘图标。">
+                    <TextBlock Text="退出应用程序" FontSize="13.5" FontWeight="SemiBold"/>
+                  </StackPanel>
+                </DockPanel>
+              </StackPanel>
             </Border>
 
             <TextBlock Text="配置方案" Style="{StaticResource SectionLabelStyle}"/>
             <Border Style="{StaticResource SettingsCardStyle}">
               <StackPanel>
-                <TextBlock Text="将当前设置命名保存为配置方案并随时切换，也可通过 JSON 文件迁移；导入确认后会自动保存为一个方案。" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,12"/>
+                <TextBlock Text="将当前设置命名保存为配置方案并随时切换，也可通过 JSON 文件迁移；导入确认后会自动保存为一个方案。" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,12"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                   <Button Content="导出..." Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,0" Click="ExportProfileButton_Click"/>
                   <Button Content="保存当前配置..." Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,0" Click="SaveCurrentProfileButton_Click"/>
@@ -125,7 +129,7 @@
                 </StackPanel>
                 <TextBlock Text="已保存的配置" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <StackPanel x:Name="SavedProfilesPanel"/>
-                <TextBlock Text="开机启动项、硬件传感器授权和系统优化状态不会迁移，已保存的方案仅保留在本机。" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,10,0,0"/>
+                <TextBlock Text="开机启动项、硬件传感器授权和系统优化状态不会迁移，已保存的方案仅保留在本机。" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,10,0,0"/>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -134,17 +138,17 @@
             <Border Style="{StaticResource SettingsCardStyle}" Padding="22,20">
               <StackPanel>
                 <StackPanel Orientation="Horizontal">
-                  <Border Width="58" Height="58" CornerRadius="14" Background="#EEF6FF" BorderBrush="#CFE5FF" BorderThickness="1" Margin="0,0,16,0">
+                  <Border Width="58" Height="58" CornerRadius="14" Background="{DynamicResource AccentBlueSoftBrush}" BorderBrush="{DynamicResource AccentIconBorderBrush}" BorderThickness="1" Margin="0,0,16,0">
                     <Image Source="pack://application:,,,/Assets/AuraBarWin.ico" Width="42" Height="42" RenderOptions.BitmapScalingMode="HighQuality"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                       <TextBlock Text="AuraBarWin" FontSize="21" FontWeight="Bold" Margin="0,0,10,0"/>
-                      <Border Background="{StaticResource PillBackgroundBrush}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
-                        <TextBlock x:Name="AboutVersionBadge" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"/>
+                      <Border Background="{DynamicResource PillBackgroundBrush}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
+                        <TextBlock x:Name="AboutVersionBadge" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
                       </Border>
                     </StackPanel>
-                    <TextBlock Text="透明任务栏、音频频谱、双行监控与自动暗模式，一体化原生 Windows 工具。" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,6,0,0" MaxWidth="600"/>
+                    <TextBlock Text="透明任务栏、音频频谱、双行监控与自动暗模式，一体化原生 Windows 工具。" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,6,0,0" MaxWidth="600"/>
                   </StackPanel>
                 </StackPanel>
 
@@ -155,12 +159,12 @@
                   <Button Content="Releases" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,0,8" Click="OpenReleasesButton_Click"/>
                 </WrapPanel>
 
-                <Separator Background="{StaticResource DividerBrush}" Margin="0,16,0,14"/>
+                <Separator Background="{DynamicResource DividerBrush}" Margin="0,16,0,14"/>
                 <TextBlock Text="当前版本" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <TextBlock Text="按原应用逐项复刻" FontSize="13.5" FontWeight="SemiBold"/>
-                <TextBlock Text="对照 TranslucentTB 动态规则、Fountain of Colors 频谱参数、TrafficMonitor 硬件与显示设置，以及 Auto Dark Mode 计划条件。" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,12"/>
+                <TextBlock Text="对照 TranslucentTB 动态规则、Fountain of Colors 频谱参数、TrafficMonitor 硬件与显示设置，以及 Auto Dark Mode 计划条件。" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,12"/>
                 <TextBlock Text="更轻、更集中" FontSize="13.5" FontWeight="SemiBold"/>
-                <TextBlock Text="移除独立状态面板和音频混音弹窗，保留常用模块、配置方案、JSON 导入导出以及 Gitee 优先的应用内自动更新。" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                <TextBlock Text="移除独立状态面板和音频混音弹窗，保留常用模块、配置方案、JSON 导入导出以及 Gitee 优先的应用内自动更新。" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0"/>
               </StackPanel>
             </Border>
           </StackPanel>

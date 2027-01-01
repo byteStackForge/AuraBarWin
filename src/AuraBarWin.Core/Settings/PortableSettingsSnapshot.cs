@@ -212,6 +212,7 @@ public sealed record AudioSpectrumSettings
     public double BarGap { get; init; } = 1.0;
     public double BarCornerRadius { get; init; } = 1.0;
     public double MinHeight { get; init; } = 1.0;
+    public bool ShowIdleBars { get; init; } = true;
     public double MaxHeight { get; init; } = 28.0;
     public double OpacityPercent { get; init; } = 80.0;
     public double Sensitivity { get; init; } = 1.1;
@@ -353,7 +354,7 @@ public sealed record PortableSettingsSnapshot
     public AppLanguage Language { get; init; } = AppLanguage.FollowSystem;
     public bool AutoCheckForUpdates { get; init; } = true;
     public bool DeferUpdatesDuringFullscreen { get; init; } = true;
-    public TrayRightClickAction TrayRightClickAction { get; init; } = TrayRightClickAction.ShowContextMenu;
+    public TrayRightClickAction TrayRightClickAction { get; init; } = TrayRightClickAction.OpenSettings;
     public TaskbarAppearanceSettings TaskbarAppearance { get; init; } = new();
     public ThemeSwitchSettings ThemeSwitch { get; init; } = new();
     public AudioSpectrumSettings AudioSpectrum { get; init; } = new();

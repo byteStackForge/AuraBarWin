@@ -25,7 +25,7 @@ public partial class SettingsWindow
         var adminText = Register("optimizer.admin.text", new TextBlock { FontSize = 13.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         adminRow.Children.Add(adminText);
         adminStack.Children.Add(adminRow);
-        adminStack.Children.Add(CreateNote("所有优化开关均可逆：开启应用优化，关闭恢复系统默认；本机状态不会随 JSON 配置迁移。"));
+        adminStack.Children.Add(CreateNote("所有开关都可反向操作，具体含义以标题为准；悬停可查看作用、适用场景和副作用。说明按远景原帖整理，原帖发布较早，请结合自己的搜索、云同步和安全需求选择。"));
         page.Children.Add(adminCard);
 
         var toolsCard = CreateCard(CreateNote("装机常用工具：永久激活检查、开机自动登录和 Windows.old 清理。"));
@@ -35,8 +35,14 @@ public partial class SettingsWindow
         activation.Margin = new Thickness(0, 0, 8, 6);
         var netplwiz = CreateButton("打开自动登录向导", (_, _) => _optimizerService.LaunchNetplwiz());
         netplwiz.Margin = new Thickness(0, 0, 8, 6);
+        var guide = CreateButton("查看原帖优化说明", (_, _) => OpenUrl("https://bbs.pcbeta.com/viewthread-1656891-1-3.html"));
+        guide.Margin = new Thickness(0, 0, 8, 6);
+        var restartExplorer = CreateButton("重启 Windows 资源管理器", (_, _) => RestartWindowsExplorer());
+        restartExplorer.Margin = new Thickness(0, 0, 8, 6);
         buttons.Children.Add(activation);
         buttons.Children.Add(netplwiz);
+        buttons.Children.Add(guide);
+        buttons.Children.Add(restartExplorer);
         buttons.Children.Add(CreateButton("C 盘磁盘清理 / Windows.old", (_, _) => _optimizerService.LaunchDiskCleanup()));
         toolsStack.Children.Add(buttons);
 
@@ -119,6 +125,26 @@ public partial class SettingsWindow
         if (_optimizerService.RestartAsAdministrator(exePath))
         {
             Application.Current.Shutdown();
+        }
+    }
+
+    private void RestartWindowsExplorer()
+    {
+        var confirm = MessageBox.Show(
+            this,
+            "任务栏和桌面会短暂消失，已打开的文件资源管理器窗口可能关闭。确定继续吗？",
+            AppMetadata.AppName,
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Information);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var result = _optimizerService.RestartWindowsExplorer();
+        if (!result.Success)
+        {
+            ShowWarning(result.Message);
         }
     }
 

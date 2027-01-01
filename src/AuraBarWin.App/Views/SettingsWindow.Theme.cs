@@ -29,10 +29,21 @@ public partial class SettingsWindow
                 ("GeoCoordinates", "日出至日落（根据地理坐标）"),
                 ("FollowWindowsNightLight", "跟随 Windows 夜间模式设置"),
             ], (_, _) => ApplyThemeSettings()),
-            CreateTextRow("theme.light.hour", "浅色开始时间（时）", "24 小时制，默认 07:00。", (_, _) => ApplyThemeSettings(), 100),
-            CreateTextRow("theme.light.minute", "浅色开始时间（分）", "0–59。", (_, _) => ApplyThemeSettings(), 100),
-            CreateTextRow("theme.dark.hour", "深色开始时间（时）", "24 小时制，默认 20:00。", (_, _) => ApplyThemeSettings(), 100),
-            CreateTextRow("theme.dark.minute", "深色开始时间（分）", "0–59。", (_, _) => ApplyThemeSettings(), 100),
+            CreateTimeRow("theme.light", "浅色开始时间", "通过下拉框选择小时和分钟，默认 07:00。"),
+            CreateTimeRow("theme.dark", "深色开始时间", "通过下拉框选择小时和分钟，默认 20:00。"),
+            CreateComboRow("theme.location.preset", "常用城市坐标", "选择城市后自动填入经纬度，也可在下方手动微调。", [
+                ("custom", "手动输入坐标"),
+                ("39.9042|116.4074", "北京"),
+                ("31.2304|121.4737", "上海"),
+                ("23.1291|113.2644", "广州"),
+                ("22.5431|114.0579", "深圳"),
+                ("30.5728|104.0668", "成都"),
+                ("30.2741|120.1551", "杭州"),
+                ("30.5928|114.3055", "武汉"),
+                ("34.3416|108.9398", "西安"),
+                ("32.0603|118.7969", "南京"),
+                ("29.5630|106.5516", "重庆"),
+            ], (_, _) => ApplyLocationPreset(), 180),
             CreateTextRow("theme.latitude", "地理纬度", "仅日出日落模式使用，例如北京 39.9042。", (_, _) => ApplyThemeSettings(), 130),
             CreateTextRow("theme.longitude", "地理经度", "仅日出日落模式使用，例如北京 116.4074。", (_, _) => ApplyThemeSettings(), 130),
             CreateTextRow("theme.sunrise.offset", "日出偏移（分钟）", "支持正负数，与 Auto Dark Mode 的 Sunrise offset 一致。", (_, _) => ApplyThemeSettings(), 130),
@@ -60,13 +71,13 @@ public partial class SettingsWindow
             ], (_, _) => ApplyThemeSettings()),
             CreateWallpaperRow("theme.wallpaper.light", "浅色模式壁纸", isLight: true),
             CreateWallpaperRow("theme.wallpaper.dark", "深色模式壁纸", isLight: false),
-            CreateTextRow("theme.wallpaper.color.light", "浅色模式背景色", "纯色模式使用，例如 FFFFFF。", (_, _) => ApplyThemeSettings(), 140),
-            CreateTextRow("theme.wallpaper.color.dark", "深色模式背景色", "纯色模式使用，例如 000000。", (_, _) => ApplyThemeSettings(), 140)));
+            CreateColorRow("theme.wallpaper.color.light", "浅色模式背景色", "纯色模式使用，点击选择颜色。", (_, _) => ApplyThemeSettings()),
+            CreateColorRow("theme.wallpaper.color.dark", "深色模式背景色", "纯色模式使用，点击选择颜色。", (_, _) => ApplyThemeSettings())));
 
         page.Children.Add(CreateCard(
             CreateNote("条件与推迟控制：游戏、指定进程运行时可跳过自动切换。"),
             CreateToggleRow("theme.skip.games", "玩游戏时不进行切换", "检测到全屏游戏或演示时推迟自动主题切换。", (_, _) => ApplyThemeSettings()),
-            CreateTextRow("theme.blocked.processes", "指定进程运行时不切换", "多个进程用英文逗号分隔，例如 game.exe,photoshop.exe。", (_, _) => ApplyThemeSettings(), 270),
+            CreateBlockedProcessRow(),
             CreateToggleRow("theme.battery", "使用电池供电时切换到深色", "电源状态恢复后继续按当前计划解析主题。", (_, _) => ApplyThemeSettings()),
             CreateToggleRow("theme.energysaver", "启用节能模式时切换到深色", "读取 Windows 10 系统电源状态。", (_, _) => ApplyThemeSettings()),
             CreateToggleRow("theme.idle", "仅在系统空闲时切换", "有键鼠输入时推迟，首次启动和手动应用不受限制。", (_, _) => ApplyThemeSettings()),
@@ -95,8 +106,8 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateNote("主题色与鼠标光标：分别配置浅色和深色模式，留空光标方案则不修改。"),
             CreateToggleRow("theme.color.enabled", "启用主题色切换", "写入 Windows DWM 与 Explorer 强调色。", (_, _) => ApplyThemeSettings()),
-            CreateTextRow("theme.color.light", "浅色模式主题色", "RGB 或 ARGB 十六进制。", (_, _) => ApplyThemeSettings(), 140),
-            CreateTextRow("theme.color.dark", "深色模式主题色", "RGB 或 ARGB 十六进制。", (_, _) => ApplyThemeSettings(), 140),
+            CreateColorRow("theme.color.light", "浅色模式主题色", "点击选择 Windows 强调色，也可直接输入颜色代码。", (_, _) => ApplyThemeSettings()),
+            CreateColorRow("theme.color.dark", "深色模式主题色", "点击选择 Windows 强调色，也可直接输入颜色代码。", (_, _) => ApplyThemeSettings()),
             CreateToggleRow("theme.cursor.enabled", "启用鼠标光标切换", "应用 Windows 已安装的光标方案并立即刷新。", (_, _) => ApplyThemeSettings()),
             CreateComboRow("theme.cursor.light", "浅色模式光标方案", string.Empty, BuildCursorOptions(_store.Portable.ThemeSwitch.LightCursorScheme), (_, _) => ApplyThemeSettings(), 260),
             CreateComboRow("theme.cursor.dark", "深色模式光标方案", string.Empty, BuildCursorOptions(_store.Portable.ThemeSwitch.DarkCursorScheme), (_, _) => ApplyThemeSettings(), 260)));
@@ -107,6 +118,81 @@ public partial class SettingsWindow
             CreateThemeFileRow("theme.files.light", "浅色模式 .theme 文件", isLight: true),
             CreateThemeFileRow("theme.files.dark", "深色模式 .theme 文件", isLight: false)));
         return page;
+    }
+
+    private DockPanel CreateTimeRow(string keyPrefix, string title, string description)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
+        var host = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var hour = Register($"{keyPrefix}.hour", new ComboBox { Width = 64 });
+        var minute = Register($"{keyPrefix}.minute", new ComboBox { Width = 64 });
+        for (var value = 0; value < 24; value++)
+        {
+            hour.Items.Add(new ComboBoxItem { Tag = value.ToString(), Content = value.ToString("00") });
+        }
+        for (var value = 0; value < 60; value++)
+        {
+            minute.Items.Add(new ComboBoxItem { Tag = value.ToString(), Content = value.ToString("00") });
+        }
+        hour.SelectionChanged += (_, _) => ApplyThemeSettings();
+        minute.SelectionChanged += (_, _) => ApplyThemeSettings();
+        host.Children.Add(hour);
+        host.Children.Add(new TextBlock { Text = " : ", VerticalAlignment = VerticalAlignment.Center });
+        host.Children.Add(minute);
+        DockPanel.SetDock(host, Dock.Right);
+        row.Children.Add(host);
+        row.Children.Add(CreateLabel(title, description));
+        return row;
+    }
+
+    private DockPanel CreateBlockedProcessRow()
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
+        var host = new StackPanel { Orientation = Orientation.Horizontal };
+        var box = Register("theme.blocked.processes", new TextBox { Width = 220, VerticalAlignment = VerticalAlignment.Center });
+        box.LostFocus += (_, _) => ApplyThemeSettings();
+        var browse = CreateButton("选择程序", (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "应用程序|*.exe",
+                Multiselect = true,
+            };
+            if (dialog.ShowDialog(this) == true)
+            {
+                box.Text = string.Join(",", dialog.FileNames.Select(System.IO.Path.GetFileName));
+                ApplyThemeSettings();
+            }
+        });
+        browse.Margin = new Thickness(6, 0, 0, 0);
+        host.Children.Add(box);
+        host.Children.Add(browse);
+        DockPanel.SetDock(host, Dock.Right);
+        row.Children.Add(host);
+        row.Children.Add(CreateLabel("指定进程运行时不切换", "可一次选择多个程序，也可手动输入进程名并用英文逗号分隔。"));
+        return row;
+    }
+
+    private void ApplyLocationPreset()
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        var selected = GetCombo("theme.location.preset");
+        if (string.IsNullOrWhiteSpace(selected) || selected == "custom")
+        {
+            return;
+        }
+
+        var parts = selected.Split('|');
+        if (parts.Length == 2)
+        {
+            SetText("theme.latitude", parts[0]);
+            SetText("theme.longitude", parts[1]);
+            ApplyThemeSettings();
+        }
     }
 
     private static IEnumerable<(string Tag, string Text)> BuildCursorOptions(string current)
@@ -158,10 +244,11 @@ public partial class SettingsWindow
         SetCombo("theme.windows.mode", settings.WindowsMode.ToString());
         SetCombo("theme.app.mode", settings.AppMode.ToString());
         SetCombo("theme.schedule.source", settings.ScheduleSource.ToString());
-        SetText("theme.light.hour", settings.LightStartHour.ToString());
-        SetText("theme.light.minute", settings.LightStartMinute.ToString("00"));
-        SetText("theme.dark.hour", settings.DarkStartHour.ToString());
-        SetText("theme.dark.minute", settings.DarkStartMinute.ToString("00"));
+        SetCombo("theme.light.hour", settings.LightStartHour.ToString());
+        SetCombo("theme.light.minute", settings.LightStartMinute.ToString());
+        SetCombo("theme.dark.hour", settings.DarkStartHour.ToString());
+        SetCombo("theme.dark.minute", settings.DarkStartMinute.ToString());
+        SetCombo("theme.location.preset", "custom");
         SetText("theme.latitude", settings.Latitude.ToString("0.####"));
         SetText("theme.longitude", settings.Longitude.ToString("0.####"));
         SetText("theme.sunrise.offset", settings.SunriseOffsetMinutes.ToString());
@@ -211,10 +298,10 @@ public partial class SettingsWindow
                 WindowsMode = Enum.Parse<ThemeModePolicy>(GetCombo("theme.windows.mode") ?? current.WindowsMode.ToString()),
                 AppMode = Enum.Parse<AppThemeModePolicy>(GetCombo("theme.app.mode") ?? current.AppMode.ToString()),
                 ScheduleSource = Enum.Parse<ThemeScheduleSource>(GetCombo("theme.schedule.source") ?? current.ScheduleSource.ToString()),
-                LightStartHour = Math.Clamp(ParseInt(GetText("theme.light.hour"), current.LightStartHour), 0, 23),
-                LightStartMinute = Math.Clamp(ParseInt(GetText("theme.light.minute"), current.LightStartMinute), 0, 59),
-                DarkStartHour = Math.Clamp(ParseInt(GetText("theme.dark.hour"), current.DarkStartHour), 0, 23),
-                DarkStartMinute = Math.Clamp(ParseInt(GetText("theme.dark.minute"), current.DarkStartMinute), 0, 59),
+                LightStartHour = Math.Clamp(ParseInt(GetCombo("theme.light.hour") ?? current.LightStartHour.ToString(), current.LightStartHour), 0, 23),
+                LightStartMinute = Math.Clamp(ParseInt(GetCombo("theme.light.minute") ?? current.LightStartMinute.ToString(), current.LightStartMinute), 0, 59),
+                DarkStartHour = Math.Clamp(ParseInt(GetCombo("theme.dark.hour") ?? current.DarkStartHour.ToString(), current.DarkStartHour), 0, 23),
+                DarkStartMinute = Math.Clamp(ParseInt(GetCombo("theme.dark.minute") ?? current.DarkStartMinute.ToString(), current.DarkStartMinute), 0, 59),
                 Latitude = ParseDouble(GetText("theme.latitude"), current.Latitude),
                 Longitude = ParseDouble(GetText("theme.longitude"), current.Longitude),
                 SunriseOffsetMinutes = ParseInt(GetText("theme.sunrise.offset"), current.SunriseOffsetMinutes),

@@ -175,6 +175,9 @@ public sealed class AppSettingsStore
 
         return snapshot with
         {
+            TrayRightClickAction = snapshot.TrayRightClickAction == TrayRightClickAction.ShowContextMenu
+                ? TrayRightClickAction.OpenSettings
+                : snapshot.TrayRightClickAction,
             MonitorBar = snapshot.MonitorBar with
             {
                 Columns = columns,

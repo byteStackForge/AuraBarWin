@@ -8,10 +8,10 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
 {
     private readonly object _sync = new();
     private readonly Dictionary<IntPtr, (TaskbarInterop.AccentState State, uint Color)> _appliedStates = [];
+    private readonly TaskbarRefreshTracker _refreshTracker = new();
     private TaskbarAppearanceSettings _settings = new();
     private Timer? _reapplyTimer;
     private bool? _peekVisible;
-    private IntPtr _lastForegroundWindow;
     private bool _disposed;
 
     public void Apply(TaskbarAppearanceSettings settings)
@@ -20,8 +20,8 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
         {
             _settings = settings;
             _appliedStates.Clear();
+            _refreshTracker.Invalidate();
             _peekVisible = null;
-            _lastForegroundWindow = IntPtr.Zero;
         }
 
         if (!settings.Enabled)
@@ -47,6 +47,7 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
             }
 
             _appliedStates.Clear();
+            _refreshTracker.Invalidate();
             _peekVisible = true;
         }
     }
@@ -84,16 +85,15 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
             }
 
             var fg = TaskbarInterop.GetForegroundWindow();
-            if (fg != _lastForegroundWindow)
-            {
-                _lastForegroundWindow = fg;
-                _appliedStates.Clear();
-            }
-
             var cls = TaskbarInterop.GetWindowClassName(fg);
             var proc = TaskbarInterop.GetWindowProcessName(fg);
             var isMaximized = fg != IntPtr.Zero && TaskbarInterop.IsZoomed(fg);
             var aeroPeekActive = _settings.RegularOnAeroPeek && TaskbarInterop.IsCursorOverAeroPeekButton();
+            var shellState = $"{fg.ToInt64():X}|{cls}|{proc}|{isMaximized}|{aeroPeekActive}";
+            if (_refreshTracker.ShouldForceReapply(shellState))
+            {
+                _appliedStates.Clear();
+            }
 
             TaskbarAccentMode mode = _settings.NormalState;
             string colorHex = _settings.NormalColorHex;
@@ -136,7 +136,13 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
             {
                 if (_appliedStates.TryGetValue(hwnd, out var applied) && applied.State == state && applied.Color == abgr)
                 {
-                    continue;
+                    var isCurrent = state == TaskbarInterop.AccentState.AccentEnableTransparentGradient
+                        ? TaskbarInterop.IsAccentCurrent(hwnd, state, abgr)
+                        : null;
+                    if (isCurrent != false)
+                    {
+                        continue;
+                    }
                 }
 
                 if (TaskbarInterop.ApplyAccent(hwnd, state, abgr))

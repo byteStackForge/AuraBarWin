@@ -12,6 +12,7 @@ using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
 using AuraBarWin.Core.Updates;
 using AuraBarWin.Native.Services;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace AuraBarWin.App;
@@ -33,7 +34,6 @@ public partial class App : System.Windows.Application
     private TaskbarMonitorBarWindow? _monitorBarWindow;
     private SettingsWindow? _settingsWindow;
     private UpdateWindow? _updateWindow;
-    private Forms.ContextMenuStrip? _trayMenu;
     private DispatcherTimer? _samplingTimer;
     private DispatcherTimer? _autoUpdateTimer;
     private readonly OnDemandSamplingCoordinator _samplingCoordinator = new();
@@ -45,6 +45,9 @@ public partial class App : System.Windows.Application
     private DateTimeOffset _lastTrafficPersistUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastAlertUtc = DateTimeOffset.MinValue;
     private PortableSettingsSnapshot? _appliedPortable;
+    private float[]? _pendingSpectrumBands;
+    private int _spectrumRenderQueued;
+    private bool? _isLightUiTheme;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -77,6 +80,9 @@ public partial class App : System.Windows.Application
             _releaseChecker = new GitHubGiteeReleaseChecker();
             _inAppUpdater = new InAppWindowsUpdater();
 
+            ApplyCurrentUiTheme();
+            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+
             _spectrumWindow = new TaskbarSpectrumWindow();
             _monitorBarWindow = new TaskbarMonitorBarWindow();
 
@@ -90,8 +96,7 @@ public partial class App : System.Windows.Application
             _themeSwitchService.ThemeSwitched += isLight =>
                 Dispatcher.BeginInvoke(() => ShowBalloon("自动暗模式", isLight ? "已自动切换至浅色主题。" : "已自动切换至深色主题。"));
 
-            _spectrumService.BandsUpdated += bands =>
-                Dispatcher.BeginInvoke(() => _spectrumWindow?.UpdateBands(bands), DispatcherPriority.Render);
+            _spectrumService.BandsUpdated += QueueSpectrumBands;
             _spectrumService.SilenceStateChanged += suspended =>
                 Dispatcher.BeginInvoke(() => _spectrumWindow?.SetSilenceSuspended(suspended));
 
@@ -130,6 +135,47 @@ public partial class App : System.Windows.Application
         merged.Add(newDictionary);
     }
 
+    private void ApplyCurrentUiTheme()
+    {
+        if (_themeSwitchService is null)
+        {
+            return;
+        }
+
+        var isLight = _themeSwitchService.ReadCurrentSystemState().AppsUseLightTheme;
+        if (_isLightUiTheme == isLight)
+        {
+            return;
+        }
+
+        _isLightUiTheme = isLight;
+        UiThemeManager.Apply(Resources, isLight);
+    }
+
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        _ = Dispatcher.BeginInvoke(new Action(ApplyCurrentUiTheme));
+    }
+
+    private void QueueSpectrumBands(float[] bands)
+    {
+        Interlocked.Exchange(ref _pendingSpectrumBands, bands);
+        if (Interlocked.Exchange(ref _spectrumRenderQueued, 1) == 0)
+        {
+            _ = Dispatcher.BeginInvoke(new Action(FlushSpectrumBands), DispatcherPriority.Normal);
+        }
+    }
+
+    private void FlushSpectrumBands()
+    {
+        Interlocked.Exchange(ref _spectrumRenderQueued, 0);
+        var bands = Interlocked.Exchange(ref _pendingSpectrumBands, null);
+        if (bands is not null)
+        {
+            _spectrumWindow?.UpdateBands(bands);
+        }
+    }
+
     private void OnSettingsChanged()
     {
         ApplyAllSettings();
@@ -158,11 +204,6 @@ public partial class App : System.Windows.Application
         if (prevPortable is null || prevPortable.ThemeSwitch != nextPortable.ThemeSwitch)
         {
             _themeSwitchService?.Apply(nextPortable.ThemeSwitch, forceApply: prevPortable is not null);
-        }
-
-        if (_trayIcon is not null)
-        {
-            _trayIcon.ContextMenuStrip = nextPortable.TrayRightClickAction == TrayRightClickAction.ShowContextMenu ? _trayMenu : null;
         }
 
         if (prevPortable is null || prevPortable.AudioSpectrum != nextPortable.AudioSpectrum)
@@ -555,18 +596,11 @@ public partial class App : System.Windows.Application
 
     private void InitializeTrayIcon()
     {
-        var menu = new Forms.ContextMenuStrip();
-        _trayMenu = menu;
-        menu.Items.Add("打开设置中心 / Settings", null, (_, _) => ShowSettingsWindow());
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出 / Exit", null, (_, _) => Shutdown());
-
         _trayIcon = new Forms.NotifyIcon
         {
             Icon = LoadAppTrayIcon(),
             Text = $"{AppMetadata.AppName} v{AppMetadata.Version}",
             Visible = true,
-            ContextMenuStrip = _settingsStore?.Portable.TrayRightClickAction == TrayRightClickAction.ShowContextMenu ? menu : null,
         };
 
         _trayIcon.MouseClick += (_, args) =>
@@ -592,6 +626,7 @@ public partial class App : System.Windows.Application
 
         switch (_settingsStore.Portable.TrayRightClickAction)
         {
+            case TrayRightClickAction.ShowContextMenu:
             case TrayRightClickAction.OpenSettings:
                 ShowSettingsWindow();
                 break;
@@ -684,6 +719,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        ApplyCurrentUiTheme();
         if (_settingsWindow is null || !_settingsWindow.IsLoaded)
         {
             _settingsWindow = new SettingsWindow(
@@ -703,6 +739,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         PersistTodayTraffic(force: true);
         _samplingTimer?.Stop();
         _autoUpdateTimer?.Stop();

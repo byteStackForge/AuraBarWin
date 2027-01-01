@@ -10,6 +10,7 @@ using AuraBarWin.Core.Modules;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
 using AuraBarWin.Native.Services;
+using Forms = System.Windows.Forms;
 
 namespace AuraBarWin.App.Views;
 
@@ -196,6 +197,11 @@ public partial class SettingsWindow : Window
         Height = 740;
     }
 
+    private void ExitAppButton_Click(object sender, RoutedEventArgs e)
+    {
+        Application.Current.Shutdown();
+    }
+
     private void SaveCurrentProfileButton_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -361,19 +367,27 @@ public partial class SettingsWindow : Window
 
     private static StackPanel CreateLabel(string title, string description)
     {
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var stack = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = System.Windows.Media.Brushes.Transparent,
+        };
         stack.Children.Add(new TextBlock { Text = title, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
         if (!string.IsNullOrWhiteSpace(description))
         {
-            stack.Children.Add(new TextBlock
+            stack.ToolTip = new ToolTip
             {
-                Text = description,
-                FontSize = 11.5,
-                Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("SecondaryTextBrush"),
-                TextWrapping = TextWrapping.Wrap,
-                MaxWidth = 480,
-                Margin = new Thickness(0, 3, 12, 0),
-            });
+                Content = new TextBlock
+                {
+                    Text = description,
+                    FontSize = 12,
+                    LineHeight = 18,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 380,
+                },
+            };
+            ToolTipService.SetInitialShowDelay(stack, 250);
+            ToolTipService.SetShowDuration(stack, 15000);
         }
         return stack;
     }
@@ -424,6 +438,137 @@ public partial class SettingsWindow : Window
         row.Children.Add(box);
         row.Children.Add(CreateLabel(title, description));
         return row;
+    }
+
+    private DockPanel CreateColorRow(string key, string title, string description, RoutedEventHandler handler)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
+        var box = Register(key, new TextBox { Width = 105, VerticalAlignment = VerticalAlignment.Center });
+        box.LostFocus += handler;
+        var host = CreateColorEditorHost(box, handler);
+        DockPanel.SetDock(host, Dock.Right);
+        row.Children.Add(host);
+        row.Children.Add(CreateLabel(title, description));
+        return row;
+    }
+
+    private FrameworkElement CreateColorEditorHost(TextBox box, RoutedEventHandler handler)
+    {
+        var host = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var preview = new Border
+        {
+            Width = 26,
+            Height = 22,
+            Margin = new Thickness(0, 0, 6, 0),
+            BorderBrush = (Brush)FindResource("CardBorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            ToolTip = "颜色预览",
+        };
+        void UpdatePreview()
+        {
+            preview.Background = TryParseColor(box.Text, out var color)
+                ? new SolidColorBrush(color)
+                : Brushes.Transparent;
+        }
+        box.TextChanged += (_, _) => UpdatePreview();
+        var choose = CreateButton("选择", (_, _) =>
+        {
+            var raw = box.Text.Trim().TrimStart('#');
+            var hasAlpha = raw.Length == 8;
+            TryParseColor(box.Text, out var current);
+            using var dialog = new Forms.ColorDialog
+            {
+                AllowFullOpen = true,
+                FullOpen = true,
+                AnyColor = true,
+                Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B),
+            };
+            if (dialog.ShowDialog() == Forms.DialogResult.OK)
+            {
+                var selected = dialog.Color;
+                box.Text = hasAlpha
+                    ? $"#{current.A:X2}{selected.R:X2}{selected.G:X2}{selected.B:X2}"
+                    : $"#{selected.R:X2}{selected.G:X2}{selected.B:X2}";
+                handler(box, new RoutedEventArgs());
+            }
+        });
+        choose.Margin = new Thickness(6, 0, 0, 0);
+        host.Children.Add(preview);
+        host.Children.Add(box);
+        host.Children.Add(choose);
+        UpdatePreview();
+        return host;
+    }
+
+    private DockPanel CreateFontRow(string key, string title, string description, RoutedEventHandler handler)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
+        var host = new StackPanel { Orientation = Orientation.Horizontal };
+        var box = Register(key, new TextBox { Width = 170, VerticalAlignment = VerticalAlignment.Center });
+        box.LostFocus += handler;
+        var choose = CreateButton("选择字体", (_, _) =>
+        {
+            using var dialog = new Forms.FontDialog { FontMustExist = true, ShowEffects = false };
+            if (dialog.ShowDialog() == Forms.DialogResult.OK)
+            {
+                box.Text = dialog.Font.FontFamily.Name;
+                handler(box, new RoutedEventArgs());
+            }
+        });
+        choose.Margin = new Thickness(6, 0, 0, 0);
+        host.Children.Add(box);
+        host.Children.Add(choose);
+        DockPanel.SetDock(host, Dock.Right);
+        row.Children.Add(host);
+        row.Children.Add(CreateLabel(title, description));
+        return row;
+    }
+
+    private DockPanel CreateProgramPathRow(string key, string title, string description, RoutedEventHandler handler)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
+        var host = new StackPanel { Orientation = Orientation.Horizontal };
+        var box = Register(key, new TextBox { Width = 250, VerticalAlignment = VerticalAlignment.Center });
+        box.LostFocus += handler;
+        var browse = CreateButton("浏览", (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "应用程序|*.exe|所有文件|*.*",
+            };
+            if (dialog.ShowDialog(this) == true)
+            {
+                box.Text = dialog.FileName;
+                handler(box, new RoutedEventArgs());
+            }
+        });
+        browse.Margin = new Thickness(6, 0, 0, 0);
+        host.Children.Add(box);
+        host.Children.Add(browse);
+        DockPanel.SetDock(host, Dock.Right);
+        row.Children.Add(host);
+        row.Children.Add(CreateLabel(title, description));
+        return row;
+    }
+
+    private static bool TryParseColor(string text, out Color color)
+    {
+        var raw = text.Trim().TrimStart('#');
+        if ((raw.Length == 6 || raw.Length == 8) && raw.All(Uri.IsHexDigit))
+        {
+            try
+            {
+                color = (Color)ColorConverter.ConvertFromString("#" + raw);
+                return true;
+            }
+            catch
+            {
+            }
+        }
+
+        color = Colors.Black;
+        return false;
     }
 
     private DockPanel CreateSliderRow(
