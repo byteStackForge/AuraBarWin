@@ -36,8 +36,11 @@ public partial class TaskbarSpectrumWindow : Window
         Interval = TimeSpan.FromSeconds(1.5),
     };
     private float[]? _latestBands;
+    private int? _dynamicBarCountOverride;
     private double _taskbarHeightDip = 40;
     private bool _silenceSuspended;
+
+    private int EffectiveBarCount => Math.Clamp(_dynamicBarCountOverride ?? _settings.BarCount, 2, 480);
 
     public TaskbarSpectrumWindow()
     {
@@ -86,6 +89,57 @@ public partial class TaskbarSpectrumWindow : Window
                 RenderBands(_latestBands);
             }
         }
+    }
+
+    public void SetDynamicBarCount(int? barCount)
+    {
+        var clamped = barCount.HasValue ? Math.Clamp(barCount.Value, 2, 480) : (int?)null;
+        if (_dynamicBarCountOverride == clamped)
+        {
+            return;
+        }
+
+        _dynamicBarCountOverride = clamped;
+        if (!_settings.Enabled)
+        {
+            return;
+        }
+
+        RebuildBars(EffectiveBarCount);
+        RepositionOnTaskbar();
+        if (_latestBands is not null && _latestBands.Length == _bars.Count)
+        {
+            RenderBands(_latestBands);
+        }
+    }
+
+    public bool TryGetLeftSpectrumBalanceAnchor(
+        out double spectrumLeftDip,
+        out double taskbarLeftDip,
+        out double taskbarWidthDip,
+        out double trayLeftDip)
+    {
+        spectrumLeftDip = 0;
+        taskbarLeftDip = 0;
+        taskbarWidthDip = 0;
+        trayLeftDip = 0;
+
+        if (!_settings.Enabled ||
+            !IsVisible ||
+            _settings.Alignment == SpectrumAlignment.TaskbarCenter ||
+            !TaskbarInterop.TryGetPrimaryTaskbarLayout(out var taskbar, out var rebar, out var tray))
+        {
+            return false;
+        }
+
+        var dpiScale = GetDpiScale();
+        taskbarLeftDip = taskbar.Left / dpiScale.X;
+        taskbarWidthDip = taskbar.Width / dpiScale.X;
+        trayLeftDip = tray.Width > 0 ? tray.Left / dpiScale.X : taskbar.Right / dpiScale.X;
+        spectrumLeftDip = _settings.Alignment == SpectrumAlignment.CustomOffset
+            ? taskbarLeftDip + _settings.CustomOffsetX
+            : (rebar.Width > 0 ? rebar.Left / dpiScale.X : taskbarLeftDip + 96) + 8;
+        return spectrumLeftDip >= taskbarLeftDip && spectrumLeftDip < taskbarLeftDip + taskbarWidthDip / 2.0;
     }
 
     public void ShowPeakHeightGuide()
@@ -210,8 +264,9 @@ public partial class TaskbarSpectrumWindow : Window
         }
 
         var dpiScale = GetDpiScale();
-        var barCount = Math.Clamp(_settings.BarCount, 2, 480);
-        var desiredWidthDip = barCount * (_settings.BarWidth + _settings.BarGap) + 8;
+        var barCount = EffectiveBarCount;
+        var step = Math.Max(1.0, _settings.BarWidth + _settings.BarGap);
+        var desiredWidthDip = Math.Max(4.0, (barCount - 1) * step + Math.Max(1.0, _settings.BarWidth) + 2.0);
         var taskbarLeftDip = taskbar.Left / dpiScale.X;
         var taskbarTopDip = taskbar.Top / dpiScale.Y;
         var taskbarWidthDip = taskbar.Width / dpiScale.X;
@@ -255,7 +310,7 @@ public partial class TaskbarSpectrumWindow : Window
         SpectrumCanvas.Children.Clear();
         _bars.Clear();
 
-        var count = Math.Clamp(overrideCount ?? _settings.BarCount, 2, 480);
+        var count = Math.Clamp(overrideCount ?? EffectiveBarCount, 2, 480);
         var brush = CreateBarBrush();
         var step = Math.Max(1.0, _settings.BarWidth + _settings.BarGap);
         var idleHeight = _settings.ShowIdleBars ? Math.Max(0, _settings.MinHeight) : 0;

@@ -13,6 +13,7 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
     private float[] _ringBuffer = new float[2048];
     private float[] _orderedSamples = new float[2048];
     private AudioSpectrumSettings _settings = new();
+    private int? _dynamicBarCountOverride;
     private bool _analyzerInitialized;
     private WasapiCapture? _capture;
     private Timer? _renderTimer;
@@ -40,14 +41,14 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
         var normalized = NormalizeSettings(settings);
         lock (_sync)
         {
+            var effectiveBarCount = Math.Clamp(_dynamicBarCountOverride ?? normalized.BarCount, 2, 480);
             var rebuildAnalyzer = !_analyzerInitialized ||
                                   _settings.FftSize != normalized.FftSize ||
-                                  _settings.FftBufferSize != normalized.FftBufferSize ||
-                                  _settings.BarCount != normalized.BarCount;
+                                  _settings.FftBufferSize != normalized.FftBufferSize;
             _settings = normalized;
             if (rebuildAnalyzer)
             {
-                _analyzer = new SpectrumAnalyzer(normalized.FftBufferSize, normalized.BarCount, normalized.FftSize);
+                _analyzer = new SpectrumAnalyzer(normalized.FftBufferSize, effectiveBarCount, normalized.FftSize);
                 _ringBuffer = new float[normalized.FftSize];
                 _orderedSamples = new float[normalized.FftSize];
                 _ringWritePos = 0;
@@ -55,7 +56,7 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
             }
             else
             {
-                _analyzer.SetBarCount(normalized.BarCount);
+                _analyzer.SetBarCount(effectiveBarCount);
             }
         }
 
@@ -66,6 +67,25 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
         else if (!normalized.Enabled && _running)
         {
             Stop();
+        }
+    }
+
+    public void SetDynamicBarCount(int? barCount)
+    {
+        lock (_sync)
+        {
+            var clamped = barCount.HasValue ? Math.Clamp(barCount.Value, 2, 480) : (int?)null;
+            if (_dynamicBarCountOverride == clamped)
+            {
+                return;
+            }
+
+            _dynamicBarCountOverride = clamped;
+            if (_analyzerInitialized)
+            {
+                var effectiveBarCount = Math.Clamp(_dynamicBarCountOverride ?? _settings.BarCount, 2, 480);
+                _analyzer.SetBarCount(effectiveBarCount);
+            }
         }
     }
 

@@ -4,6 +4,7 @@ namespace AuraBarWin.Native.Win32;
 
 public static class TaskbarInterop
 {
+    public const int WmSetRedraw = 0x000B;
     public const int WmDwmCompositionChanged = 0x031E;
     public const int GwlExStyle = -20;
     public const int WsExTransparent = 0x00000020;
@@ -16,6 +17,11 @@ public static class TaskbarInterop
     public const uint SwpNoActivate = 0x0010;
     public const uint SwpNoSendChanging = 0x0400;
     public const uint SwpAsyncWindowPos = 0x4000;
+    public const uint RdwInvalidate = 0x0001;
+    public const uint RdwErase = 0x0004;
+    public const uint RdwAllChildren = 0x0080;
+    public const uint RdwUpdateNow = 0x0100;
+    public const uint RdwFrame = 0x0400;
     public static readonly IntPtr HwndTopMost = new(-1);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -226,6 +232,10 @@ public static class TaskbarInterop
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

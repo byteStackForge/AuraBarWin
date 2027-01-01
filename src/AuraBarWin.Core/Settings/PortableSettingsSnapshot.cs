@@ -351,6 +351,7 @@ public sealed record TaskbarMonitorBarSettings
 public sealed record TaskbarIconSettings
 {
     public bool DynamicCentering { get; init; } = false;
+    public bool KeepVisualCenter { get; init; } = false;
     public bool SmoothAnimation { get; init; } = true;
     public double AnimationDurationMs { get; init; } = 180;
     public double HorizontalOffset { get; init; } = 0;

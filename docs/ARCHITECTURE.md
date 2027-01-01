@@ -59,8 +59,9 @@ Core
 
 - `TaskbarIconCenteringService` 定位主任务栏的 `ReBarWindow32 / MSTaskSwWClass / MSTaskListWClass`，保留 Windows 原生图标交互。
 - 通过 MSAA 读取可见图标的真实总宽度，直接移动 `MSTaskListWClass`；资源管理器重启后重新获取句柄并延迟恢复任务栏样式和覆盖层。
-- 每 250ms 读取原生窗口矩形；只有目标位置变化时才启动约 16ms 帧间隔的短时缓动动画。
-- `TaskbarIconCenteringPolicy` 从任务栏原生可用区域中扣除频谱和监控条占用的区间，在剩余最大可放置区域内居中。
+- 通过 `WM_SETREDRAW` 抑制 `ReBarWindow32` 托盘变化时的回弹重绘，并使用独立高精度计时动画线程驱动 `MSTaskListWClass` 缓动，消除闪烁和卡顿。
+- `TaskbarMonitorBarWindow` 以 50ms 级检测托盘宽度变化并平滑滑移，不再等待 1 秒硬件采样周期。
+- 开启“保持视野居中”时，`TaskbarVisualBalancePolicy` 按右侧监控条与托盘总宽度动态调整左侧音频频谱柱数，同时将图标锚定在屏幕正中。
 - 频谱和监控条都选择左侧时，`TaskbarOverlayLayoutPolicy` 先把监控条移到频谱右侧；空间不足时回退右侧。
 - 图标区域过宽、任务栏变为纵向或原生窗口暂不可用时回退原始位置；关闭功能或退出应用时恢复布局。
 

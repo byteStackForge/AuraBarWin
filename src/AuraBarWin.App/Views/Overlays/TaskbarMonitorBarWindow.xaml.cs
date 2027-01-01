@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -33,6 +34,13 @@ public partial class TaskbarMonitorBarWindow : Window
     private readonly List<CellBinding> _cellBindings = [];
     private TaskbarMonitorBarSettings _settings = new();
     private bool _isLightTheme;
+    private bool _hasTargetLeft;
+    private double _targetLeftDip;
+    private bool _isGliding;
+    private double _glideStartLeft;
+    private double _glideTargetLeft;
+    private long _glideStartedTimestamp;
+    private bool _isPositionedOnRightSide;
 
     public event Action? Clicked;
     public event Action? DoubleClicked;
@@ -56,6 +64,8 @@ public partial class TaskbarMonitorBarWindow : Window
         RebuildGrid();
         if (!settings.Enabled)
         {
+            StopGlide();
+            _hasTargetLeft = false;
             Hide();
             return;
         }
@@ -122,7 +132,7 @@ public partial class TaskbarMonitorBarWindow : Window
             return;
         }
 
-        RepositionOnTaskbar();
+        RepositionOnTaskbar(animate: true);
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
         {
@@ -143,11 +153,43 @@ public partial class TaskbarMonitorBarWindow : Window
             return null;
         }
 
+        if (_hasTargetLeft && _isGliding)
+        {
+            var dpi = GetDpiScale();
+            var targetLeftPx = Math.Round(_targetLeftDip * dpi.X);
+            return new TaskbarOverlayBounds(targetLeftPx, bounds.Top, bounds.Width, bounds.Height);
+        }
+
         return new TaskbarOverlayBounds(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
     }
 
-    public void RepositionOnTaskbar()
+    public bool TryGetPrimaryRightOccupiedLeftDip(out double leftDip)
     {
+        leftDip = 0;
+        if (!_settings.Enabled || !IsVisible || !_isPositionedOnRightSide)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_settings.TargetMonitorDeviceName) &&
+            TaskbarInterop.TryGetPrimaryTaskbarLayout(out var primaryTaskbar, out _, out _) &&
+            TaskbarInterop.TryGetTaskbarLayout(_settings.TargetMonitorDeviceName, out var targetTaskbar, out _, out _) &&
+            (primaryTaskbar.Left != targetTaskbar.Left || primaryTaskbar.Top != targetTaskbar.Top))
+        {
+            return false;
+        }
+
+        leftDip = _hasTargetLeft ? _targetLeftDip : Left;
+        return double.IsFinite(leftDip);
+    }
+
+    public void RepositionOnTaskbar(bool animate = false)
+    {
+        if (!_settings.Enabled)
+        {
+            return;
+        }
+
         if (!TaskbarInterop.TryGetTaskbarLayout(_settings.TargetMonitorDeviceName, out var taskbar, out var rebar, out var tray))
         {
             return;
@@ -170,6 +212,7 @@ public partial class TaskbarMonitorBarWindow : Window
                 taskbarHeightDip,
                 LeftNeighborBoundsProvider?.Invoke())
             : fallbackRightLeft;
+        _isPositionedOnRightSide = !_settings.AlignLeft || Math.Abs(targetLeft - fallbackRightLeft) < 0.5;
 
         if (Math.Abs(Height - taskbarHeightDip) >= 0.5)
         {
@@ -181,10 +224,73 @@ public partial class TaskbarMonitorBarWindow : Window
             Top = taskbarTopDip;
         }
 
+        var hadTarget = _hasTargetLeft;
+        _targetLeftDip = targetLeft;
+        _hasTargetLeft = true;
+
+        if (animate && hadTarget && IsVisible && Math.Abs(Left - targetLeft) >= 1.0 && Math.Abs(Left - targetLeft) <= 400)
+        {
+            StartGlide(targetLeft);
+            return;
+        }
+
+        StopGlide();
         if (Math.Abs(Left - targetLeft) >= 0.5)
         {
             Left = targetLeft;
         }
+    }
+
+    private void StartGlide(double targetLeft)
+    {
+        if (_isGliding && Math.Abs(_glideTargetLeft - targetLeft) < 0.5)
+        {
+            return;
+        }
+
+        _glideStartLeft = Left;
+        _glideTargetLeft = targetLeft;
+        _glideStartedTimestamp = Stopwatch.GetTimestamp();
+        if (!_isGliding)
+        {
+            _isGliding = true;
+            CompositionTarget.Rendering += OnGlideRendering;
+        }
+    }
+
+    private void OnGlideRendering(object? sender, EventArgs e)
+    {
+        if (!_isGliding)
+        {
+            return;
+        }
+
+        var elapsedMs = (Stopwatch.GetTimestamp() - _glideStartedTimestamp) * 1000.0 / Stopwatch.Frequency;
+        var progress = Math.Clamp(elapsedMs / 140.0, 0.0, 1.0);
+        var eased = 1.0 - Math.Pow(1.0 - progress, 3);
+        Left = _glideStartLeft + (_glideTargetLeft - _glideStartLeft) * eased;
+        if (progress >= 1.0)
+        {
+            Left = _glideTargetLeft;
+            StopGlide();
+        }
+    }
+
+    private void StopGlide()
+    {
+        if (!_isGliding)
+        {
+            return;
+        }
+
+        _isGliding = false;
+        CompositionTarget.Rendering -= OnGlideRendering;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        StopGlide();
+        base.OnClosed(e);
     }
 
     private void RebuildGrid()

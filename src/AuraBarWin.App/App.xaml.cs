@@ -38,7 +38,6 @@ public partial class App : System.Windows.Application
     private DispatcherTimer? _samplingTimer;
     private DispatcherTimer? _autoUpdateTimer;
     private DispatcherTimer? _iconLayoutTimer;
-    private DispatcherTimer? _iconAnimationTimer;
     private readonly OnDemandSamplingCoordinator _samplingCoordinator = new();
     private readonly UpdateCheckPolicy _updatePolicy = new();
     private HardwareSnapshot _latestSnapshot = new();
@@ -254,23 +253,24 @@ public partial class App : System.Windows.Application
 
     private void StartTaskbarIconCenteringLoop()
     {
-        _iconAnimationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _iconAnimationTimer.Tick += (_, _) =>
-        {
-            if (_taskbarIconCenteringService?.TickAnimation() != true)
-            {
-                _iconAnimationTimer.Stop();
-            }
-        };
-
-        _iconLayoutTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        _iconLayoutTimer.Tick += (_, _) => RefreshTaskbarIcons();
+        _iconLayoutTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _iconLayoutTimer.Tick += (_, _) => SyncTaskbarLayout(animateMonitorBar: true);
         _iconLayoutTimer.Start();
-        RefreshTaskbarIcons();
+        SyncTaskbarLayout(animateMonitorBar: false);
     }
 
-    private void RefreshTaskbarIcons()
+    private void RefreshTaskbarIcons() => SyncTaskbarLayout(animateMonitorBar: false);
+
+    private void SyncTaskbarLayout(bool animateMonitorBar)
     {
+        if (_settingsStore is null)
+        {
+            return;
+        }
+
+        _monitorBarWindow?.RepositionOnTaskbar(animate: animateMonitorBar);
+        ApplyVisualBalanceToSpectrum();
+
         if (_taskbarIconCenteringService is null)
         {
             return;
@@ -287,10 +287,48 @@ public partial class App : System.Windows.Application
             obstacles.Add(monitorBounds);
         }
 
-        if (_taskbarIconCenteringService.Refresh(obstacles) && _iconAnimationTimer is { IsEnabled: false })
+        _taskbarIconCenteringService.Refresh(obstacles);
+    }
+
+    private void ApplyVisualBalanceToSpectrum()
+    {
+        if (_settingsStore is null || _spectrumWindow is null || _spectrumService is null)
         {
-            _iconAnimationTimer.Start();
+            return;
         }
+
+        var iconSettings = _settingsStore.Portable.TaskbarIcons;
+        var spectrumSettings = _settingsStore.Portable.AudioSpectrum;
+        int? balancedBarCount = null;
+
+        if (iconSettings.DynamicCentering &&
+            iconSettings.KeepVisualCenter &&
+            spectrumSettings.Enabled &&
+            _spectrumWindow.TryGetLeftSpectrumBalanceAnchor(
+                out var spectrumLeftDip,
+                out var taskbarLeftDip,
+                out var taskbarWidthDip,
+                out var trayLeftDip))
+        {
+            var rightOccupiedLeftDip = trayLeftDip;
+            if (_monitorBarWindow is not null &&
+                _monitorBarWindow.TryGetPrimaryRightOccupiedLeftDip(out var monitorLeftDip))
+            {
+                rightOccupiedLeftDip = Math.Min(rightOccupiedLeftDip, monitorLeftDip);
+            }
+
+            balancedBarCount = TaskbarVisualBalancePolicy.ResolveBalancedBarCount(
+                taskbarLeftDip,
+                taskbarWidthDip,
+                spectrumLeftDip,
+                rightOccupiedLeftDip,
+                spectrumSettings.BarWidth,
+                spectrumSettings.BarGap,
+                _taskbarIconCenteringService?.LastIconContentWidthDip ?? 0);
+        }
+
+        _spectrumWindow.SetDynamicBarCount(balancedBarCount);
+        _spectrumService.SetDynamicBarCount(balancedBarCount);
     }
 
     private void HandleMonitorBarClicked()
@@ -399,7 +437,7 @@ public partial class App : System.Windows.Application
                 {
                     _spectrumWindow?.KeepOnTopOfTaskbar();
                     _monitorBarWindow?.KeepOnTopOfTaskbar();
-                    RefreshTaskbarIcons();
+                    SyncTaskbarLayout(animateMonitorBar: true);
                 }
             }
             catch
@@ -858,8 +896,7 @@ public partial class App : System.Windows.Application
         _samplingTimer?.Stop();
         _autoUpdateTimer?.Stop();
         _iconLayoutTimer?.Stop();
-        _iconAnimationTimer?.Stop();
-        _taskbarIconCenteringService?.Restore();
+        _taskbarIconCenteringService?.Dispose();
         _spectrumWindow?.Close();
         _monitorBarWindow?.Close();
         _spectrumService?.Dispose();

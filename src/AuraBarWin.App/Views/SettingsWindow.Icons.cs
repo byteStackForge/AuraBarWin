@@ -12,6 +12,7 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateNote("直接控制 Win10 原生图标列表，保留右键菜单、窗口预览和拖动排序。当前支持主显示器的横向任务栏。"),
             CreateToggleRow("icons.center", "任务栏图标动态居中", "固定、取消固定、打开或关闭窗口导致图标区域变化时，自动在剩余可用空间内居中。", (_, _) => ApplyTaskbarIconSettings()),
+            CreateToggleRow("icons.visualcenter", "保持视野居中（自动对称频谱）", "根据右侧监控条与托盘固定元素的总宽度，自动动态调整左侧音频频谱柱数量，使左右视觉宽度对称、居中图标到两侧距离一致。仅在动态居中开启且频谱位于左侧时生效，不修改已保存的默认柱数。", (_, _) => ApplyTaskbarIconSettings()),
             CreateNote("避让始终自动开启：频谱和监控条位于左侧、右侧或中间时都会占用对应区域；空间不足时回退原生布局。")));
 
         page.Children.Add(CreateCard(
@@ -27,6 +28,8 @@ public partial class SettingsWindow
     {
         var settings = _store.Portable.TaskbarIcons;
         SetToggle("icons.center", settings.DynamicCentering);
+        SetToggle("icons.visualcenter", settings.KeepVisualCenter);
+        Control<CheckBox>("icons.visualcenter").IsEnabled = settings.DynamicCentering;
         SetToggle("icons.animation", settings.SmoothAnimation);
         SetSlider("icons.offset", settings.HorizontalOffset, $"{settings.HorizontalOffset:0}px");
         SetSlider("icons.duration", settings.AnimationDurationMs, $"{settings.AnimationDurationMs:0}ms");
@@ -40,13 +43,16 @@ public partial class SettingsWindow
         }
 
         var current = _store.Portable.TaskbarIcons;
+        var dynamicCentering = GetToggle("icons.center");
+        Control<CheckBox>("icons.visualcenter").IsEnabled = dynamicCentering;
         Control<TextBlock>("icons.offset.text").Text = $"{GetSlider("icons.offset"):0}px";
         Control<TextBlock>("icons.duration.text").Text = $"{GetSlider("icons.duration"):0}ms";
         _store.UpdatePortable(snapshot => snapshot with
         {
             TaskbarIcons = current with
             {
-                DynamicCentering = GetToggle("icons.center"),
+                DynamicCentering = dynamicCentering,
+                KeepVisualCenter = GetToggle("icons.visualcenter"),
                 SmoothAnimation = GetToggle("icons.animation"),
                 HorizontalOffset = GetSlider("icons.offset"),
                 AnimationDurationMs = GetSlider("icons.duration"),

@@ -57,4 +57,24 @@ public sealed class TaskbarIconCenteringPolicyTests
 
         Assert.Null(left);
     }
+
+    [Fact]
+    public void ResolveCenteredIconLeft_PrefersDesktopCenterWhenVisualBalanceEnabled()
+    {
+        var left = TaskbarIconCenteringPolicy.ResolveCenteredIconLeft(
+            100,
+            1700,
+            1100,
+            1140,
+            300,
+            0,
+            [
+                new TaskbarOverlayBounds(100, 1080, 500, 60),
+                new TaskbarOverlayBounds(1300, 1080, 400, 60),
+            ],
+            obstaclePadding: 8,
+            preferredCenterX: 960);
+
+        Assert.Equal(810, left);
+    }
 }
