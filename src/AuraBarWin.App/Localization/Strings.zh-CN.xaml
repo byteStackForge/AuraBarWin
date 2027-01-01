@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <sys:String x:Key="App.Title">AuraBarWin</sys:String>
-  <sys:String x:Key="App.Subtitle">将任务栏透明、音频频谱、双行硬件监控、音频混音与多屏亮度整合为一个轻量化原生 Windows 应用。</sys:String>
+  <sys:String x:Key="App.Subtitle">将任务栏透明、音频频谱、双行硬件监控、自动主题与装机优化整合为一个轻量化原生 Windows 应用。</sys:String>
   <sys:String x:Key="App.InspiredBy">设计灵感源自 macOS 端 byteStackForge/status-trio</sys:String>
   <sys:String x:Key="Nav.SearchPlaceholder">搜索设置</sys:String>
   <sys:String x:Key="Nav.Appearance">外观</sys:String>
@@ -12,7 +12,6 @@
   <sys:String x:Key="Nav.Appearance.MonitorLayout">监控条布局与颜色</sys:String>
   <sys:String x:Key="Nav.SystemDevices">系统与设备</sys:String>
   <sys:String x:Key="Nav.System.Audio">音频与混音</sys:String>
-  <sys:String x:Key="Nav.System.Brightness">显示器亮度</sys:String>
   <sys:String x:Key="Nav.System.Network">网络</sys:String>
   <sys:String x:Key="Nav.System.Optimization">装机优化与系统工具</sys:String>
   <sys:String x:Key="Nav.Monitoring">监控与数据</sys:String>
@@ -58,18 +57,18 @@
   <sys:String x:Key="About.ReleaseNotes">版本说明</sys:String>
   <sys:String x:Key="About.CoreFeatures">核心功能</sys:String>
   <sys:String x:Key="About.Highlight.UnifiedArchitecture.Title">五合一单进程架构</sys:String>
-  <sys:String x:Key="About.Highlight.UnifiedArchitecture.Desc">以统一原生进程整合透明任务栏、音频频谱、双行硬件监控、分应用混音与多屏亮度，大幅降低内存占用。</sys:String>
+  <sys:String x:Key="About.Highlight.UnifiedArchitecture.Desc">以统一原生进程整合透明任务栏、音频频谱、双行硬件监控、自动主题与装机优化，大幅降低内存占用。</sys:String>
   <sys:String x:Key="About.Highlight.PortableProfiles.Title">集中式配置方案与 JSON 迁移</sys:String>
   <sys:String x:Key="About.Highlight.PortableProfiles.Desc">告别手改 .ini 文件，所有模块支持命名方案秒切与单文件便携导入导出。</sys:String>
-  <sys:String x:Key="About.Highlight.OnDemandSampling.Title">按需监测，静音与关闭面板即休眠</sys:String>
-  <sys:String x:Key="About.Highlight.OnDemandSampling.Desc">音频静音自动挂起频谱渲染，关闭状态面板即停止后台详情轮询，全屏专注时自动延后更新提醒。</sys:String>
+  <sys:String x:Key="About.Highlight.OnDemandSampling.Title">按需监测与静音休眠</sys:String>
+  <sys:String x:Key="About.Highlight.OnDemandSampling.Desc">音频静音自动挂起频谱渲染，硬件采集在后台按间隔执行，全屏专注时自动延后更新提醒。</sys:String>
 
   <sys:String x:Key="About.Feature.Glass.Title">液态磨砂</sys:String>
-  <sys:String x:Key="About.Feature.Glass.Desc">Win10 透明/亚克力任务栏与 6pt 悬浮分块面板</sys:String>
+  <sys:String x:Key="About.Feature.Glass.Desc">Win10 透明、模糊与亚克力任务栏动态规则</sys:String>
   <sys:String x:Key="About.Feature.Spectrum.Title">静音休眠频谱</sys:String>
   <sys:String x:Key="About.Feature.Spectrum.Desc">WASAPI 零延迟采集，静音自动 0% CPU 待机</sys:String>
   <sys:String x:Key="About.Feature.Monitor.Title">可视化双行监控</sys:String>
-  <sys:String x:Key="About.Feature.Monitor.Desc">自定义 6 列网格编排、字重与单指标阈值变色</sys:String>
-  <sys:String x:Key="About.Feature.Wheel.Title">防误触滚轮调节</sys:String>
-  <sys:String x:Key="About.Feature.Wheel.Desc">托盘悬停滚轮直调音量与多显示器 DDC 亮度</sys:String>
+  <sys:String x:Key="About.Feature.Monitor.Desc">固定宽度双行布局、逐项颜色与资源占用图</sys:String>
+  <sys:String x:Key="About.Feature.Theme.Title">自动深浅主题</sys:String>
+  <sys:String x:Key="About.Feature.Theme.Desc">定时、日出日落、电源条件、进程排除与壁纸联动</sys:String>
 </ResourceDictionary>

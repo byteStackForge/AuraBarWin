@@ -8,6 +8,8 @@
         Topmost="True"
         ResizeMode="NoResize"
         IsHitTestVisible="False"
-        Focusable="False">
+        Focusable="False"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
   <Canvas x:Name="SpectrumCanvas" ClipToBounds="True"/>
 </Window>

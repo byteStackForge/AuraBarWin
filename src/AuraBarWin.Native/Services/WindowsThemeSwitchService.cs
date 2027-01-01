@@ -80,28 +80,63 @@ public sealed class WindowsThemeSwitchService(IFullscreenDetector? fullscreenDet
             return;
         }
 
+        if (!forceApply && _lastApplied is not null && _settings.IdleSwitchEnabled && !IsSystemIdle(_settings.IdleThresholdMinutes))
+        {
+            return;
+        }
+
         var now = TimeOnly.FromDateTime(DateTime.Now);
         var desired = ThemeScheduleResolver.Resolve(_settings, now, TryReadWindowsNightLightState());
+        if ((_settings.DarkThemeOnBattery && IsBatteryDischarging()) ||
+            (_settings.DarkThemeOnEnergySaver && IsEnergySaverEnabled()))
+        {
+            desired = desired with { SystemUsesLightTheme = false, AppsUseLightTheme = false };
+        }
+
         if (!forceApply && desired == _lastApplied)
         {
             return;
         }
 
         var current = ReadCurrentSystemState();
+        var themePath = desired.SystemUsesLightTheme ? _settings.LightThemePath : _settings.DarkThemePath;
+        if (_settings.UseWindowsThemeFiles)
+        {
+            WindowsPersonalization.ApplyThemeFile(themePath);
+        }
+
         WriteDword(PersonalizeKeyPath, "SystemUsesLightTheme", desired.SystemUsesLightTheme ? 1 : 0);
         WriteDword(PersonalizeKeyPath, "AppsUseLightTheme", desired.AppsUseLightTheme ? 1 : 0);
         WriteDword(DwmKeyPath, "ColorPrevalence", desired.AccentOnTitleBars ? 1 : 0);
         WriteDword(PersonalizeKeyPath, "ColorPrevalence", desired.AccentOnTaskbar ? 1 : 0);
+
+        if (_settings.ThemeColorEnabled)
+        {
+            WindowsPersonalization.ApplyAccentColor(desired.SystemUsesLightTheme ? _settings.LightAccentColorHex : _settings.DarkAccentColorHex);
+        }
+
+        if (_settings.CursorSwitchEnabled)
+        {
+            WindowsPersonalization.ApplyCursorScheme(desired.SystemUsesLightTheme ? _settings.LightCursorScheme : _settings.DarkCursorScheme);
+        }
 
         if (current.ColorFilterEnabled != desired.ColorFilterEnabled)
         {
             ToggleColorFilter(desired.ColorFilterEnabled);
         }
 
-        var targetWallpaper = desired.SystemUsesLightTheme ? _settings.LightWallpaperPath : _settings.DarkWallpaperPath;
-        if (!string.IsNullOrWhiteSpace(targetWallpaper) && File.Exists(targetWallpaper))
+        if (_settings.WallpaperMode == ThemeWallpaperMode.SolidColor)
         {
-            SystemParametersInfo(SpiSetDeskWallpaper, 0, targetWallpaper, SpifUpdateIniFile | SpifSendChange);
+            WindowsPersonalization.ApplySolidColor(desired.SystemUsesLightTheme ? _settings.LightWallpaperSolidColorHex : _settings.DarkWallpaperSolidColorHex);
+        }
+        else
+        {
+            WindowsPersonalization.SetWallpaperPosition(_settings.WallpaperPosition);
+            var targetWallpaper = desired.SystemUsesLightTheme ? _settings.LightWallpaperPath : _settings.DarkWallpaperPath;
+            if (!string.IsNullOrWhiteSpace(targetWallpaper) && File.Exists(targetWallpaper))
+            {
+                SystemParametersInfo(SpiSetDeskWallpaper, 0, targetWallpaper, SpifUpdateIniFile | SpifSendChange);
+            }
         }
 
         BroadcastThemeChanged();
@@ -177,9 +212,30 @@ public sealed class WindowsThemeSwitchService(IFullscreenDetector? fullscreenDet
         }
     }
 
+    private static bool IsSystemIdle(int thresholdMinutes)
+    {
+        var input = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref input))
+        {
+            return false;
+        }
+
+        var idleTicks = unchecked((uint)Environment.TickCount - input.Time);
+        return TimeSpan.FromMilliseconds(idleTicks).TotalMinutes >= Math.Max(1, thresholdMinutes);
+    }
+
+    private static bool IsBatteryDischarging()
+    {
+        return GetSystemPowerStatus(out var status) && status.ACLineStatus == 0 && (status.BatteryFlag & 128) == 0;
+    }
+
+    private static bool IsEnergySaverEnabled()
+    {
+        return GetSystemPowerStatus(out var status) && status.SystemStatusFlag == 1;
+    }
+
     private static void ToggleColorFilter(bool enabled)
     {
-        WriteDword(ColorFilterKeyPath, "Active", enabled ? 1 : 0);
         WriteDword(ColorFilterKeyPath, "HotkeyEnabled", 1);
         SendWinCtrlC();
     }
@@ -269,4 +325,30 @@ public sealed class WindowsThemeSwitchService(IFullscreenDetector? fullscreenDet
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInputInfo input);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetSystemPowerStatus(out SystemPowerStatus powerStatus);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        public uint Size;
+        public uint Time;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemPowerStatus
+    {
+        public byte ACLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public uint BatteryLifeTime;
+        public uint BatteryFullLifeTime;
+    }
 }

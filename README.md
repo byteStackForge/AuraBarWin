@@ -1,37 +1,45 @@
 # AuraBarWin
 
-一款面向 **Windows 10**（兼容 Windows 11）的单进程任务栏增强与系统控制中心，以 1 个原生低内存应用整合：
+一款面向 **Windows 10**（兼容 Windows 11）的单进程任务栏增强工具，集中提供：
 
-- **任务栏透明/亚克力外观**（替代 `TranslucentTB`）
-- **任务栏音频频谱**（替代 `Rainmeter + AudioLevel`）
-- **任务栏嵌入式双行硬件监控**（替代 `TrafficMonitor`）
-- **自动深浅主题与条件切换**（替代 `Auto Dark Mode`）
-- **多显示器 DDC/CI 与内屏亮度调节**（替代 `Twinkle Tray`）
-- **Win10 装机与 SSD 优化工具**
+- **透明任务栏**：TranslucentTB 风格的常规、最大化、开始菜单、搜索、任务视图动态规则，支持颜色、透明度、Aero Peek 和副屏。
+- **任务栏音频频谱**：WASAPI Loopback 采集，60fps 绘制；采用 Rainmeter AudioLevel 的 Hann 窗、功率域 Attack/Decay、对数频段积分与 dB 灵敏度映射。
+- **任务栏系统信息**：TrafficMonitor 风格固定宽度双行布局，标签与数值独立对齐，支持逐项颜色、资源占用图、网络选择、硬件传感器和阈值通知。
+- **自动深浅主题**：定时、日出日落、Windows 夜间模式、图片/纯色壁纸、主题色、光标方案、`.theme` 文件、全屏/进程/空闲条件、电池与节能模式优先策略。
+- **Win10 装机优化**：可逆系统开关、自动登录、激活检查和磁盘清理。
 
-设置中心按桌面增强、系统工具和应用通用设置分类，支持多套配置方案（Profile）、单文件 JSON 便携导入导出、即时语言切换、全屏延后自动更新与 Gitee 优先的应用内升级。
+不包含显示器亮度控制，不读取或写入 WMI/DDC 亮度，避免干扰 Windows 原生亮度快捷键。
+
+设置中心支持多套配置方案、JSON 导入导出、即时语言切换、全屏延后更新，以及 Gitee 优先、GitHub 兜底的便携版/安装版应用内升级。
 
 ## 项目结构
 
-- `docs/ARCHITECTURE.md`：完整架构设计、Win10 原生模块实现方案与分阶段路线图
-- `src/AuraBarWin.Core`：跨平台核心库（`net8.0`）— 配置 Schema、Profile 方案库、JSON 便携导入导出、设置搜索、更新策略、1024 点 FFT 频谱引擎、监控网格模型
-- `src/AuraBarWin.Native`：Windows 原生适配层（`net8.0-windows10.0.19041.0`）— Win10 透明/亚克力任务栏、WASAPI 音频/设备切换/分应用混音、WMI + DDC/CI 多屏亮度、WASAPI Loopback 频谱采集、零驱动/LibreHardwareMonitor 硬件监控、全屏检测、开机自启、GitHub/Gitee 双源更新
-- `src/AuraBarWin.App`：WPF 桌面端（`net8.0-windows10.0.19041.0`）— 托盘入口、任务栏左侧点击穿透频谱层、任务栏右侧双行 6 列监控条（含滚轮调音/调光）、6pt 悬浮分块玻璃状态面板、仿 StatusTrio 集中式设置中心与关于页
-- `tests/AuraBarWin.Core.Tests`：核心领域单元测试（`xUnit`，覆盖配置传输、Profile、更新全屏延后、阈值变色、FFT 与静音休眠）
+- `src/AuraBarWin.Core`：跨平台配置、Profile、频谱算法、格式化、主题计划与更新策略。
+- `src/AuraBarWin.Native`：Win32 任务栏、WASAPI、LibreHardwareMonitor、PDH/电源状态与注册表适配。
+- `src/AuraBarWin.App`：WPF 设置中心、任务栏频谱层、固定宽度监控条、托盘与更新交互。
+- `tests/AuraBarWin.Core.Tests`：配置迁移、频谱、格式化、主题和更新策略单元测试。
 
 ## 构建与测试
 
-在 Windows 10/11（安装 .NET 8 SDK）下执行：
+Windows 10/11 安装 .NET 8 SDK 后：
 
 ```powershell
 dotnet test tests/AuraBarWin.Core.Tests/AuraBarWin.Core.Tests.csproj
 dotnet build AuraBarWin.sln -c Release
 ```
 
-在 macOS / Linux 下（安装 .NET 8 SDK 后）可直接运行核心层测试：
+macOS / Linux 可运行 Core 测试；跨平台编译 Windows 项目时使用：
 
 ```bash
-dotnet test tests/AuraBarWin.Core.Tests/AuraBarWin.Core.Tests.csproj
+dotnet build AuraBarWin.sln -c Release -p:EnableWindowsTargeting=true
 ```
 
-推送至 GitHub 后，`.github/workflows/build-windows.yml` 会自动在 `windows-latest` 上执行单元测试并产出便携版 `.zip` 构件。
+推送版本标签后，`.github/workflows/build-windows.yml` 会在 Windows  runner 上测试、编译并发布便携版 ZIP 和中文安装程序 EXE。
+
+## 实现参考
+
+- [TranslucentTB](https://github.com/TranslucentTB/TranslucentTB)
+- [TrafficMonitor](https://github.com/zhongyang219/TrafficMonitor)
+- [Rainmeter AudioLevel](https://github.com/rainmeter/rainmeter)
+- [Fountain of Colors](https://github.com/alatsombath/Fountain-of-Colors)
+- [Auto Dark Mode](https://github.com/AutoDarkMode/Windows-Auto-Night-Mode)

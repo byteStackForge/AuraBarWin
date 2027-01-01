@@ -56,14 +56,15 @@ public partial class TaskbarSpectrumWindow : Window
             RebuildBars(bands.Length);
         }
 
-        var maxH = Math.Clamp(_settings.MaxHeight, 8, Math.Max(12, Height - 4));
-        var baseBottom = Height - 3;
+        var maxHeight = Math.Clamp(_settings.MaxHeight, 2, Math.Max(2, Height - 2));
+        var minHeight = Math.Clamp(_settings.MinHeight, 0, maxHeight);
+        var baseBottom = Height - 1;
         for (var i = 0; i < bands.Length && i < _bars.Count; i++)
         {
-            var barHeight = Math.Max(1.5, bands[i] * maxH);
+            var barHeight = minHeight + Math.Clamp(bands[i], 0, 1) * (maxHeight - minHeight);
             var rect = _bars[i];
             rect.Height = barHeight;
-            Canvas.SetTop(rect, _settings.InvertVertical ? 2 : Math.Max(0, baseBottom - barHeight));
+            Canvas.SetTop(rect, _settings.InvertVertical ? 1 : Math.Max(0, baseBottom - barHeight));
         }
     }
 
@@ -101,7 +102,7 @@ public partial class TaskbarSpectrumWindow : Window
         }
 
         var dpiScale = GetDpiScale();
-        var barCount = Math.Clamp(_settings.BarCount, 8, 128);
+        var barCount = Math.Clamp(_settings.BarCount, 2, 480);
         var desiredWidthDip = barCount * (_settings.BarWidth + _settings.BarGap) + 8;
         var taskbarLeftDip = taskbar.Left / dpiScale.X;
         var taskbarTopDip = taskbar.Top / dpiScale.Y;
@@ -121,9 +122,10 @@ public partial class TaskbarSpectrumWindow : Window
             Left = leftDip;
         }
 
-        if (Math.Abs(Top - taskbarTopDip) >= 1.0)
+        var targetTop = taskbarTopDip + _settings.CustomOffsetY;
+        if (Math.Abs(Top - targetTop) >= 1.0)
         {
-            Top = taskbarTopDip;
+            Top = targetTop;
         }
 
         if (Math.Abs(Width - targetWidth) >= 1.0)
@@ -142,7 +144,7 @@ public partial class TaskbarSpectrumWindow : Window
         SpectrumCanvas.Children.Clear();
         _bars.Clear();
 
-        var count = Math.Clamp(overrideCount ?? _settings.BarCount, 8, 160);
+        var count = Math.Clamp(overrideCount ?? _settings.BarCount, 2, 480);
         var brush = CreateBarBrush();
         var step = Math.Max(1.0, _settings.BarWidth + _settings.BarGap);
 

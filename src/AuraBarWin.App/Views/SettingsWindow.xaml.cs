@@ -28,7 +28,6 @@ public partial class SettingsWindow : Window
     private readonly IFullscreenDetector _fullscreenDetector;
     private readonly GitHubGiteeReleaseChecker _releaseChecker;
     private readonly Win10SystemOptimizerService _optimizerService;
-    private readonly WindowsDisplayBrightnessService _brightnessService;
     private readonly WindowsThemeSwitchService _themeSwitchService;
     private readonly Func<HardwareSnapshot> _snapshotProvider;
     private readonly Dictionary<string, UIElement> _modulePages = [];
@@ -41,7 +40,6 @@ public partial class SettingsWindow : Window
         IFullscreenDetector fullscreenDetector,
         GitHubGiteeReleaseChecker releaseChecker,
         Win10SystemOptimizerService optimizerService,
-        WindowsDisplayBrightnessService brightnessService,
         WindowsThemeSwitchService themeSwitchService,
         Func<HardwareSnapshot> snapshotProvider)
     {
@@ -49,7 +47,6 @@ public partial class SettingsWindow : Window
         _fullscreenDetector = fullscreenDetector;
         _releaseChecker = releaseChecker;
         _optimizerService = optimizerService;
-        _brightnessService = brightnessService;
         _themeSwitchService = themeSwitchService;
         _snapshotProvider = snapshotProvider;
 
@@ -61,7 +58,6 @@ public partial class SettingsWindow : Window
         _modulePages["Spectrum"] = BuildSpectrumPage();
         _modulePages["Monitor"] = BuildMonitorPage();
         _modulePages["Theme"] = BuildThemePage();
-        _modulePages["Brightness"] = BuildBrightnessPage();
         _modulePages["Optimization"] = BuildOptimizationPage();
 
         SyncControlsFromStore();
@@ -90,7 +86,6 @@ public partial class SettingsWindow : Window
             "Spectrum" => "音频频谱",
             "Monitor" => "任务栏监控",
             "Theme" => "自动暗模式",
-            "Brightness" => "显示器亮度",
             "Optimization" => "装机优化与系统工具",
             "About" => "关于 AuraBarWin",
             _ => "通用设置",
@@ -104,10 +99,6 @@ public partial class SettingsWindow : Window
         if (pageId == "Monitor")
         {
             RefreshSensorChoices();
-        }
-        else if (pageId == "Brightness")
-        {
-            RefreshMonitorRows();
         }
         else if (pageId == "Optimization")
         {
@@ -129,7 +120,6 @@ public partial class SettingsWindow : Window
             SyncSpectrumControls();
             SyncMonitorControls();
             SyncThemeControls();
-            SyncBrightnessControls();
         }
         finally
         {

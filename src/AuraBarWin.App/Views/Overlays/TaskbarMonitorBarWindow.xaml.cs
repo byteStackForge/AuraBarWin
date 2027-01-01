@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -6,17 +7,40 @@ using System.Windows.Media;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
 using AuraBarWin.Native.Win32;
+using Microsoft.Win32;
+using MediaBrush = System.Windows.Media.Brush;
+using MediaBrushes = System.Windows.Media.Brushes;
 using MediaColor = System.Windows.Media.Color;
 using MediaColorConverter = System.Windows.Media.ColorConverter;
+using MediaRectangle = System.Windows.Shapes.Rectangle;
 
 namespace AuraBarWin.App.Views.Overlays;
 
 public partial class TaskbarMonitorBarWindow : Window
 {
+    private sealed class CellBinding
+    {
+        public required MonitorCellConfig Config { get; init; }
+        public required TextBlock LabelBlock { get; init; }
+        public required TextBlock ValueBlock { get; init; }
+        public required double Width { get; init; }
+        public required double Height { get; init; }
+        public Border? UsageFill { get; init; }
+        public Canvas? HistoryCanvas { get; init; }
+        public List<double> History { get; } = [];
+    }
+
+    private readonly List<CellBinding> _cellBindings = [];
     private TaskbarMonitorBarSettings _settings = new();
-    private readonly List<(MonitorCellConfig Config, TextBlock ValueBlock, Border? UsageFill)> _cellBindings = [];
+    private bool _isLightTheme;
 
     public event Action? Clicked;
+    public event Action? DoubleClicked;
+    public event Action? SettingsRequested;
+    public event Action? NetworkConnectionsRequested;
+    public event Action? TaskManagerRequested;
+    public event Action? ExitRequested;
+    public event Action<string, bool, bool>? CellVisibilityChanged;
 
     public TaskbarMonitorBarWindow()
     {
@@ -27,13 +51,14 @@ public partial class TaskbarMonitorBarWindow : Window
             TaskbarInterop.MakeToolOverlay(hwnd);
             RepositionOnTaskbar();
         };
-        SizeChanged += (_, _) => RepositionOnTaskbar();
     }
 
     public void ApplySettings(TaskbarMonitorBarSettings settings)
     {
         _settings = settings;
+        _isLightTheme = settings.AutoAdaptWindowsTheme && IsWindowsLightTheme();
         RebuildGrid();
+        RebuildContextMenu();
         if (!settings.Enabled)
         {
             Hide();
@@ -50,25 +75,44 @@ public partial class TaskbarMonitorBarWindow : Window
 
     public void UpdateSnapshot(HardwareSnapshot snapshot)
     {
-        foreach (var (config, block, usageFill) in _cellBindings)
+        if (_settings.AutoAdaptWindowsTheme && IsWindowsLightTheme() != _isLightTheme)
         {
-            var (text, numeric) = snapshot.FormatMetric(config.Kind, _settings);
-            block.Text = string.IsNullOrEmpty(config.Label) ? text : $"{config.Label} {text}";
-            block.Foreground = ResolveBrush(config.Threshold, numeric);
-            if (usageFill is not null && numeric.HasValue)
+            _isLightTheme = !_isLightTheme;
+            RebuildGrid();
+        }
+
+        foreach (var binding in _cellBindings)
+        {
+            var (text, numeric) = snapshot.FormatMetric(binding.Config.Kind, _settings);
+            binding.LabelBlock.Text = binding.Config.Label;
+            binding.LabelBlock.Foreground = ResolveLabelBrush(binding.Config);
+            binding.ValueBlock.Text = text;
+            binding.ValueBlock.Foreground = ResolveValueBrush(binding.Config, numeric);
+            var graphPercent = snapshot.GetGraphPercent(binding.Config.Kind, _settings);
+            if (binding.UsageFill is not null)
             {
-                var pct = config.Kind is MetricKind.CpuUsage or MetricKind.GpuUsage or MetricKind.MemoryUsage or MetricKind.DiskUsage
-                    ? Math.Clamp(numeric.Value, 0, 100) / 100.0
-                    : 0;
-                usageFill.Width = Math.Round(pct * 58.0);
+                binding.UsageFill.Width = graphPercent.HasValue ? Math.Round(binding.Width * graphPercent.Value / 100.0) : 0;
+            }
+
+            if (binding.HistoryCanvas is not null && graphPercent.HasValue)
+            {
+                UpdateScrollingGraph(binding, graphPercent.Value);
             }
         }
 
         if (_settings.ShowMouseTooltip)
         {
-            var up = ByteRateFormatter.Format(snapshot.UploadBytesPerSec, _settings.SpeedUnit, _settings.SpeedScale).Trim();
-            var down = ByteRateFormatter.Format(snapshot.DownloadBytesPerSec, _settings.SpeedUnit, _settings.SpeedScale).Trim();
-            RootBorder.ToolTip = $"网速：↑{up}  ↓{down}\nCPU：{snapshot.CpuUsagePercent:0}%  内存：{snapshot.MemoryUsagePercent:0}%\n本机 IP：{snapshot.LocalIpAddress}";
+            var upload = ByteRateFormatter.Format(snapshot.UploadBytesPerSec, _settings.SpeedUnit, _settings.SpeedScale).Trim();
+            var download = ByteRateFormatter.Format(snapshot.DownloadBytesPerSec, _settings.SpeedUnit, _settings.SpeedScale).Trim();
+            RootBorder.ToolTip = $"网速：↑{upload}  ↓{download}\n" +
+                                 $"CPU：{snapshot.CpuUsagePercent:0}%  内存：{snapshot.MemoryUsagePercent:0}%\n" +
+                                 $"CPU 温度：{snapshot.FormatMetric(MetricKind.CpuTemperature, _settings).Text}  " +
+                                 $"显卡温度：{snapshot.FormatMetric(MetricKind.GpuTemperature, _settings).Text}\n" +
+                                 $"硬盘温度：{snapshot.FormatMetric(MetricKind.DiskTemperature, _settings).Text}  " +
+                                 $"主板温度：{snapshot.FormatMetric(MetricKind.MotherboardTemperature, _settings).Text}\n" +
+                                 $"CPU 频率：{snapshot.FormatMetric(MetricKind.CpuFrequency, _settings).Text}  " +
+                                 $"今日流量：{snapshot.FormatMetric(MetricKind.TodayTraffic, _settings).Text}\n" +
+                                 $"本机 IP：{snapshot.LocalIpAddress}";
         }
         else
         {
@@ -93,32 +137,30 @@ public partial class TaskbarMonitorBarWindow : Window
 
     public void RepositionOnTaskbar()
     {
-        if (!TaskbarInterop.TryGetPrimaryTaskbarLayout(out var taskbar, out _, out var tray))
+        if (!TaskbarInterop.TryGetTaskbarLayout(_settings.TargetMonitorDeviceName, out var taskbar, out var rebar, out var tray))
         {
             return;
         }
 
         var dpi = GetDpiScale();
-        var taskbarTopDip = taskbar.Top / dpi.Y;
+        var taskbarTopDip = taskbar.Top / dpi.Y + _settings.WindowOffsetTop;
         var taskbarHeightDip = Math.Max(30, taskbar.Height / dpi.Y);
-        var trayLeftDip = tray.Width > 0 ? tray.Left / dpi.X : (taskbar.Right / dpi.X) - 180;
-
-        var actualW = ActualWidth > 20 ? ActualWidth : 420;
+        var trayLeftDip = tray.Width > 0 ? tray.Left / dpi.X : taskbar.Right / dpi.X - 180;
         var targetLeft = _settings.AlignLeft
-            ? taskbar.Left / dpi.X + 96
-            : Math.Max(taskbar.Left / dpi.X + 200, trayLeftDip - actualW - 4);
+            ? (rebar.Width > 0 ? rebar.Left / dpi.X : taskbar.Left / dpi.X + 96) + _settings.WindowOffsetLeft
+            : Math.Max(taskbar.Left / dpi.X, trayLeftDip - Width - 4) + _settings.WindowOffsetLeft;
 
-        if (Math.Abs(Height - taskbarHeightDip) >= 1.0)
+        if (Math.Abs(Height - taskbarHeightDip) >= 0.5)
         {
             Height = taskbarHeightDip;
         }
 
-        if (Math.Abs(Top - taskbarTopDip) >= 1.0)
+        if (Math.Abs(Top - taskbarTopDip) >= 0.5)
         {
             Top = taskbarTopDip;
         }
 
-        if (Math.Abs(Left - targetLeft) >= 1.0)
+        if (Math.Abs(Left - targetLeft) >= 0.5)
         {
             Left = targetLeft;
         }
@@ -128,115 +170,357 @@ public partial class TaskbarMonitorBarWindow : Window
     {
         ColumnsPanel.Children.Clear();
         _cellBindings.Clear();
-
+        RootBorder.Background = ResolveBackgroundBrush();
+        var graphBrush = ResolveGraphBrush();
         var fontFamily = new System.Windows.Media.FontFamily(string.IsNullOrWhiteSpace(_settings.FontFamily) ? "Microsoft YaHei UI" : _settings.FontFamily);
-        var fontSize = Math.Clamp(_settings.FontSize, 8.5, 15.0);
-        var itemGap = Math.Clamp(_settings.ItemSpacing, 2.0, 24.0);
-        var vertGap = Math.Clamp(_settings.VerticalSpacing, 0.0, 6.0);
-        var alignment = _settings.RightAlignValues ? TextAlignment.Right : TextAlignment.Left;
+        var fontSize = Math.Clamp(_settings.FontSize, 6, 32);
+        var itemGap = Math.Clamp(_settings.ItemSpacing, 0, 100);
+        var verticalGap = Math.Clamp(_settings.VerticalSpacing, 0, 30);
+        var taskbarHeight = GetTaskbarHeight();
+        var horizontal = _settings.HorizontalArrangement;
+        var totalWidth = 0.0;
 
         foreach (var column in _settings.Columns)
         {
-            if (!column.TopRow.Visible && !column.BottomRow.Visible)
+            var cells = new[] { column.TopRow, column.BottomRow }.Where(cell => cell.Visible).ToList();
+            if (cells.Count == 0)
             {
                 continue;
             }
 
-            var stack = new StackPanel
+            if (horizontal)
             {
-                Margin = new Thickness(0, 0, itemGap, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-
-            if (column.TopRow.Visible)
-            {
-                var (host, block, fill) = CreateCellHost(fontFamily, fontSize, alignment, column.TopRow.Label + " --", vertGap / 2.0);
-                stack.Children.Add(host);
-                _cellBindings.Add((column.TopRow, block, fill));
+                foreach (var cell in cells)
+                {
+                    totalWidth += AddColumn([cell], fontFamily, fontSize, itemGap, verticalGap, taskbarHeight, true, graphBrush);
+                }
             }
-
-            if (column.BottomRow.Visible)
+            else
             {
-                var (host, block, fill) = CreateCellHost(fontFamily, fontSize, alignment, column.BottomRow.Label + " --", 0);
-                stack.Children.Add(host);
-                _cellBindings.Add((column.BottomRow, block, fill));
+                totalWidth += AddColumn(cells, fontFamily, fontSize, itemGap, verticalGap, taskbarHeight, false, graphBrush);
             }
-
-            ColumnsPanel.Children.Add(stack);
         }
+
+        Width = Math.Max(1, totalWidth);
+        ColumnsPanel.Width = Width;
+        RootBorder.Width = Width;
     }
 
-    private (UIElement Host, TextBlock Block, Border? Fill) CreateCellHost(
+    private void RebuildContextMenu()
+    {
+        var menu = new ContextMenu();
+        var displayItems = new MenuItem { Header = "显示项目" };
+        foreach (var column in _settings.Columns)
+        {
+            AddDisplayItemMenu(displayItems, column.ColumnId, true, column.TopRow);
+            AddDisplayItemMenu(displayItems, column.ColumnId, false, column.BottomRow);
+        }
+
+        menu.Items.Add(displayItems);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(CreateMenuItem("打开网络连接", () => NetworkConnectionsRequested?.Invoke()));
+        menu.Items.Add(CreateMenuItem("打开任务管理器", () => TaskManagerRequested?.Invoke()));
+        menu.Items.Add(CreateMenuItem("选项设置", () => SettingsRequested?.Invoke()));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(CreateMenuItem("退出 AuraBarWin", () => ExitRequested?.Invoke()));
+        ContextMenu = menu;
+    }
+
+    private void AddDisplayItemMenu(MenuItem parent, string columnId, bool topRow, MonitorCellConfig config)
+    {
+        var item = new MenuItem
+        {
+            Header = $"{MetricDisplayName(config.Kind)}（{(topRow ? "上行" : "下行")}）",
+            IsCheckable = true,
+            IsChecked = config.Visible,
+        };
+        item.Click += (_, _) => CellVisibilityChanged?.Invoke(columnId, topRow, item.IsChecked);
+        parent.Items.Add(item);
+    }
+
+    private static MenuItem CreateMenuItem(string header, Action action)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private double AddColumn(
+        IReadOnlyList<MonitorCellConfig> cells,
         System.Windows.Media.FontFamily fontFamily,
         double fontSize,
-        TextAlignment alignment,
-        string initialText,
-        double bottomMargin)
+        double itemGap,
+        double verticalGap,
+        double taskbarHeight,
+        bool singleRow,
+        MediaBrush graphBrush)
     {
-        var block = new TextBlock
+        var measurements = cells.Select(cell => MeasureCell(cell, fontFamily, fontSize)).ToList();
+        var columnWidth = measurements.Max(measurement => measurement.TotalWidth);
+        var stack = new StackPanel
         {
-            Text = initialText,
+            Width = columnWidth,
+            Margin = new Thickness(itemGap, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var rowHeight = singleRow ? taskbarHeight : Math.Max(fontSize + 4, (taskbarHeight - verticalGap) / 2.0);
+        for (var index = 0; index < cells.Count; index++)
+        {
+            var margin = !singleRow && index == 0 ? new Thickness(0, 0, 0, verticalGap) : new Thickness(0);
+            stack.Children.Add(CreateCell(cells[index], measurements[index], columnWidth, rowHeight, margin, fontFamily, fontSize, graphBrush));
+        }
+
+        ColumnsPanel.Children.Add(stack);
+        return columnWidth + itemGap;
+    }
+
+    private UIElement CreateCell(
+        MonitorCellConfig config,
+        CellMeasurement measurement,
+        double columnWidth,
+        double rowHeight,
+        Thickness margin,
+        System.Windows.Media.FontFamily fontFamily,
+        double fontSize,
+        MediaBrush graphBrush)
+    {
+        var grid = new Grid
+        {
+            Width = columnWidth,
+            Height = rowHeight,
+            Margin = margin,
+            ClipToBounds = true,
+        };
+        var showGraph = config.ShowGraph ?? (IsNetworkMetric(config.Kind) ? _settings.ShowNetworkGraph : _settings.ShowUsageGraph);
+        var supportsGraph = SupportsGraph(config.Kind);
+        Border? fill = null;
+        Canvas? historyCanvas = null;
+        if (showGraph && supportsGraph)
+        {
+            if (_settings.GraphType == MonitorGraphType.Scrolling)
+            {
+                historyCanvas = new Canvas { Width = columnWidth, Height = rowHeight, ClipToBounds = true, IsHitTestVisible = false };
+                grid.Children.Add(historyCanvas);
+            }
+            else
+            {
+                fill = new Border
+                {
+                    Width = 0,
+                    Height = rowHeight,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                    Background = graphBrush,
+                    IsHitTestVisible = false,
+                };
+                grid.Children.Add(fill);
+            }
+
+            if (config.ShowGraphBorder ?? _settings.ShowGraphBorder)
+            {
+                grid.Children.Add(new MediaRectangle
+                {
+                    Width = Math.Max(1, columnWidth - 1),
+                    Height = Math.Max(1, rowHeight - 1),
+                    Stroke = graphBrush,
+                    StrokeThickness = 1,
+                    StrokeDashArray = [2, 2],
+                    IsHitTestVisible = false,
+                });
+            }
+        }
+
+        var textGrid = new Grid { Width = columnWidth, Height = rowHeight };
+        textGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(measurement.LabelWidth) });
+        textGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1, columnWidth - measurement.LabelWidth)) });
+        var label = new TextBlock
+        {
+            Text = config.Label,
+            Width = measurement.LabelWidth,
             FontFamily = fontFamily,
             FontSize = fontSize,
-            TextAlignment = alignment,
-            Foreground = ResolveDefaultBrush(),
-            LineHeight = fontSize + 4,
+            TextAlignment = TextAlignment.Left,
+            Foreground = ResolveLabelBrush(config),
+            VerticalAlignment = VerticalAlignment.Center,
         };
-
-        if (!_settings.ShowUsageGraph)
+        var value = new TextBlock
         {
-            block.Margin = new Thickness(0, 0, 0, bottomMargin);
-            return (block, block, null);
-        }
-
-        var grid = new Grid { Margin = new Thickness(0, 0, 0, bottomMargin) };
-        var fill = new Border
-        {
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-            Background = new SolidColorBrush(MediaColor.FromArgb(85, 85, 160, 255)),
-            CornerRadius = new CornerRadius(2),
-            Width = 0,
+            Text = "--",
+            FontFamily = fontFamily,
+            FontSize = fontSize,
+            TextAlignment = _settings.RightAlignValues ? TextAlignment.Right : TextAlignment.Left,
+            Foreground = ResolveValueBrush(config, null),
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        grid.Children.Add(fill);
-        grid.Children.Add(block);
-        return (grid, block, fill);
+        textGrid.Children.Add(label);
+        Grid.SetColumn(value, 1);
+        textGrid.Children.Add(value);
+        grid.Children.Add(textGrid);
+        _cellBindings.Add(new CellBinding
+        {
+            Config = config,
+            LabelBlock = label,
+            ValueBlock = value,
+            Width = columnWidth,
+            Height = rowHeight,
+            UsageFill = fill,
+            HistoryCanvas = historyCanvas,
+        });
+        return grid;
     }
 
-    private SolidColorBrush ResolveDefaultBrush()
+    private CellMeasurement MeasureCell(MonitorCellConfig config, System.Windows.Media.FontFamily fontFamily, double fontSize)
     {
-        try
+        var labelWidth = string.IsNullOrEmpty(config.Label) ? 0 : MeasureText(config.Label, fontFamily, fontSize);
+        var sample = new HardwareSnapshot { TotalMemoryBytes = 16.0 * 1024 * 1024 * 1024 }.GetMetricSampleText(config.Kind, _settings);
+        var valueWidth = MeasureText(sample, fontFamily, fontSize);
+        return new CellMeasurement(labelWidth, labelWidth + valueWidth);
+    }
+
+    private double MeasureText(string text, System.Windows.Media.FontFamily fontFamily, double fontSize)
+    {
+        var pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var typeface = new Typeface(fontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+        var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, fontSize, MediaBrushes.Black, pixelsPerDip);
+        return Math.Ceiling(formatted.WidthIncludingTrailingWhitespace) + 1;
+    }
+
+    private void UpdateScrollingGraph(CellBinding binding, double percent)
+    {
+        binding.History.Add(percent);
+        var capacity = Math.Max(2, (int)Math.Ceiling(binding.Width));
+        while (binding.History.Count > capacity)
         {
-            return new SolidColorBrush((MediaColor)MediaColorConverter.ConvertFromString(_settings.TextColorHex));
+            binding.History.RemoveAt(0);
         }
-        catch
+
+        var canvas = binding.HistoryCanvas!;
+        canvas.Children.Clear();
+        var brush = ResolveGraphBrush();
+        for (var index = 1; index < binding.History.Count; index++)
         {
-            return new SolidColorBrush(Colors.White);
+            var value = binding.History[index];
+            var height = Math.Max(1, binding.Height * value / 100.0);
+            var line = new MediaRectangle { Width = 1, Height = height, Fill = brush };
+            Canvas.SetLeft(line, binding.Width - index - 1);
+            Canvas.SetTop(line, binding.Height - height);
+            canvas.Children.Add(line);
         }
     }
 
-    private SolidColorBrush ResolveBrush(ThresholdRule rule, double? numericValue)
+    private MediaBrush ResolveBackgroundBrush()
     {
-        var hex = _settings.TextColorHex;
-        if (numericValue.HasValue)
+        if (_settings.AutoSetBackgroundFromTaskbar)
         {
-            hex = rule.Evaluate(numericValue.Value) switch
+            var accent = SystemParameters.WindowGlassColor;
+            return new SolidColorBrush(MediaColor.FromArgb(255, accent.R, accent.G, accent.B));
+        }
+
+        if (_settings.BackgroundTransparent)
+        {
+            return MediaBrushes.Transparent;
+        }
+
+        return ParseBrush(_isLightTheme ? _settings.LightBackgroundColorHex : _settings.BackgroundColorHex, Colors.Black);
+    }
+
+    private MediaBrush ResolveGraphBrush()
+    {
+        if (_settings.GraphFollowSystemAccent)
+        {
+            var accent = SystemParameters.WindowGlassColor;
+            return new SolidColorBrush(MediaColor.FromArgb(102, accent.R, accent.G, accent.B));
+        }
+
+        return ParseBrush(_settings.GraphColorHex, MediaColor.FromArgb(102, 90, 90, 90));
+    }
+
+    private MediaBrush ResolveLabelBrush(MonitorCellConfig config)
+    {
+        var defaultHex = _isLightTheme ? _settings.LightTextColorHex : _settings.TextColorHex;
+        var custom = _settings.SpecifyEachItemColor ? config.LabelColorHex : string.Empty;
+        return ParseBrush(string.IsNullOrWhiteSpace(custom) ? defaultHex : custom, _isLightTheme ? Colors.Black : Colors.White);
+    }
+
+    private MediaBrush ResolveValueBrush(MonitorCellConfig config, double? numeric)
+    {
+        var defaultHex = _isLightTheme ? _settings.LightTextColorHex : _settings.TextColorHex;
+        var custom = _settings.SpecifyEachItemColor ? config.ValueColorHex : string.Empty;
+        var colorHex = string.IsNullOrWhiteSpace(custom) ? defaultHex : custom;
+        if (numeric.HasValue)
+        {
+            colorHex = config.Threshold.Evaluate(numeric.Value) switch
             {
-                ThresholdSeverity.Critical => rule.CriticalHex,
-                ThresholdSeverity.Warning => rule.WarningHex,
-                _ => _settings.TextColorHex,
+                ThresholdSeverity.Critical => config.Threshold.CriticalHex,
+                ThresholdSeverity.Warning => config.Threshold.WarningHex,
+                _ => colorHex,
             };
         }
 
+        return ParseBrush(colorHex, _isLightTheme ? Colors.Black : Colors.White);
+    }
+
+    private static SolidColorBrush ParseBrush(string hex, MediaColor fallback)
+    {
         try
         {
-            var color = (MediaColor)MediaColorConverter.ConvertFromString(hex);
-            return new SolidColorBrush(color);
+            return new SolidColorBrush((MediaColor)MediaColorConverter.ConvertFromString(hex));
         }
         catch
         {
-            return new SolidColorBrush(Colors.White);
+            return new SolidColorBrush(fallback);
         }
     }
+
+    private double GetTaskbarHeight()
+    {
+        if (TaskbarInterop.TryGetTaskbarLayout(_settings.TargetMonitorDeviceName, out var taskbar, out _, out _))
+        {
+            var dpi = GetDpiScale();
+            return Math.Max(30, taskbar.Height / dpi.Y);
+        }
+
+        return 40;
+    }
+
+    private static bool IsNetworkMetric(MetricKind kind) =>
+        kind is MetricKind.NetworkUpload or MetricKind.NetworkDownload or MetricKind.NetworkTotal;
+
+    private static bool SupportsGraph(MetricKind kind) =>
+        IsNetworkMetric(kind) || kind is MetricKind.CpuUsage or MetricKind.GpuUsage or MetricKind.MemoryUsage or
+        MetricKind.DiskUsage or MetricKind.CpuTemperature or MetricKind.GpuTemperature or MetricKind.MotherboardTemperature or
+        MetricKind.DiskTemperature or MetricKind.BatteryPercentage;
+
+    private static bool IsWindowsLightTheme()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("SystemUsesLightTheme") is int value && value != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string MetricDisplayName(MetricKind kind) => kind switch
+    {
+        MetricKind.NetworkUpload => "上传速度",
+        MetricKind.NetworkDownload => "下载速度",
+        MetricKind.NetworkTotal => "总网速",
+        MetricKind.CpuUsage => "CPU 利用率",
+        MetricKind.MemoryUsage => "内存",
+        MetricKind.GpuUsage => "显卡利用率",
+        MetricKind.CpuTemperature => "CPU 温度",
+        MetricKind.GpuTemperature => "显卡温度",
+        MetricKind.DiskTemperature => "硬盘温度",
+        MetricKind.MotherboardTemperature => "主板温度",
+        MetricKind.DiskUsage => "硬盘利用率",
+        MetricKind.CpuFrequency => "CPU 频率",
+        MetricKind.TodayTraffic => "今日已用流量",
+        MetricKind.BatteryPercentage => "电池电量",
+        _ => kind.ToString(),
+    };
 
     private System.Windows.Point GetDpiScale()
     {
@@ -246,9 +530,9 @@ public partial class TaskbarMonitorBarWindow : Window
             : new System.Windows.Point(1.0, 1.0);
     }
 
-    private void Window_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => Clicked?.Invoke();
+    private void Window_MouseLeftButtonUp(object sender, MouseButtonEventArgs args) => Clicked?.Invoke();
 
-    private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-    }
+    private void Window_MouseDoubleClick(object sender, MouseButtonEventArgs args) => DoubleClicked?.Invoke();
+
+    private sealed record CellMeasurement(double LabelWidth, double TotalWidth);
 }

@@ -59,4 +59,24 @@ public sealed class ThemeAndOptimizationTests
         Assert.False(enabled.SystemUsesLightTheme);
         Assert.True(disabled.SystemUsesLightTheme);
     }
+
+    [Fact]
+    public void ThemeScheduleResolver_AppliesSunriseAndSunsetOffsets()
+    {
+        var settings = new ThemeSwitchSettings
+        {
+            ScheduleSource = ThemeScheduleSource.GeoCoordinates,
+            Latitude = 39.9042,
+            Longitude = 116.4074,
+            SunriseOffsetMinutes = 30,
+            SunsetOffsetMinutes = -20,
+        };
+
+        var date = new DateOnly(2027, 6, 1);
+        var offset = TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalHours;
+        var original = ThemeScheduleResolver.EstimateSunriseSunset(date, settings.Latitude, settings.Longitude, offset);
+        var adjusted = ThemeScheduleResolver.ResolveWindowTimes(settings, date);
+        Assert.Equal(original.Sunrise.AddMinutes(30), adjusted.LightStart);
+        Assert.Equal(original.Sunset.AddMinutes(-20), adjusted.DarkStart);
+    }
 }

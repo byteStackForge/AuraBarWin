@@ -13,8 +13,8 @@ public sealed class SettingsTransferAndProfileTests
         {
             Language = AppLanguage.English,
             AutoCheckForUpdates = false,
-            AudioSpectrum = new AudioSpectrumSettings { BarCount = 96, UseGradient = true },
-            DisplayBrightness = new DisplayBrightnessSettings { SyncAllDisplays = true, UpdateSpeedMs = 500 },
+            AudioSpectrum = new AudioSpectrumSettings { BarCount = 96, UseGradient = true, SensitivityDb = 42, FftBufferSize = 16384 },
+            MonitorBar = new TaskbarMonitorBarSettings { ShowNetworkGraph = true, SpeedDigits = 5 },
         };
 
         var json = SettingsTransferDocument.CreateFrom(original, "0.1.0").ToJson();
@@ -25,9 +25,11 @@ public sealed class SettingsTransferAndProfileTests
         Assert.False(imported.Preferences.AutoCheckForUpdates);
         Assert.Equal(96, imported.Preferences.AudioSpectrum.BarCount);
         Assert.True(imported.Preferences.AudioSpectrum.UseGradient);
-        Assert.True(imported.Preferences.DisplayBrightness.SyncAllDisplays);
-        Assert.Equal(500, imported.Preferences.DisplayBrightness.UpdateSpeedMs);
-        Assert.Equal(6, imported.Preferences.MonitorBar.Columns.Count);
+        Assert.Equal(42, imported.Preferences.AudioSpectrum.SensitivityDb);
+        Assert.Equal(16384, imported.Preferences.AudioSpectrum.FftBufferSize);
+        Assert.True(imported.Preferences.MonitorBar.ShowNetworkGraph);
+        Assert.Equal(5, imported.Preferences.MonitorBar.SpeedDigits);
+        Assert.Equal(7, imported.Preferences.MonitorBar.Columns.Count);
     }
 
     [Fact]

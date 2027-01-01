@@ -48,6 +48,6 @@ public static class AppMetadata
         new("Glass", "#0A84FF", "About.Feature.Glass.Title", "About.Feature.Glass.Desc"),
         new("Spectrum", "#34C759", "About.Feature.Spectrum.Title", "About.Feature.Spectrum.Desc"),
         new("Monitor", "#FF9500", "About.Feature.Monitor.Title", "About.Feature.Monitor.Desc"),
-        new("Wheel", "#AF52DE", "About.Feature.Wheel.Title", "About.Feature.Wheel.Desc"),
+        new("Theme", "#AF52DE", "About.Feature.Theme.Title", "About.Feature.Theme.Desc"),
     ];
 }

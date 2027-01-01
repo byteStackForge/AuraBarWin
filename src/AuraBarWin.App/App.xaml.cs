@@ -6,7 +6,6 @@ using System.Windows.Threading;
 using AuraBarWin.App.Services;
 using AuraBarWin.App.Views;
 using AuraBarWin.App.Views.Overlays;
-using AuraBarWin.App.Views.Popover;
 using AuraBarWin.Core;
 using AuraBarWin.Core.Localization;
 using AuraBarWin.Core.Monitoring;
@@ -27,26 +26,25 @@ public partial class App : System.Windows.Application
     private Win10SystemOptimizerService? _optimizerService;
     private Win32FullscreenDetector? _fullscreenDetector;
     private WasapiLoopbackSpectrumService? _spectrumService;
-    private WindowsDisplayBrightnessService? _brightnessService;
     private WindowsHardwareMonitorService? _hardwareService;
     private GitHubGiteeReleaseChecker? _releaseChecker;
     private InAppWindowsUpdater? _inAppUpdater;
     private TaskbarSpectrumWindow? _spectrumWindow;
     private TaskbarMonitorBarWindow? _monitorBarWindow;
-    private BrightnessPopupWindow? _brightnessPopupWindow;
     private SettingsWindow? _settingsWindow;
     private UpdateWindow? _updateWindow;
     private Forms.ContextMenuStrip? _trayMenu;
     private DispatcherTimer? _samplingTimer;
     private DispatcherTimer? _autoUpdateTimer;
-    private DispatcherTimer? _brightnessScheduleTimer;
     private readonly OnDemandSamplingCoordinator _samplingCoordinator = new();
     private readonly UpdateCheckPolicy _updatePolicy = new();
     private HardwareSnapshot _latestSnapshot = new();
     private int _tickCounter;
+    private int _samplingInProgress;
+    private bool _hasHardwareSample;
+    private DateTimeOffset _lastTrafficPersistUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastAlertUtc = DateTimeOffset.MinValue;
     private PortableSettingsSnapshot? _appliedPortable;
-    private LocalMachineSettings? _appliedLocal;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -71,28 +69,34 @@ public partial class App : System.Windows.Application
             _themeSwitchService = new WindowsThemeSwitchService(_fullscreenDetector);
             _optimizerService = new Win10SystemOptimizerService();
             _spectrumService = new WasapiLoopbackSpectrumService(_fullscreenDetector);
-            _brightnessService = new WindowsDisplayBrightnessService();
             _hardwareService = new WindowsHardwareMonitorService();
+            _hardwareService.RestoreTodayTraffic(
+                _settingsStore.Local.TrafficDay,
+                _settingsStore.Local.TodayUploadBytes,
+                _settingsStore.Local.TodayDownloadBytes);
             _releaseChecker = new GitHubGiteeReleaseChecker();
             _inAppUpdater = new InAppWindowsUpdater();
 
             _spectrumWindow = new TaskbarSpectrumWindow();
             _monitorBarWindow = new TaskbarMonitorBarWindow();
-            _brightnessPopupWindow = new BrightnessPopupWindow(_settingsStore, _brightnessService, ShowSettingsWindow);
 
             _monitorBarWindow.Clicked += HandleMonitorBarClicked;
+            _monitorBarWindow.DoubleClicked += HandleMonitorBarDoubleClicked;
+            _monitorBarWindow.SettingsRequested += ShowSettingsWindow;
+            _monitorBarWindow.NetworkConnectionsRequested += () => OpenSystemTool("ncpa.cpl");
+            _monitorBarWindow.TaskManagerRequested += () => OpenSystemTool("taskmgr.exe");
+            _monitorBarWindow.ExitRequested += Shutdown;
+            _monitorBarWindow.CellVisibilityChanged += HandleMonitorCellVisibilityChanged;
             _themeSwitchService.ThemeSwitched += isLight =>
                 Dispatcher.BeginInvoke(() => ShowBalloon("自动暗模式", isLight ? "已自动切换至浅色主题。" : "已自动切换至深色主题。"));
 
             _spectrumService.BandsUpdated += bands =>
-                Dispatcher.BeginInvoke(() => _spectrumWindow?.UpdateBands(bands));
+                Dispatcher.BeginInvoke(() => _spectrumWindow?.UpdateBands(bands), DispatcherPriority.Render);
             _spectrumService.SilenceStateChanged += suspended =>
                 Dispatcher.BeginInvoke(() => _spectrumWindow?.SetSilenceSuspended(suspended));
 
             ApplyAllSettings();
-            RestoreStartupBrightnessIfConfigured();
             StartSamplingLoop();
-            StartBrightnessScheduleLoop();
             StartAutomaticUpdateLoop();
 
             _settingsStore.SettingsChanged += OnSettingsChanged;
@@ -139,9 +143,7 @@ public partial class App : System.Windows.Application
         }
 
         var nextPortable = _settingsStore.Portable;
-        var nextLocal = _settingsStore.Local;
         var prevPortable = _appliedPortable;
-        var prevLocal = _appliedLocal;
 
         if (prevPortable is null || prevPortable.Language != nextPortable.Language)
         {
@@ -158,20 +160,9 @@ public partial class App : System.Windows.Application
             _themeSwitchService?.Apply(nextPortable.ThemeSwitch, forceApply: prevPortable is not null);
         }
 
-        if (prevPortable is null || prevPortable.DisplayBrightness != nextPortable.DisplayBrightness)
-        {
-            _brightnessService?.Configure(nextPortable.DisplayBrightness);
-        }
-
         if (_trayIcon is not null)
         {
             _trayIcon.ContextMenuStrip = nextPortable.TrayRightClickAction == TrayRightClickAction.ShowContextMenu ? _trayMenu : null;
-        }
-
-        if (prevLocal is null || prevLocal.HardwareSensorDriverEnabled != nextLocal.HardwareSensorDriverEnabled)
-        {
-            var enableSensors = nextLocal.HardwareSensorDriverEnabled;
-            _ = Task.Run(() => _hardwareService?.SetSensorDriverEnabled(enableSensors));
         }
 
         if (prevPortable is null || prevPortable.AudioSpectrum != nextPortable.AudioSpectrum)
@@ -182,16 +173,22 @@ public partial class App : System.Windows.Application
 
         if (prevPortable is null || prevPortable.MonitorBar != nextPortable.MonitorBar)
         {
-            _hardwareService?.Configure(nextPortable.MonitorBar);
+            var monitorSettings = nextPortable.MonitorBar;
+            _ = Task.Run(() =>
+            {
+                _hardwareService?.Configure(monitorSettings);
+                var sensorsNeeded = monitorSettings.Enabled &&
+                                    (monitorSettings.MonitorCpu || monitorSettings.MonitorGpu || monitorSettings.MonitorStorage || monitorSettings.MonitorMotherboard);
+                _hardwareService?.SetSensorDriverEnabled(sensorsNeeded);
+            });
             _monitorBarWindow?.ApplySettings(nextPortable.MonitorBar);
             if (_samplingTimer is not null)
             {
-                _samplingTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(nextPortable.MonitorBar.SamplingIntervalMs, 500, 5000));
+                _samplingTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(nextPortable.MonitorBar.SamplingIntervalMs, 200, 30000));
             }
         }
 
         _appliedPortable = nextPortable;
-        _appliedLocal = nextLocal;
     }
 
     private void HandleMonitorBarClicked()
@@ -203,9 +200,6 @@ public partial class App : System.Windows.Application
 
         switch (_settingsStore.Portable.MonitorBar.ClickAction)
         {
-            case MonitorBarClickAction.OpenBrightnessPopup:
-                ToggleBrightnessPopup();
-                break;
             case MonitorBarClickAction.OpenSettings:
                 ShowSettingsWindow();
                 break;
@@ -214,16 +208,73 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private void HandleMonitorBarDoubleClicked()
+    {
+        if (_settingsStore is null)
+        {
+            return;
+        }
+
+        var settings = _settingsStore.Portable.MonitorBar;
+        try
+        {
+            switch (settings.DoubleClickAction)
+            {
+                case MonitorDoubleClickAction.OpenSettings:
+                    ShowSettingsWindow();
+                    break;
+                case MonitorDoubleClickAction.OpenNetworkConnections:
+                    Process.Start(new ProcessStartInfo("ncpa.cpl") { UseShellExecute = true });
+                    break;
+                case MonitorDoubleClickAction.OpenTaskManager:
+                    Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
+                    break;
+                case MonitorDoubleClickAction.OpenCustomApplication when !string.IsNullOrWhiteSpace(settings.DoubleClickCustomPath):
+                    Process.Start(new ProcessStartInfo(settings.DoubleClickCustomPath) { UseShellExecute = true });
+                    break;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void HandleMonitorCellVisibilityChanged(string columnId, bool topRow, bool visible)
+    {
+        _settingsStore?.UpdatePortable(current => current with
+        {
+            MonitorBar = current.MonitorBar with
+            {
+                Columns = current.MonitorBar.Columns.Select(column => column.ColumnId != columnId
+                    ? column
+                    : topRow
+                        ? column with { TopRow = column.TopRow with { Visible = visible } }
+                        : column with { BottomRow = column.BottomRow with { Visible = visible } }).ToList(),
+            },
+        });
+    }
+
+    private static void OpenSystemTool(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch
+        {
+        }
+    }
+
     private void StartSamplingLoop()
     {
-        var intervalMs = Math.Clamp(_settingsStore?.Portable.MonitorBar.SamplingIntervalMs ?? 1000, 500, 5000);
+        var intervalMs = Math.Clamp(_settingsStore?.Portable.MonitorBar.SamplingIntervalMs ?? 1000, 200, 30000);
         _samplingTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(intervalMs) };
         _samplingTimer.Tick += (_, _) => SampleHardwareTick();
         _samplingTimer.Start();
         SampleHardwareTick();
     }
 
-    private void SampleHardwareTick()
+    private async void SampleHardwareTick()
     {
         if (_settingsStore is null || _hardwareService is null || _fullscreenDetector is null)
         {
@@ -247,19 +298,53 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _latestSnapshot = _hardwareService.Sample(includePanelDetails: false);
-        _monitorBarWindow?.UpdateSnapshot(_latestSnapshot);
-        CheckThresholdAlerts(_latestSnapshot);
-        if (!_fullscreenDetector.IsFullscreenAppActive())
+        if (Interlocked.Exchange(ref _samplingInProgress, 1) != 0)
         {
-            _monitorBarWindow?.KeepOnTopOfTaskbar();
-            _spectrumWindow?.KeepOnTopOfTaskbar();
+            return;
         }
+
+        try
+        {
+            _latestSnapshot = await Task.Run(() => _hardwareService.Sample(includePanelDetails: false));
+            _hasHardwareSample = true;
+            _monitorBarWindow?.UpdateSnapshot(_latestSnapshot);
+            CheckThresholdAlerts(_latestSnapshot);
+            PersistTodayTraffic();
+            if (!_fullscreenDetector.IsFullscreenAppActive())
+            {
+                _monitorBarWindow?.KeepOnTopOfTaskbar();
+                _spectrumWindow?.KeepOnTopOfTaskbar();
+            }
+        }
+        catch
+        {
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _samplingInProgress, 0);
+        }
+    }
+
+    private void PersistTodayTraffic(bool force = false)
+    {
+        if (_settingsStore is null || !_hasHardwareSample || (!force && (DateTimeOffset.UtcNow - _lastTrafficPersistUtc).TotalMinutes < 1))
+        {
+            return;
+        }
+
+        _lastTrafficPersistUtc = DateTimeOffset.UtcNow;
+        var snapshot = _latestSnapshot;
+        _settingsStore.UpdateLocal(current => current with
+        {
+            TrafficDay = DateTime.Today.ToString("yyyy-MM-dd"),
+            TodayUploadBytes = snapshot.TodayUploadBytes,
+            TodayDownloadBytes = snapshot.TodayDownloadBytes,
+        });
     }
 
     private void CheckThresholdAlerts(HardwareSnapshot snapshot)
     {
-        if (_settingsStore is null || !_settingsStore.Portable.MonitorBar.EnableTempAlert)
+        if (_settingsStore is null)
         {
             return;
         }
@@ -270,69 +355,46 @@ public partial class App : System.Windows.Application
         }
 
         var cfg = _settingsStore.Portable.MonitorBar;
-        if (snapshot.CpuTemperatureC.HasValue && snapshot.CpuTemperatureC.Value >= cfg.CpuTempAlertThreshold)
+        if (cfg.TodayTrafficAlertEnabled && snapshot.TodayUploadBytes + snapshot.TodayDownloadBytes >= cfg.TodayTrafficAlertThresholdMb * 1024.0 * 1024.0)
+        {
+            _lastAlertUtc = DateTimeOffset.UtcNow;
+            ShowBalloon("今日流量提醒", $"今日已使用 {snapshot.FormatMetric(MetricKind.TodayTraffic, cfg).Text}，已达到设定阈值。");
+            return;
+        }
+
+        if (cfg.CpuTempAlertEnabled && snapshot.CpuTemperatureC.HasValue && snapshot.CpuTemperatureC.Value >= cfg.CpuTempAlertThreshold)
         {
             _lastAlertUtc = DateTimeOffset.UtcNow;
             ShowBalloon("硬件温度提醒", $"CPU 当前温度 {snapshot.CpuTemperatureC.Value:0}°C，已超过阈值 {cfg.CpuTempAlertThreshold}°C。");
             return;
         }
 
-        if (snapshot.GpuTemperatureC.HasValue && snapshot.GpuTemperatureC.Value >= cfg.GpuTempAlertThreshold)
+        if (cfg.GpuTempAlertEnabled && snapshot.GpuTemperatureC.HasValue && snapshot.GpuTemperatureC.Value >= cfg.GpuTempAlertThreshold)
         {
             _lastAlertUtc = DateTimeOffset.UtcNow;
             ShowBalloon("硬件温度提醒", $"显卡当前温度 {snapshot.GpuTemperatureC.Value:0}°C，已超过阈值 {cfg.GpuTempAlertThreshold}°C。");
             return;
         }
 
-        if (snapshot.MemoryUsagePercent >= cfg.MemoryAlertThreshold)
+        if (cfg.DiskTempAlertEnabled && snapshot.DiskTemperatureC.HasValue && snapshot.DiskTemperatureC.Value >= cfg.DiskTempAlertThreshold)
+        {
+            _lastAlertUtc = DateTimeOffset.UtcNow;
+            ShowBalloon("硬盘温度提醒", $"硬盘当前温度 {snapshot.DiskTemperatureC.Value:0}°C，已超过阈值 {cfg.DiskTempAlertThreshold}°C。");
+            return;
+        }
+
+        if (cfg.MotherboardTempAlertEnabled && snapshot.MotherboardTemperatureC.HasValue && snapshot.MotherboardTemperatureC.Value >= cfg.MotherboardTempAlertThreshold)
+        {
+            _lastAlertUtc = DateTimeOffset.UtcNow;
+            ShowBalloon("主板温度提醒", $"主板当前温度 {snapshot.MotherboardTemperatureC.Value:0}°C，已超过阈值 {cfg.MotherboardTempAlertThreshold}°C。");
+            return;
+        }
+
+        if (cfg.MemoryAlertEnabled && snapshot.MemoryUsagePercent >= cfg.MemoryAlertThreshold)
         {
             _lastAlertUtc = DateTimeOffset.UtcNow;
             ShowBalloon("内存占用提醒", $"当前内存占用 {snapshot.MemoryUsagePercent:0}%，已超过阈值 {cfg.MemoryAlertThreshold}%。");
         }
-    }
-
-    private void RestoreStartupBrightnessIfConfigured()
-    {
-        if (_settingsStore is null || _brightnessService is null || !_settingsStore.Portable.DisplayBrightness.RestoreOnStartup)
-        {
-            return;
-        }
-
-        foreach (var (deviceId, level) in _settingsStore.Portable.DisplayBrightness.LastSavedBrightness)
-        {
-            _ = _brightnessService.SetBrightnessAsync(deviceId, level);
-        }
-    }
-
-    private void StartBrightnessScheduleLoop()
-    {
-        _brightnessScheduleTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-        _brightnessScheduleTimer.Tick += (_, _) =>
-        {
-            if (_settingsStore is null || _brightnessService is null || !_settingsStore.Portable.DisplayBrightness.ScheduleEnabled)
-            {
-                return;
-            }
-
-            var cfg = _settingsStore.Portable.DisplayBrightness;
-            var now = DateTime.Now;
-            if (now.Minute != 0)
-            {
-                return;
-            }
-
-            int? targetLevel = now.Hour == cfg.DayStartHour ? cfg.DayBrightness
-                : now.Hour == cfg.NightStartHour ? cfg.NightBrightness
-                : null;
-            if (targetLevel.HasValue)
-            {
-                foreach (var display in _brightnessService.GetDisplays().Where(d => d.IsSupported))
-                {
-                    _ = _brightnessService.SetBrightnessAsync(display.DeviceId, targetLevel.Value);
-                }
-            }
-        };
-        _brightnessScheduleTimer.Start();
     }
 
     private void ShowBalloon(string title, string text)
@@ -486,16 +548,10 @@ public partial class App : System.Windows.Application
         return _updateWindow;
     }
 
-    private void ToggleBrightnessPopup()
-    {
-        _brightnessPopupWindow?.TogglePopup();
-    }
-
     private void InitializeTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
         _trayMenu = menu;
-        menu.Items.Add("调整显示器亮度 / Brightness", null, (_, _) => ToggleBrightnessPopup());
         menu.Items.Add("打开设置中心 / Settings", null, (_, _) => ShowSettingsWindow());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出 / Exit", null, (_, _) => Shutdown());
@@ -512,7 +568,7 @@ public partial class App : System.Windows.Application
         {
             if (args.Button == Forms.MouseButtons.Left)
             {
-                ToggleBrightnessPopup();
+                ShowSettingsWindow();
             }
             else if (args.Button == Forms.MouseButtons.Right)
             {
@@ -618,7 +674,7 @@ public partial class App : System.Windows.Application
 
     private void ShowSettingsWindow()
     {
-        if (_settingsStore is null || _fullscreenDetector is null || _releaseChecker is null || _optimizerService is null || _brightnessService is null || _themeSwitchService is null)
+        if (_settingsStore is null || _fullscreenDetector is null || _releaseChecker is null || _optimizerService is null || _themeSwitchService is null)
         {
             return;
         }
@@ -630,7 +686,6 @@ public partial class App : System.Windows.Application
                 _fullscreenDetector,
                 _releaseChecker,
                 _optimizerService,
-                _brightnessService,
                 _themeSwitchService,
                 () => _latestSnapshot);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
@@ -643,14 +698,12 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        PersistTodayTraffic(force: true);
         _samplingTimer?.Stop();
         _autoUpdateTimer?.Stop();
-        _brightnessScheduleTimer?.Stop();
         _spectrumWindow?.Close();
         _monitorBarWindow?.Close();
-        _brightnessPopupWindow?.Close();
         _spectrumService?.Dispose();
-        _brightnessService?.Dispose();
         _hardwareService?.Dispose();
         _themeSwitchService?.Dispose();
         _taskbarService?.Dispose();

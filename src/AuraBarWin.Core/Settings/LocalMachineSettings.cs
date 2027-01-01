@@ -10,4 +10,7 @@ public sealed record LocalMachineSettings
     public double SettingsWindowWidth { get; init; } = 980;
     public double SettingsWindowHeight { get; init; } = 680;
     public bool ShareAnonymousUsageData { get; init; } = false;
+    public string TrafficDay { get; init; } = string.Empty;
+    public double TodayUploadBytes { get; init; }
+    public double TodayDownloadBytes { get; init; }
 }

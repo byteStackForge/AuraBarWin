@@ -7,11 +7,12 @@
         ShowInTaskbar="False"
         Topmost="True"
         ResizeMode="NoResize"
-        SizeToContent="Width"
         Cursor="Hand"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         MouseLeftButtonUp="Window_MouseLeftButtonUp"
-        PreviewMouseWheel="Window_PreviewMouseWheel">
-  <Border x:Name="RootBorder" Background="#01000000" Padding="6,2" VerticalAlignment="Center">
+        MouseDoubleClick="Window_MouseDoubleClick">
+  <Border x:Name="RootBorder" Background="Transparent" VerticalAlignment="Center">
     <StackPanel x:Name="ColumnsPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
   </Border>
 </Window>

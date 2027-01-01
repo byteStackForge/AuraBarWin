@@ -4,6 +4,7 @@ public enum MetricKind
 {
     NetworkUpload,
     NetworkDownload,
+    NetworkTotal,
     CpuUsage,
     GpuUsage,
     CpuTemperature,
@@ -13,6 +14,7 @@ public enum MetricKind
     MotherboardTemperature,
     DiskTemperature,
     CpuFrequency,
+    TodayTraffic,
     BatteryPercentage,
 }
 
@@ -59,6 +61,10 @@ public sealed record MonitorCellConfig
     public string Label { get; init; } = string.Empty;
     public bool Visible { get; init; } = true;
     public string UnitOverride { get; init; } = string.Empty;
+    public string LabelColorHex { get; init; } = string.Empty;
+    public string ValueColorHex { get; init; } = string.Empty;
+    public bool? ShowGraph { get; init; }
+    public bool? ShowGraphBorder { get; init; }
     public ThresholdRule Threshold { get; init; } = new();
 }
 

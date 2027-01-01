@@ -61,7 +61,8 @@ public static class ThemeScheduleResolver
     {
         if (settings.ScheduleSource == ThemeScheduleSource.GeoCoordinates)
         {
-            return EstimateSunriseSunset(date, settings.Latitude, settings.Longitude, TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalHours);
+            var (sunrise, sunset) = EstimateSunriseSunset(date, settings.Latitude, settings.Longitude, TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalHours);
+            return (sunrise.AddMinutes(settings.SunriseOffsetMinutes), sunset.AddMinutes(settings.SunsetOffsetMinutes));
         }
 
         var lightStart = new TimeOnly(Math.Clamp(settings.LightStartHour, 0, 23), Math.Clamp(settings.LightStartMinute, 0, 59));

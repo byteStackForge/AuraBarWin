@@ -148,26 +148,71 @@ public partial class SettingsWindow
                 ("TaskbarCenter", "任务栏居中"),
             ], (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.offset", "自定义 X 坐标", "仅自定义偏移模式生效。", 0, 900, 5, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.offset.y", "自定义 Y 坐标", "相对任务栏顶部的偏移。", -20, 20, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.opacity", "整体透明度", "与 Fountain of Colors 透明度设置对应。", 20, 100, 5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.pause.fullscreen", "全屏游戏时自动暂停", "避免频谱覆盖游戏画面。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.fade.idle", "静音时淡出并休眠", "静音持续 1.5 秒后停止 FFT 与绘制，降低 CPU 占用。", (_, _) => ApplySpectrumSettings())));
 
         page.Children.Add(CreateCard(
             CreateNote("频段、外观与动画：参数与原 Fountain of Colors 设置面板一一对应。"),
-            CreateSliderRow("spectrum.count", "频谱柱数量", "推荐 80–120。", 16, 160, 4, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.count", "频谱柱数量", "推荐 80–120，最多 480。", 2, 480, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.width", "柱体厚度", "每根频谱柱宽度（DIP）。", 1, 12, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.gap", "柱体间距", "相邻频谱柱之间的空隙。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.height.min", "最小高度（Idle）", "无信号时保留的柱体高度。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height", "最大高度", "任务栏内允许的最大柱体高度。", 12, 40, 1, (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.sensitivity", "灵敏度", "提高低声压音乐的频谱响应。", 0.2, 3, 0.1, (_, _) => ApplySpectrumSettings()),
-            CreateComboRow("spectrum.attack", "Attack rate", "频谱上升速度。", [
-                ("Fast", "Fast"),
-                ("Medium", "Medium"),
-                ("Slow", "Slow"),
+            CreateSliderRow("spectrum.sensitivity", "灵敏度（dB）", "与 AudioLevel 的 Sensitivity 一致，默认 35 dB。", 10, 60, 1, (_, _) => ApplySpectrumSettings()),
+            CreateComboRow("spectrum.average", "Filters", "对当前值与延迟帧取平均，减少跳动。", [
+                ("0", "Real-time"),
+                ("1", "+1 delayed values"),
+                ("2", "+2 delayed values"),
+                ("3", "+3 delayed values"),
+                ("4", "+4 delayed values"),
+                ("5", "+5 delayed values"),
+                ("6", "+6 delayed values"),
             ], (_, _) => ApplySpectrumSettings()),
-            CreateComboRow("spectrum.decay", "Decay rate", "频谱回落速度。", [
-                ("Fast", "Fast"),
-                ("Medium", "Medium"),
-                ("Slow", "Slow"),
+            CreateComboRow("spectrum.attack", "Attack rate", "功率域上升平滑时间。", [
+                ("0", "Real-time"),
+                ("62.5", "Very fast · 62.5ms"),
+                ("125", "Fast · 125ms"),
+                ("250", "Delayed · 250ms"),
+                ("500", "Slow · 500ms"),
+                ("1000", "Very slow · 1000ms"),
+            ], (_, _) => ApplySpectrumSettings()),
+            CreateComboRow("spectrum.decay", "Decay rate", "功率域回落平滑时间。", [
+                ("0", "Real-time"),
+                ("62.5", "Very fast · 62.5ms"),
+                ("125", "Fast · 125ms"),
+                ("250", "Delayed · 250ms"),
+                ("500", "Slow · 500ms"),
+                ("1000", "Very slow · 1000ms"),
+            ], (_, _) => ApplySpectrumSettings()),
+            CreateComboRow("spectrum.fft.window", "采样窗口", "对应原插件 1/N 秒采样；4096 约等于 1/12 秒。", [
+                ("1024", "1024 samples"),
+                ("2048", "2048 samples"),
+                ("3000", "3000 samples"),
+                ("4000", "4000 samples"),
+                ("4096", "4096 samples"),
+                ("8192", "8192 samples"),
+            ], (_, _) => ApplySpectrumSettings()),
+            CreateComboRow("spectrum.fft.buffer", "插值 FFT 大小", "较大的 FFT 可提升低频分辨率。", [
+                ("2048", "2048"),
+                ("4096", "4096"),
+                ("8192", "8192"),
+                ("16384", "16384"),
+                ("32768", "32768"),
+            ], (_, _) => ApplySpectrumSettings()),
+            CreateTextRow("spectrum.freq.min", "最低频率（Hz）", "A#0 = 29.135 Hz。", (_, _) => ApplySpectrumSettings(), 140),
+            CreateTextRow("spectrum.freq.max", "最高频率（Hz）", "D10 约 18799 Hz；不超过输出设备 Nyquist 频率。", (_, _) => ApplySpectrumSettings(), 140),
+            CreateComboRow("spectrum.channel", "音频声道", "Sum 为左右声道平均，也可只监听指定声道。", [
+                ("Sum", "Sum"),
+                ("FrontLeft", "FL"),
+                ("FrontRight", "FR"),
+                ("Center", "C"),
+                ("LowFrequency", "LFE"),
+                ("BackLeft", "BL"),
+                ("BackRight", "BR"),
+                ("SideLeft", "SL"),
+                ("SideRight", "SR"),
             ], (_, _) => ApplySpectrumSettings()),
             CreateTextRow("spectrum.color.primary", "主颜色", "ARGB 或 RGB 十六进制，如 FFFFFFFF。", (_, _) => ApplySpectrumSettings(), 140),
             CreateTextRow("spectrum.color.secondary", "渐变第二颜色", "启用渐变时生效。", (_, _) => ApplySpectrumSettings(), 140),
@@ -183,16 +228,24 @@ public partial class SettingsWindow
         SetToggle("spectrum.enabled", settings.Enabled);
         SetCombo("spectrum.alignment", settings.Alignment.ToString());
         SetSlider("spectrum.offset", settings.CustomOffsetX, $"{settings.CustomOffsetX:0}");
+        SetSlider("spectrum.offset.y", settings.CustomOffsetY, $"{settings.CustomOffsetY:0}");
         SetSlider("spectrum.opacity", settings.OpacityPercent, $"{settings.OpacityPercent:0}%");
         SetToggle("spectrum.pause.fullscreen", settings.PauseInFullscreen);
         SetToggle("spectrum.fade.idle", settings.FadeOutOnIdle);
         SetSlider("spectrum.count", settings.BarCount, settings.BarCount.ToString());
         SetSlider("spectrum.width", settings.BarWidth, $"{settings.BarWidth:0.0}");
         SetSlider("spectrum.gap", settings.BarGap, $"{settings.BarGap:0.0}");
+        SetSlider("spectrum.height.min", settings.MinHeight, $"{settings.MinHeight:0.0}px");
         SetSlider("spectrum.height", settings.MaxHeight, $"{settings.MaxHeight:0}px");
-        SetSlider("spectrum.sensitivity", settings.Sensitivity, $"{settings.Sensitivity:0.0}x");
-        SetCombo("spectrum.attack", settings.AttackRate.ToString());
-        SetCombo("spectrum.decay", settings.DecayRate.ToString());
+        SetSlider("spectrum.sensitivity", settings.SensitivityDb, $"{settings.SensitivityDb:0} dB");
+        SetCombo("spectrum.average", settings.AverageSize.ToString());
+        SetCombo("spectrum.attack", settings.AttackMs.ToString("0.#"));
+        SetCombo("spectrum.decay", settings.DecayMs.ToString("0.#"));
+        SetCombo("spectrum.fft.window", settings.FftSize.ToString());
+        SetCombo("spectrum.fft.buffer", settings.FftBufferSize.ToString());
+        SetText("spectrum.freq.min", settings.MinFrequency.ToString("0.###"));
+        SetText("spectrum.freq.max", settings.MaxFrequency.ToString("0.###"));
+        SetCombo("spectrum.channel", settings.Channel.ToString());
         SetText("spectrum.color.primary", settings.PrimaryColorHex);
         SetText("spectrum.color.secondary", settings.SecondaryColorHex);
         SetToggle("spectrum.gradient", settings.UseGradient);
@@ -209,12 +262,14 @@ public partial class SettingsWindow
 
         var current = _store.Portable.AudioSpectrum;
         Control<TextBlock>("spectrum.offset.text").Text = $"{GetSlider("spectrum.offset"):0}";
+        Control<TextBlock>("spectrum.offset.y.text").Text = $"{GetSlider("spectrum.offset.y"):0}";
         Control<TextBlock>("spectrum.opacity.text").Text = $"{GetSlider("spectrum.opacity"):0}%";
         Control<TextBlock>("spectrum.count.text").Text = $"{(int)GetSlider("spectrum.count")}";
         Control<TextBlock>("spectrum.width.text").Text = $"{GetSlider("spectrum.width"):0.0}";
         Control<TextBlock>("spectrum.gap.text").Text = $"{GetSlider("spectrum.gap"):0.0}";
+        Control<TextBlock>("spectrum.height.min.text").Text = $"{GetSlider("spectrum.height.min"):0.0}px";
         Control<TextBlock>("spectrum.height.text").Text = $"{GetSlider("spectrum.height"):0}px";
-        Control<TextBlock>("spectrum.sensitivity.text").Text = $"{GetSlider("spectrum.sensitivity"):0.0}x";
+        Control<TextBlock>("spectrum.sensitivity.text").Text = $"{GetSlider("spectrum.sensitivity"):0} dB";
 
         _store.UpdatePortable(snapshot => snapshot with
         {
@@ -223,16 +278,24 @@ public partial class SettingsWindow
                 Enabled = GetToggle("spectrum.enabled"),
                 Alignment = Enum.Parse<SpectrumAlignment>(GetCombo("spectrum.alignment") ?? current.Alignment.ToString()),
                 CustomOffsetX = GetSlider("spectrum.offset"),
+                CustomOffsetY = GetSlider("spectrum.offset.y"),
                 OpacityPercent = GetSlider("spectrum.opacity"),
                 PauseInFullscreen = GetToggle("spectrum.pause.fullscreen"),
                 FadeOutOnIdle = GetToggle("spectrum.fade.idle"),
                 BarCount = (int)GetSlider("spectrum.count"),
                 BarWidth = GetSlider("spectrum.width"),
                 BarGap = GetSlider("spectrum.gap"),
+                MinHeight = GetSlider("spectrum.height.min"),
                 MaxHeight = GetSlider("spectrum.height"),
-                Sensitivity = GetSlider("spectrum.sensitivity"),
-                AttackRate = Enum.Parse<SpectrumRatePreset>(GetCombo("spectrum.attack") ?? current.AttackRate.ToString()),
-                DecayRate = Enum.Parse<SpectrumRatePreset>(GetCombo("spectrum.decay") ?? current.DecayRate.ToString()),
+                SensitivityDb = GetSlider("spectrum.sensitivity"),
+                AverageSize = ParseInt(GetCombo("spectrum.average") ?? "0", current.AverageSize),
+                AttackMs = ParseDouble(GetCombo("spectrum.attack") ?? "125", current.AttackMs),
+                DecayMs = ParseDouble(GetCombo("spectrum.decay") ?? "125", current.DecayMs),
+                FftSize = ParseInt(GetCombo("spectrum.fft.window") ?? "4096", current.FftSize),
+                FftBufferSize = ParseInt(GetCombo("spectrum.fft.buffer") ?? "8192", current.FftBufferSize),
+                MinFrequency = ParseDouble(GetText("spectrum.freq.min"), current.MinFrequency),
+                MaxFrequency = ParseDouble(GetText("spectrum.freq.max"), current.MaxFrequency),
+                Channel = Enum.Parse<SpectrumChannel>(GetCombo("spectrum.channel") ?? current.Channel.ToString()),
                 PrimaryColorHex = GetText("spectrum.color.primary"),
                 SecondaryColorHex = GetText("spectrum.color.secondary"),
                 UseGradient = GetToggle("spectrum.gradient"),

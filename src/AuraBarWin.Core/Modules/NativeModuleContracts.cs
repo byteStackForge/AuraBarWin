@@ -23,21 +23,6 @@ public interface ITaskbarMonitorBarService : IDisposable
     void DetachFromTaskbar();
 }
 
-public sealed record DisplayBrightnessInfo(
-    string DeviceId,
-    string FriendlyName,
-    int BrightnessPercent,
-    bool IsInternalPanel,
-    string CommunicationMethod = "DDC/CI",
-    bool IsSupported = true);
-
-public interface IDisplayBrightnessService : IDisposable
-{
-    IReadOnlyList<DisplayBrightnessInfo> GetDisplays();
-    Task SetBrightnessAsync(string deviceId, int percent, CancellationToken cancellationToken = default);
-    void TurnOffDisplays();
-}
-
 public interface IFullscreenDetector
 {
     bool IsFullscreenAppActive();

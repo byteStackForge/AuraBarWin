@@ -41,11 +41,17 @@ public enum SpectrumAlignment
     CustomOffset = 2,
 }
 
-public enum SpectrumRatePreset
+public enum SpectrumChannel
 {
-    Fast = 0,
-    Medium = 1,
-    Slow = 2,
+    Sum = 0,
+    FrontLeft = 1,
+    FrontRight = 2,
+    Center = 3,
+    LowFrequency = 4,
+    BackLeft = 5,
+    BackRight = 6,
+    SideLeft = 7,
+    SideRight = 8,
 }
 
 public enum SpeedUnitKind
@@ -59,6 +65,35 @@ public enum SpeedUnitScale
     Auto = 0,
     FixedKB = 1,
     FixedMB = 2,
+}
+
+public enum MemoryDisplayMode
+{
+    UsagePercentage = 0,
+    Used = 1,
+    Available = 2,
+}
+
+public enum MonitorGraphType
+{
+    Bar = 0,
+    Scrolling = 1,
+}
+
+public enum MonitorDoubleClickAction
+{
+    None = 0,
+    OpenSettings = 1,
+    OpenNetworkConnections = 2,
+    OpenTaskManager = 3,
+    OpenCustomApplication = 4,
+}
+
+public enum CpuUsageAcquireMethod
+{
+    PerformanceCounter = 0,
+    SystemTimes = 1,
+    HardwareMonitor = 2,
 }
 
 public enum ThemeScheduleSource
@@ -83,12 +118,69 @@ public enum AppThemeModePolicy
     Scheduled = 3,
 }
 
+public enum ThemeWallpaperMode
+{
+    Image = 0,
+    SolidColor = 1,
+}
+
+public enum WallpaperPositionMode
+{
+    Fill = 0,
+    Fit = 1,
+    Stretch = 2,
+    Tile = 3,
+    Center = 4,
+    Span = 5,
+}
+
 public sealed record DynamicTaskbarRule
 {
     public bool Enabled { get; init; } = true;
     public TaskbarAccentMode Mode { get; init; } = TaskbarAccentMode.Clear;
     public string ColorHex { get; init; } = "#000000";
     public int Opacity { get; init; } = 0;
+}
+
+public sealed record ThemeSwitchSettings
+{
+    public bool Enabled { get; init; } = true;
+    public ThemeScheduleSource ScheduleSource { get; init; } = ThemeScheduleSource.CustomTime;
+    public ThemeModePolicy WindowsMode { get; init; } = ThemeModePolicy.AlwaysDark;
+    public AppThemeModePolicy AppMode { get; init; } = AppThemeModePolicy.FollowWindows;
+    public int LightStartHour { get; init; } = 7;
+    public int LightStartMinute { get; init; } = 0;
+    public int DarkStartHour { get; init; } = 20;
+    public int DarkStartMinute { get; init; } = 0;
+    public double Latitude { get; init; } = 39.9042;
+    public double Longitude { get; init; } = 116.4074;
+    public int SunriseOffsetMinutes { get; init; } = 0;
+    public int SunsetOffsetMinutes { get; init; } = 0;
+    public bool AccentColorOnTitleBars { get; init; } = false;
+    public bool AccentColorOnTaskbarInDarkMode { get; init; } = false;
+    public bool ColorFilterEnabled { get; init; } = false;
+    public string LightWallpaperPath { get; init; } = string.Empty;
+    public string DarkWallpaperPath { get; init; } = string.Empty;
+    public ThemeWallpaperMode WallpaperMode { get; init; } = ThemeWallpaperMode.Image;
+    public WallpaperPositionMode WallpaperPosition { get; init; } = WallpaperPositionMode.Fill;
+    public string LightWallpaperSolidColorHex { get; init; } = "#FFFFFF";
+    public string DarkWallpaperSolidColorHex { get; init; } = "#000000";
+    public bool ThemeColorEnabled { get; init; } = false;
+    public string LightAccentColorHex { get; init; } = "#FF0078D4";
+    public string DarkAccentColorHex { get; init; } = "#FF0078D4";
+    public bool CursorSwitchEnabled { get; init; } = false;
+    public string LightCursorScheme { get; init; } = string.Empty;
+    public string DarkCursorScheme { get; init; } = string.Empty;
+    public bool UseWindowsThemeFiles { get; init; } = false;
+    public string LightThemePath { get; init; } = string.Empty;
+    public string DarkThemePath { get; init; } = string.Empty;
+    public bool SkipWhenGamingFullscreen { get; init; } = true;
+    public string BlockedProcessNames { get; init; } = string.Empty;
+    public bool DarkThemeOnBattery { get; init; } = false;
+    public bool DarkThemeOnEnergySaver { get; init; } = false;
+    public bool IdleSwitchEnabled { get; init; } = false;
+    public int IdleThresholdMinutes { get; init; } = 5;
+    public bool NotifyOnSwitch { get; init; } = false;
 }
 
 public sealed record TaskbarAppearanceSettings
@@ -109,42 +201,29 @@ public sealed record TaskbarAppearanceSettings
     public bool ApplyToSecondaryMonitors { get; init; } = true;
 }
 
-public sealed record ThemeSwitchSettings
-{
-    public bool Enabled { get; init; } = true;
-    public ThemeScheduleSource ScheduleSource { get; init; } = ThemeScheduleSource.CustomTime;
-    public ThemeModePolicy WindowsMode { get; init; } = ThemeModePolicy.AlwaysDark;
-    public AppThemeModePolicy AppMode { get; init; } = AppThemeModePolicy.FollowWindows;
-    public int LightStartHour { get; init; } = 7;
-    public int LightStartMinute { get; init; } = 0;
-    public int DarkStartHour { get; init; } = 20;
-    public int DarkStartMinute { get; init; } = 0;
-    public double Latitude { get; init; } = 39.9042;
-    public double Longitude { get; init; } = 116.4074;
-    public bool AccentColorOnTitleBars { get; init; } = false;
-    public bool AccentColorOnTaskbarInDarkMode { get; init; } = false;
-    public bool ColorFilterEnabled { get; init; } = false;
-    public string LightWallpaperPath { get; init; } = string.Empty;
-    public string DarkWallpaperPath { get; init; } = string.Empty;
-    public bool SkipWhenGamingFullscreen { get; init; } = true;
-    public string BlockedProcessNames { get; init; } = string.Empty;
-    public bool NotifyOnSwitch { get; init; } = false;
-}
-
 public sealed record AudioSpectrumSettings
 {
     public bool Enabled { get; init; } = true;
     public SpectrumAlignment Alignment { get; init; } = SpectrumAlignment.CustomOffset;
     public double CustomOffsetX { get; init; } = 150.0;
+    public double CustomOffsetY { get; init; } = 0.0;
     public int BarCount { get; init; } = 120;
     public double BarWidth { get; init; } = 4.0;
     public double BarGap { get; init; } = 1.0;
     public double BarCornerRadius { get; init; } = 1.0;
+    public double MinHeight { get; init; } = 1.0;
     public double MaxHeight { get; init; } = 28.0;
     public double OpacityPercent { get; init; } = 80.0;
     public double Sensitivity { get; init; } = 1.1;
-    public SpectrumRatePreset AttackRate { get; init; } = SpectrumRatePreset.Fast;
-    public SpectrumRatePreset DecayRate { get; init; } = SpectrumRatePreset.Fast;
+    public double SensitivityDb { get; init; } = 35.0;
+    public int FftSize { get; init; } = 4096;
+    public int FftBufferSize { get; init; } = 8192;
+    public double MinFrequency { get; init; } = 29.135235;
+    public double MaxFrequency { get; init; } = 18799.0;
+    public int AverageSize { get; init; } = 6;
+    public double AttackMs { get; init; } = 125.0;
+    public double DecayMs { get; init; } = 125.0;
+    public SpectrumChannel Channel { get; init; } = SpectrumChannel.Sum;
     public string PrimaryColorHex { get; init; } = "#FFFFFFFF";
     public string SecondaryColorHex { get; init; } = "#9966D9FF";
     public bool UseGradient { get; init; } = false;
@@ -159,18 +238,42 @@ public sealed record TaskbarMonitorBarSettings
 {
     public bool Enabled { get; init; } = true;
     public MonitorBarClickAction ClickAction { get; init; } = MonitorBarClickAction.None;
+    public MonitorDoubleClickAction DoubleClickAction { get; init; } = MonitorDoubleClickAction.OpenNetworkConnections;
+    public string DoubleClickCustomPath { get; init; } = string.Empty;
     public bool AlignLeft { get; init; } = false;
+    public string TargetMonitorDeviceName { get; init; } = string.Empty;
+    public bool HorizontalArrangement { get; init; } = false;
     public string FontFamily { get; init; } = "Microsoft YaHei UI";
     public double FontSize { get; init; } = 10.5;
     public string TextColorHex { get; init; } = "#FFFFFF";
+    public string LightTextColorHex { get; init; } = "#1F1F1F";
+    public string BackgroundColorHex { get; init; } = "#000000";
+    public string LightBackgroundColorHex { get; init; } = "#FFFFFF";
+    public bool BackgroundTransparent { get; init; } = true;
+    public bool AutoSetBackgroundFromTaskbar { get; init; } = false;
+    public bool AutoAdaptWindowsTheme { get; init; } = true;
+    public bool SpecifyEachItemColor { get; init; } = false;
     public double ItemSpacing { get; init; } = 8.0;
     public double VerticalSpacing { get; init; } = 0.0;
+    public double WindowOffsetLeft { get; init; } = 0.0;
+    public double WindowOffsetTop { get; init; } = 0.0;
     public bool RightAlignValues { get; init; } = true;
+    public int SpeedDigits { get; init; } = 4;
+    public bool SpeedShortMode { get; init; } = false;
+    public bool HideSpeedUnit { get; init; } = false;
     public bool SeparateValueAndUnitWithSpace { get; init; } = true;
     public bool HidePercentSign { get; init; } = false;
     public SpeedUnitKind SpeedUnit { get; init; } = SpeedUnitKind.BytesPerSecond;
     public SpeedUnitScale SpeedScale { get; init; } = SpeedUnitScale.Auto;
-    public bool ShowUsageGraph { get; init; } = false;
+    public MemoryDisplayMode MemoryDisplay { get; init; } = MemoryDisplayMode.UsagePercentage;
+    public bool ShowUsageGraph { get; init; } = true;
+    public bool ShowNetworkGraph { get; init; } = false;
+    public bool ShowGraphBorder { get; init; } = true;
+    public int NetworkGraphMaxValue { get; init; } = 512;
+    public bool NetworkGraphMaxValueInMb { get; init; } = false;
+    public string GraphColorHex { get; init; } = "#665A5A5A";
+    public bool GraphFollowSystemAccent { get; init; } = false;
+    public MonitorGraphType GraphType { get; init; } = MonitorGraphType.Bar;
     public bool ShowMouseTooltip { get; init; } = true;
     public bool MonitorCpu { get; init; } = true;
     public bool MonitorGpu { get; init; } = true;
@@ -178,11 +281,22 @@ public sealed record TaskbarMonitorBarSettings
     public bool MonitorMotherboard { get; init; } = true;
     public string PreferredDiskName { get; init; } = string.Empty;
     public string PreferredCpuTempSensor { get; init; } = "Core Average";
+    public CpuUsageAcquireMethod CpuUsageMethod { get; init; } = CpuUsageAcquireMethod.PerformanceCounter;
+    public bool MonitorAllNetworkInterfaces { get; init; } = true;
+    public List<string> SelectedNetworkInterfaceNames { get; init; } = [];
     public int SamplingIntervalMs { get; init; } = 1000;
     public bool ThrottleInFullscreen { get; init; } = true;
-    public bool EnableTempAlert { get; init; } = false;
+    public bool TodayTrafficAlertEnabled { get; init; } = false;
+    public int TodayTrafficAlertThresholdMb { get; init; } = 200;
+    public bool MemoryAlertEnabled { get; init; } = false;
+    public bool CpuTempAlertEnabled { get; init; } = false;
+    public bool GpuTempAlertEnabled { get; init; } = false;
+    public bool DiskTempAlertEnabled { get; init; } = false;
+    public bool MotherboardTempAlertEnabled { get; init; } = false;
     public int CpuTempAlertThreshold { get; init; } = 80;
     public int GpuTempAlertThreshold { get; init; } = 80;
+    public int DiskTempAlertThreshold { get; init; } = 80;
+    public int MotherboardTempAlertThreshold { get; init; } = 80;
     public int MemoryAlertThreshold { get; init; } = 85;
     public IReadOnlyList<MonitorColumnConfig> Columns { get; init; } = CreateDefaultColumns();
 
@@ -224,24 +338,13 @@ public sealed record TaskbarMonitorBarSettings
             TopRow = new() { Kind = MetricKind.CpuFrequency, Label = "CPU频率:" },
             BottomRow = new() { Kind = MetricKind.BatteryPercentage, Label = "", Visible = false },
         },
+        new()
+        {
+            ColumnId = "traffic",
+            TopRow = new() { Kind = MetricKind.NetworkTotal, Label = "↑↓:", Visible = false },
+            BottomRow = new() { Kind = MetricKind.TodayTraffic, Label = "今日流量:", Visible = false },
+        },
     ];
-}
-
-public sealed record DisplayBrightnessSettings
-{
-    public bool Enabled { get; init; } = true;
-    public int UpdateSpeedMs { get; init; } = 250;
-    public bool SyncAllDisplays { get; init; } = false;
-    public bool RestoreOnStartup { get; init; } = false;
-    public bool DisableWhenLocked { get; init; } = false;
-    public bool ScheduleEnabled { get; init; } = false;
-    public int DayStartHour { get; init; } = 8;
-    public int DayBrightness { get; init; } = 80;
-    public int NightStartHour { get; init; } = 22;
-    public int NightBrightness { get; init; } = 35;
-    public Dictionary<string, string> CustomMonitorNames { get; init; } = [];
-    public List<string> HiddenMonitorIds { get; init; } = [];
-    public Dictionary<string, int> LastSavedBrightness { get; init; } = [];
 }
 
 public sealed record PortableSettingsSnapshot
@@ -254,7 +357,6 @@ public sealed record PortableSettingsSnapshot
     public ThemeSwitchSettings ThemeSwitch { get; init; } = new();
     public AudioSpectrumSettings AudioSpectrum { get; init; } = new();
     public TaskbarMonitorBarSettings MonitorBar { get; init; } = new();
-    public DisplayBrightnessSettings DisplayBrightness { get; init; } = new();
 
     public static PortableSettingsSnapshot CreateDefault() => new();
 }

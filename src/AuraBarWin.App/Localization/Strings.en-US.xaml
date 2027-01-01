@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <sys:String x:Key="App.Title">AuraBarWin</sys:String>
-  <sys:String x:Key="App.Subtitle">A lightweight native Windows app unifying taskbar transparency, audio spectrum, dual-row hardware monitor, audio mixer, and multi-display brightness.</sys:String>
+  <sys:String x:Key="App.Subtitle">A lightweight native Windows app unifying taskbar transparency, audio spectrum, dual-row hardware monitor, automatic themes, and setup tools.</sys:String>
   <sys:String x:Key="App.InspiredBy">Inspired by byteStackForge/status-trio on macOS</sys:String>
   <sys:String x:Key="Nav.SearchPlaceholder">Search Settings</sys:String>
   <sys:String x:Key="Nav.Appearance">Appearance</sys:String>
@@ -12,7 +12,6 @@
   <sys:String x:Key="Nav.Appearance.MonitorLayout">Monitor Bar Layout</sys:String>
   <sys:String x:Key="Nav.SystemDevices">System &amp; Devices</sys:String>
   <sys:String x:Key="Nav.System.Audio">Audio &amp; Mixer</sys:String>
-  <sys:String x:Key="Nav.System.Brightness">Display Brightness</sys:String>
   <sys:String x:Key="Nav.System.Network">Network</sys:String>
   <sys:String x:Key="Nav.System.Optimization">Win10 Optimizer &amp; Tools</sys:String>
   <sys:String x:Key="Nav.Monitoring">Monitoring &amp; Data</sys:String>
@@ -58,18 +57,18 @@
   <sys:String x:Key="About.ReleaseNotes">Release Notes</sys:String>
   <sys:String x:Key="About.CoreFeatures">Core Features</sys:String>
   <sys:String x:Key="About.Highlight.UnifiedArchitecture.Title">5-in-1 Single Process Architecture</sys:String>
-  <sys:String x:Key="About.Highlight.UnifiedArchitecture.Desc">Combines taskbar transparency, audio spectrum, dual-row hardware monitor, audio mixer, and display brightness into one low-memory native app.</sys:String>
+  <sys:String x:Key="About.Highlight.UnifiedArchitecture.Desc">Combines taskbar transparency, audio spectrum, dual-row hardware monitor, automatic themes, and setup tools into one low-memory native app.</sys:String>
   <sys:String x:Key="About.Highlight.PortableProfiles.Title">Centralized Profiles &amp; Portable JSON</sys:String>
   <sys:String x:Key="About.Highlight.PortableProfiles.Desc">No more hand-editing INI files — switch named profiles instantly or migrate everything with one JSON file.</sys:String>
   <sys:String x:Key="About.Highlight.OnDemandSampling.Title">On-Demand Sampling &amp; Silence Suspend</sys:String>
-  <sys:String x:Key="About.Highlight.OnDemandSampling.Desc">Suspends spectrum FFT during silence, stops detail polling when the panel closes, and defers update prompts in full-screen focus.</sys:String>
+  <sys:String x:Key="About.Highlight.OnDemandSampling.Desc">Suspends spectrum FFT during silence, samples hardware in the background, and defers update prompts in full-screen focus.</sys:String>
 
   <sys:String x:Key="About.Feature.Glass.Title">Acrylic Glass</sys:String>
-  <sys:String x:Key="About.Feature.Glass.Desc">Win10 transparent/acrylic taskbar &amp; 6pt floating panel cards</sys:String>
+  <sys:String x:Key="About.Feature.Glass.Desc">Win10 transparent, blur, and acrylic taskbar rules</sys:String>
   <sys:String x:Key="About.Feature.Spectrum.Title">Idle-Free Spectrum</sys:String>
   <sys:String x:Key="About.Feature.Spectrum.Desc">Zero-latency WASAPI capture with automatic 0% CPU silence sleep</sys:String>
   <sys:String x:Key="About.Feature.Monitor.Title">Visual Monitor Grid</sys:String>
-  <sys:String x:Key="About.Feature.Monitor.Desc">Custom 6-column layout, bold typography, and per-metric threshold colors</sys:String>
-  <sys:String x:Key="About.Feature.Wheel.Title">Smart Scroll Adjust</sys:String>
-  <sys:String x:Key="About.Feature.Wheel.Desc">Hover tray wheel control for master volume and DDC display brightness</sys:String>
+  <sys:String x:Key="About.Feature.Monitor.Desc">Fixed-width dual-row cells, per-item colors, and resource graphs</sys:String>
+  <sys:String x:Key="About.Feature.Theme.Title">Automatic themes</sys:String>
+  <sys:String x:Key="About.Feature.Theme.Desc">Schedules, sunrise and sunset, power conditions, process exclusions, and wallpapers</sys:String>
 </ResourceDictionary>

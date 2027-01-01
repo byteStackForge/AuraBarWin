@@ -240,12 +240,45 @@ public static class TaskbarInterop
 
     public static bool TryGetPrimaryTaskbarLayout(out Rect taskbarRect, out Rect rebarRect, out Rect trayRect)
     {
+        return TryGetTaskbarLayout(string.Empty, out taskbarRect, out rebarRect, out trayRect);
+    }
+
+    public static bool TryGetTaskbarLayout(string? monitorDeviceName, out Rect taskbarRect, out Rect rebarRect, out Rect trayRect)
+    {
         taskbarRect = default;
         rebarRect = default;
         trayRect = default;
 
-        var taskbar = FindWindow("Shell_TrayWnd", null);
-        if (taskbar == IntPtr.Zero || !GetWindowRect(taskbar, out taskbarRect))
+        var handles = EnumerateTaskbarHandles(true);
+        var taskbar = IntPtr.Zero;
+        foreach (var candidate in handles)
+        {
+            if (!GetWindowRect(candidate, out var candidateRect))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(monitorDeviceName) &&
+                !string.Equals(GetMonitorDeviceName(candidateRect), monitorDeviceName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            taskbar = candidate;
+            taskbarRect = candidateRect;
+            break;
+        }
+
+        if (taskbar == IntPtr.Zero && !string.IsNullOrWhiteSpace(monitorDeviceName))
+        {
+            taskbar = FindWindow("Shell_TrayWnd", null);
+            if (taskbar != IntPtr.Zero)
+            {
+                GetWindowRect(taskbar, out taskbarRect);
+            }
+        }
+
+        if (taskbar == IntPtr.Zero)
         {
             return false;
         }
@@ -263,6 +296,41 @@ public static class TaskbarInterop
         }
 
         return true;
+    }
+
+    private static string GetMonitorDeviceName(Rect windowRect)
+    {
+        var point = new NativePoint
+        {
+            X = windowRect.Left + windowRect.Width / 2,
+            Y = windowRect.Top + windowRect.Height / 2,
+        };
+        var monitor = MonitorFromPoint(point, 2);
+        if (monitor == IntPtr.Zero)
+        {
+            return string.Empty;
+        }
+
+        var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>() };
+        return GetMonitorInfo(monitor, ref info) ? info.DeviceName ?? string.Empty : string.Empty;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfoEx info);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfoEx
+    {
+        public int Size;
+        public Rect Monitor;
+        public Rect WorkArea;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string? DeviceName;
     }
 
     public static bool ApplyAccent(IntPtr hwnd, AccentState state, uint abgrColor)

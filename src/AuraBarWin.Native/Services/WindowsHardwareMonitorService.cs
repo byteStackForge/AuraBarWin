@@ -22,6 +22,13 @@ public sealed class WindowsHardwareMonitorService : IDisposable
     private long _prevBytesReceived;
     private DateTimeOffset _prevNetSampleUtc = DateTimeOffset.MinValue;
     private bool _cpuInitialized;
+    private readonly WindowsCpuFrequency _cpuFrequency = new();
+    private readonly PdhCounter _cpuUtilityCounter = new(@"\Processor Information(_Total)\% Processor Utility");
+    private readonly PdhCounter _cpuTimeCounter = new(@"\Processor Information(_Total)\% Processor Time");
+    private readonly PdhCounter _diskActivityCounter = new(@"\PhysicalDisk(_Total)\% Disk Time");
+    private DateTime _trafficDay = DateTime.Today;
+    private double _todayUploadBytes;
+    private double _todayDownloadBytes;
 
     public void Configure(TaskbarMonitorBarSettings settings)
     {
@@ -74,7 +81,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                 IsStorageEnabled = _monitorSettings.MonitorStorage,
                 IsMemoryEnabled = false,
                 IsNetworkEnabled = false,
-                IsControllerEnabled = false,
+                IsControllerEnabled = _monitorSettings.MonitorMotherboard,
             };
             computer.Open();
             _computer = computer;
@@ -89,20 +96,27 @@ public sealed class WindowsHardwareMonitorService : IDisposable
     public HardwareSnapshot Sample(bool includePanelDetails)
     {
         var (uploadRate, downloadRate, localIp) = SampleNetwork();
-        var cpuUsage = SampleCpuUsage();
-        var memoryUsage = SampleMemoryUsage();
+        var cpuUsage = SampleCpuUsage(_monitorSettings.CpuUsageMethod);
+        var (memoryUsage, totalMemory, usedMemory, availableMemory) = SampleMemoryUsage();
         var batteryPct = SampleBatteryPercent();
+        var pdhCpuFrequency = _cpuFrequency.GetFrequencyGHz();
 
         double? gpuUsage = null;
+        double? hardwareCpuUsage = null;
         double? cpuTemp = null;
         double? gpuTemp = null;
         double? diskUsage = null;
         double? motherboardTemp = null;
         double? diskTemp = null;
-        double? cpuFreqGHz = null;
+        double? cpuFreqGHz = pdhCpuFrequency;
         bool driverActive;
         var availableDisks = new List<string>();
         var availableCpuSensors = new List<string>();
+        var availableNetworkInterfaces = NetworkInterface.GetAllNetworkInterfaces()
+            .Select(item => item.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(item => item)
+            .ToList();
 
         lock (_sensorLock)
         {
@@ -115,6 +129,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                     _monitorSettings.PreferredCpuTempSensor,
                     availableDisks,
                     availableCpuSensors,
+                    ref hardwareCpuUsage,
                     ref gpuUsage,
                     ref cpuTemp,
                     ref gpuTemp,
@@ -123,6 +138,16 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                     ref diskTemp,
                     ref cpuFreqGHz);
             }
+        }
+
+        if (_monitorSettings.CpuUsageMethod == CpuUsageAcquireMethod.HardwareMonitor && hardwareCpuUsage.HasValue)
+        {
+            cpuUsage = hardwareCpuUsage.Value;
+        }
+
+        if (!diskUsage.HasValue && _diskActivityCounter.TryGetValue(out var pdhDiskUsage))
+        {
+            diskUsage = Math.Clamp(pdhDiskUsage, 0, 100);
         }
 
         IReadOnlyList<TopProcessSample> topProcesses = includePanelDetails
@@ -138,17 +163,32 @@ public sealed class WindowsHardwareMonitorService : IDisposable
             CpuTemperatureC = cpuTemp,
             GpuTemperatureC = gpuTemp,
             MemoryUsagePercent = memoryUsage,
+            TotalMemoryBytes = totalMemory,
+            MemoryUsedBytes = usedMemory,
+            MemoryAvailableBytes = availableMemory,
             DiskUsagePercent = diskUsage,
             MotherboardTemperatureC = motherboardTemp,
             DiskTemperatureC = diskTemp,
             CpuFrequencyGHz = cpuFreqGHz,
             BatteryPercent = batteryPct,
+            TodayUploadBytes = _todayUploadBytes,
+            TodayDownloadBytes = _todayDownloadBytes,
             LocalIpAddress = localIp,
             SensorDriverActive = driverActive,
             TopProcesses = topProcesses,
             AvailableDisks = availableDisks,
             AvailableCpuTempSensors = availableCpuSensors,
+            AvailableNetworkInterfaces = availableNetworkInterfaces,
         };
+    }
+
+    public void RestoreTodayTraffic(string? date, double uploadBytes, double downloadBytes)
+    {
+        if (DateTime.TryParse(date, out var parsed) && parsed.Date == DateTime.Today)
+        {
+            _todayUploadBytes = Math.Max(0, uploadBytes);
+            _todayDownloadBytes = Math.Max(0, downloadBytes);
+        }
     }
 
     private static void ReadLibreHardwareSensors(
@@ -157,6 +197,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         string preferredCpuSensor,
         List<string> availableDisks,
         List<string> availableCpuSensors,
+        ref double? cpuUsage,
         ref double? gpuUsage,
         ref double? cpuTemp,
         ref double? gpuTemp,
@@ -168,6 +209,10 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         var cpuClockSumMHz = 0.0;
         var cpuClockCount = 0;
         var cpuTempCandidates = new List<(string Name, double Value)>();
+        var hasPreferredDisk = computer.Hardware.Any(hardware =>
+            hardware.HardwareType == HardwareType.Storage &&
+            !string.IsNullOrWhiteSpace(preferredDiskName) &&
+            hardware.Name.Contains(preferredDiskName, StringComparison.OrdinalIgnoreCase));
 
         try
         {
@@ -193,6 +238,11 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                             {
                                 availableCpuSensors.Add(sensor.Name);
                                 cpuTempCandidates.Add((sensor.Name, sensor.Value.Value));
+                            }
+                            else if (sensor.SensorType == SensorType.Load &&
+                                     (cpuUsage is null || sensor.Name.Contains("Total", StringComparison.OrdinalIgnoreCase)))
+                            {
+                                cpuUsage = sensor.Value.Value;
                             }
                             else if (sensor.SensorType == SensorType.Clock &&
                                      sensor.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
@@ -248,6 +298,18 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                         break;
 
                     case HardwareType.Motherboard:
+                        foreach (var sensor in hardware.Sensors)
+                        {
+                            if (sensor.SensorType == SensorType.Temperature &&
+                                sensor.Value.HasValue &&
+                                sensor.Value.Value > 0 &&
+                                sensor.Value.Value < 110 &&
+                                motherboardTemp is null)
+                            {
+                                motherboardTemp = sensor.Value.Value;
+                            }
+                        }
+
                         foreach (var sub in hardware.SubHardware)
                         {
                             foreach (var sensor in sub.Sensors)
@@ -267,8 +329,10 @@ public sealed class WindowsHardwareMonitorService : IDisposable
 
                     case HardwareType.Storage:
                         availableDisks.Add(hardware.Name);
-                        var isPreferredDisk = string.IsNullOrWhiteSpace(preferredDiskName) ||
+                        var isFirstDisk = availableDisks.Count == 1;
+                        var isPreferredDisk = !string.IsNullOrWhiteSpace(preferredDiskName) &&
                                               hardware.Name.Contains(preferredDiskName, StringComparison.OrdinalIgnoreCase);
+                        var useDisk = isPreferredDisk || (!hasPreferredDisk && isFirstDisk);
                         foreach (var sensor in hardware.Sensors)
                         {
                             if (!sensor.Value.HasValue)
@@ -276,14 +340,15 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                                 continue;
                             }
 
-                            if (sensor.SensorType == SensorType.Temperature && (diskTemp is null || isPreferredDisk))
+                            if (sensor.SensorType == SensorType.Temperature && useDisk)
                             {
                                 diskTemp = sensor.Value.Value;
                             }
                             else if (sensor.SensorType == SensorType.Load &&
-                                     sensor.Name.Contains("Total Activity", StringComparison.OrdinalIgnoreCase))
+                                     sensor.Name.Contains("Total Activity", StringComparison.OrdinalIgnoreCase) &&
+                                     useDisk)
                             {
-                                diskUsage = Math.Max(diskUsage ?? 0, sensor.Value.Value);
+                                diskUsage = sensor.Value.Value;
                             }
                         }
 
@@ -291,7 +356,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                 }
             }
 
-            if (cpuClockCount > 0)
+            if (!cpuFreqGHz.HasValue && cpuClockCount > 0)
             {
                 cpuFreqGHz = (cpuClockSumMHz / cpuClockCount) / 1000.0;
             }
@@ -317,6 +382,13 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                     continue;
                 }
 
+                if (!_monitorSettings.MonitorAllNetworkInterfaces &&
+                    !_monitorSettings.SelectedNetworkInterfaceNames.Contains(nic.Name) &&
+                    !_monitorSettings.SelectedNetworkInterfaceNames.Contains(nic.Description))
+                {
+                    continue;
+                }
+
                 var stats = nic.GetIPv4Statistics();
                 sent += stats.BytesSent;
                 received += stats.BytesReceived;
@@ -337,6 +409,13 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         }
 
         var now = DateTimeOffset.UtcNow;
+        if (_trafficDay != DateTime.Today)
+        {
+            _trafficDay = DateTime.Today;
+            _todayUploadBytes = 0;
+            _todayDownloadBytes = 0;
+        }
+
         if (_prevNetSampleUtc == DateTimeOffset.MinValue)
         {
             _prevNetSampleUtc = now;
@@ -346,16 +425,29 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         }
 
         var seconds = Math.Max(0.2, (now - _prevNetSampleUtc).TotalSeconds);
-        var up = Math.Max(0, (sent - _prevBytesSent) / seconds);
-        var down = Math.Max(0, (received - _prevBytesReceived) / seconds);
+        var sentDelta = Math.Max(0, sent - _prevBytesSent);
+        var receivedDelta = Math.Max(0, received - _prevBytesReceived);
+        var up = sentDelta / seconds;
+        var down = receivedDelta / seconds;
+        _todayUploadBytes += sentDelta;
+        _todayDownloadBytes += receivedDelta;
         _prevNetSampleUtc = now;
         _prevBytesSent = sent;
         _prevBytesReceived = received;
         return (up, down, localIp);
     }
 
-    private double SampleCpuUsage()
+    private double SampleCpuUsage(CpuUsageAcquireMethod method)
     {
+        if (method != CpuUsageAcquireMethod.SystemTimes)
+        {
+            if (_cpuUtilityCounter.TryGetValue(out var utility) ||
+                _cpuTimeCounter.TryGetValue(out utility))
+            {
+                return Math.Clamp(utility, 0, 100);
+            }
+        }
+
         if (!GetSystemTimes(out var idle, out var kernel, out var user))
         {
             return 0;
@@ -388,10 +480,16 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         return Math.Clamp((1.0 - (double)idleDelta / totalDelta) * 100.0, 0, 100);
     }
 
-    private static double SampleMemoryUsage()
+    private static (double UsagePercent, double TotalBytes, double UsedBytes, double AvailableBytes) SampleMemoryUsage()
     {
         var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-        return GlobalMemoryStatusEx(ref status) ? status.MemoryLoad : 0;
+        if (!GlobalMemoryStatusEx(ref status))
+        {
+            return (0, 0, 0, 0);
+        }
+
+        var used = status.TotalPhys - status.AvailPhys;
+        return (status.MemoryLoad, status.TotalPhys, used, status.AvailPhys);
     }
 
     private static double? SampleBatteryPercent()
@@ -455,6 +553,10 @@ public sealed class WindowsHardwareMonitorService : IDisposable
 
     public void Dispose()
     {
+        _cpuFrequency.Dispose();
+        _cpuUtilityCounter.Dispose();
+        _cpuTimeCounter.Dispose();
+        _diskActivityCounter.Dispose();
         lock (_sensorLock)
         {
             CloseComputerLocked();

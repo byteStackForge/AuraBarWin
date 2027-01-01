@@ -32,7 +32,7 @@ public sealed class AppSettingsStore
         _localFilePath = Path.Combine(_dataDirectory, "local-state.json");
         _profilesFilePath = Path.Combine(_dataDirectory, "profiles.json");
 
-        Portable = LoadJsonOrDefault(_portableFilePath, PortableSettingsSnapshot.CreateDefault);
+        Portable = NormalizePortableSettings(LoadJsonOrDefault(_portableFilePath, PortableSettingsSnapshot.CreateDefault));
         Local = LoadJsonOrDefault(_localFilePath, () => new LocalMachineSettings()) with
         {
             LaunchAtLogin = _startupService.IsEnabled(),
@@ -140,6 +140,29 @@ public sealed class AppSettingsStore
         {
             return fallback();
         }
+    }
+
+    private static PortableSettingsSnapshot NormalizePortableSettings(PortableSettingsSnapshot snapshot)
+    {
+        var columns = snapshot.MonitorBar.Columns.ToList();
+        foreach (var defaultColumn in TaskbarMonitorBarSettings.CreateDefaultColumns())
+        {
+            if (columns.All(column => column.ColumnId != defaultColumn.ColumnId))
+            {
+                columns.Add(defaultColumn);
+            }
+        }
+
+        return snapshot with
+        {
+            MonitorBar = snapshot.MonitorBar with
+            {
+                Columns = columns,
+                ClickAction = snapshot.MonitorBar.ClickAction == MonitorBarClickAction.OpenBrightnessPopup
+                    ? MonitorBarClickAction.None
+                    : snapshot.MonitorBar.ClickAction,
+            },
+        };
     }
 
     private static void SaveJson<T>(string path, T value)
