@@ -15,6 +15,7 @@ public partial class TaskbarSpectrumWindow : Window
 {
     private AudioSpectrumSettings _settings = new();
     private readonly List<MediaRectangle> _bars = [];
+    private float[]? _latestBands;
 
     public TaskbarSpectrumWindow()
     {
@@ -38,14 +39,23 @@ public partial class TaskbarSpectrumWindow : Window
         {
             Hide();
         }
-        else if (!IsVisible)
+        else
         {
-            Show();
+            if (!IsVisible)
+            {
+                Show();
+            }
+
+            if (_latestBands is not null && _latestBands.Length == _bars.Count)
+            {
+                RenderBands(_latestBands);
+            }
         }
     }
 
     public void UpdateBands(float[] bands)
     {
+        _latestBands = bands;
         if (!_settings.Enabled || !IsVisible)
         {
             return;
@@ -56,12 +66,17 @@ public partial class TaskbarSpectrumWindow : Window
             RebuildBars(bands.Length);
         }
 
-        var maxHeight = Math.Clamp(_settings.MaxHeight, 2, Math.Max(2, Height - 2));
+        RenderBands(bands);
+    }
+
+    private void RenderBands(float[] bands)
+    {
+        var maxHeight = SpectrumBarLayoutPolicy.ResolveMaxHeight(_settings.MaxHeight, Height - 2);
         var minHeight = _settings.ShowIdleBars ? Math.Clamp(_settings.MinHeight, 0, maxHeight) : 0;
         var baseBottom = Height - 1;
         for (var i = 0; i < bands.Length && i < _bars.Count; i++)
         {
-            var barHeight = minHeight + Math.Clamp(bands[i], 0, 1) * (maxHeight - minHeight);
+            var barHeight = SpectrumBarLayoutPolicy.CalculateBarHeight(bands[i], minHeight, maxHeight);
             var rect = _bars[i];
             rect.Height = barHeight;
             Canvas.SetTop(rect, _settings.InvertVertical ? 1 : Math.Max(0, baseBottom - barHeight));

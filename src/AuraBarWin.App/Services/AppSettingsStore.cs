@@ -175,6 +175,7 @@ public sealed class AppSettingsStore
 
         return snapshot with
         {
+            SliderSteps = new Dictionary<string, double>(snapshot.SliderSteps ?? [], StringComparer.OrdinalIgnoreCase),
             TrayRightClickAction = snapshot.TrayRightClickAction == TrayRightClickAction.ShowContextMenu
                 ? TrayRightClickAction.OpenSettings
                 : snapshot.TrayRightClickAction,

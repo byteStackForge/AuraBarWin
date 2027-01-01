@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using AuraBarWin.App.Services;
 using AuraBarWin.Core;
@@ -24,6 +26,8 @@ public partial class SettingsWindow : Window
         public required Slider OpacitySlider { get; init; }
         public required TextBlock OpacityText { get; init; }
     }
+
+    private sealed record SliderAdjustmentOptions(string Key, double DefaultStep);
 
     private readonly AppSettingsStore _store;
     private readonly IFullscreenDetector _fullscreenDetector;
@@ -193,7 +197,7 @@ public partial class SettingsWindow : Window
 
     private void ResetWindowSizeButton_Click(object sender, RoutedEventArgs e)
     {
-        Width = 1060;
+        Width = 980;
         Height = 740;
     }
 
@@ -392,7 +396,25 @@ public partial class SettingsWindow : Window
         return stack;
     }
 
-    private DockPanel CreateToggleRow(string key, string title, string description, RoutedEventHandler handler)
+    private Border CreateSettingRow(DockPanel row)
+    {
+        row.Margin = new Thickness(0);
+        var border = new Border
+        {
+            Child = row,
+            Padding = new Thickness(9, 5, 9, 5),
+            Margin = new Thickness(0, 0, 0, 2),
+            CornerRadius = new CornerRadius(6),
+            BorderBrush = (Brush)FindResource("DividerBrush"),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Background = Brushes.Transparent,
+        };
+        border.MouseEnter += (_, _) => border.Background = (Brush)FindResource("SidebarHoverBrush");
+        border.MouseLeave += (_, _) => border.Background = Brushes.Transparent;
+        return border;
+    }
+
+    private Border CreateToggleRow(string key, string title, string description, RoutedEventHandler handler)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var toggle = Register(key, new System.Windows.Controls.CheckBox { Style = (Style)FindResource("AppleToggleSwitchStyle"), VerticalAlignment = VerticalAlignment.Center });
@@ -400,10 +422,10 @@ public partial class SettingsWindow : Window
         DockPanel.SetDock(toggle, Dock.Right);
         row.Children.Add(toggle);
         row.Children.Add(CreateLabel(title, description));
-        return row;
+        return CreateSettingRow(row);
     }
 
-    private DockPanel CreateComboRow(
+    private Border CreateComboRow(
         string key,
         string title,
         string description,
@@ -421,10 +443,10 @@ public partial class SettingsWindow : Window
         DockPanel.SetDock(combo, Dock.Right);
         row.Children.Add(combo);
         row.Children.Add(CreateLabel(title, description));
-        return row;
+        return CreateSettingRow(row);
     }
 
-    private DockPanel CreateTextRow(
+    private Border CreateTextRow(
         string key,
         string title,
         string description,
@@ -437,10 +459,10 @@ public partial class SettingsWindow : Window
         DockPanel.SetDock(box, Dock.Right);
         row.Children.Add(box);
         row.Children.Add(CreateLabel(title, description));
-        return row;
+        return CreateSettingRow(row);
     }
 
-    private DockPanel CreateColorRow(string key, string title, string description, RoutedEventHandler handler)
+    private Border CreateColorRow(string key, string title, string description, RoutedEventHandler handler)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var box = Register(key, new TextBox { Width = 105, VerticalAlignment = VerticalAlignment.Center });
@@ -449,7 +471,7 @@ public partial class SettingsWindow : Window
         DockPanel.SetDock(host, Dock.Right);
         row.Children.Add(host);
         row.Children.Add(CreateLabel(title, description));
-        return row;
+        return CreateSettingRow(row);
     }
 
     private FrameworkElement CreateColorEditorHost(TextBox box, RoutedEventHandler handler)
@@ -501,7 +523,7 @@ public partial class SettingsWindow : Window
         return host;
     }
 
-    private DockPanel CreateFontRow(string key, string title, string description, RoutedEventHandler handler)
+    private Border CreateFontRow(string key, string title, string description, RoutedEventHandler handler)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var host = new StackPanel { Orientation = Orientation.Horizontal };
@@ -522,10 +544,10 @@ public partial class SettingsWindow : Window
         DockPanel.SetDock(host, Dock.Right);
         row.Children.Add(host);
         row.Children.Add(CreateLabel(title, description));
-        return row;
+        return CreateSettingRow(row);
     }
 
-    private DockPanel CreateProgramPathRow(string key, string title, string description, RoutedEventHandler handler)
+    private Border CreateProgramPathRow(string key, string title, string description, RoutedEventHandler handler)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var host = new StackPanel { Orientation = Orientation.Horizontal };
@@ -549,7 +571,7 @@ public partial class SettingsWindow : Window
         DockPanel.SetDock(host, Dock.Right);
         row.Children.Add(host);
         row.Children.Add(CreateLabel(title, description));
-        return row;
+        return CreateSettingRow(row);
     }
 
     private static bool TryParseColor(string text, out Color color)
@@ -571,7 +593,7 @@ public partial class SettingsWindow : Window
         return false;
     }
 
-    private DockPanel CreateSliderRow(
+    private Border CreateSliderRow(
         string key,
         string title,
         string description,
@@ -591,23 +613,199 @@ public partial class SettingsWindow : Window
             Foreground = (System.Windows.Media.Brush)FindResource("SecondaryTextBrush"),
             FontSize = 11.5,
         });
+        var options = new SliderAdjustmentOptions(key, tick);
+        var effectiveStep = ResolveSliderStep(options, minimum, maximum);
         var slider = Register(key, new Slider
         {
             Width = width,
             Minimum = minimum,
             Maximum = maximum,
-            TickFrequency = tick,
+            TickFrequency = effectiveStep,
+            SmallChange = effectiveStep,
+            LargeChange = effectiveStep * 10,
             IsSnapToTickEnabled = true,
+            Focusable = true,
+            Tag = options,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0),
         });
+        slider.ToolTip = $"选中后可用 ↑ ↓ ← → 或鼠标滚轮调节；当前步长：{FormatSliderStep(effectiveStep)}";
+        slider.PreviewKeyDown += Slider_PreviewKeyDown;
+        slider.PreviewMouseWheel += Slider_PreviewMouseWheel;
         slider.ValueChanged += handler;
+        valueText.Margin = new Thickness(0, 0, 10, 0);
+        var stepLabel = new TextBlock
+        {
+            Text = "步长",
+            FontSize = 11,
+            Foreground = (Brush)FindResource("MutedTextBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0),
+        };
+        var stepBox = Register($"{key}.step", new TextBox
+        {
+            Width = 52,
+            Text = FormatSliderStep(effectiveStep),
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Tag = slider,
+            ToolTip = "自定义方向键和滚轮每次调节的数值；按 Enter 或移开焦点生效。",
+        });
+        stepBox.LostFocus += SliderStepBox_LostFocus;
+        stepBox.PreviewKeyDown += SliderStepBox_PreviewKeyDown;
         DockPanel.SetDock(host, Dock.Right);
         host.Children.Add(slider);
         host.Children.Add(valueText);
+        host.Children.Add(stepLabel);
+        host.Children.Add(stepBox);
         row.Children.Add(host);
         row.Children.Add(CreateLabel(title, description));
-        return row;
+        return CreateSettingRow(row);
+    }
+
+    private double ResolveSliderStep(SliderAdjustmentOptions options, double minimum, double maximum)
+    {
+        if (_store.Portable.SliderSteps.TryGetValue(options.Key, out var configuredStep) &&
+            SliderAdjustmentPolicy.TryNormalizeStep(configuredStep, options.DefaultStep, minimum, maximum, out var normalizedStep))
+        {
+            return normalizedStep;
+        }
+
+        return options.DefaultStep;
+    }
+
+    private static string FormatSliderStep(double step) => step.ToString("0.##", CultureInfo.CurrentCulture);
+
+    private static void ApplySliderStep(Slider slider, TextBox? stepBox, double step)
+    {
+        slider.TickFrequency = step;
+        slider.SmallChange = step;
+        slider.LargeChange = step * 10;
+        slider.ToolTip = $"选中后可用 ↑ ↓ ← → 或鼠标滚轮调节；当前步长：{FormatSliderStep(step)}";
+        if (stepBox is not null)
+        {
+            stepBox.Text = FormatSliderStep(step);
+        }
+    }
+
+    private void Slider_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not Slider slider)
+        {
+            return;
+        }
+
+        var direction = e.Key switch
+        {
+            Key.Up or Key.Right => 1,
+            Key.Down or Key.Left => -1,
+            _ => 0,
+        };
+        if (direction != 0)
+        {
+            AdjustSlider(slider, direction);
+            e.Handled = true;
+        }
+    }
+
+    private void Slider_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not Slider slider || e.Delta == 0)
+        {
+            return;
+        }
+
+        if (!slider.IsKeyboardFocused)
+        {
+            slider.Focus();
+        }
+
+        AdjustSlider(slider, e.Delta > 0 ? 1 : -1);
+        e.Handled = true;
+    }
+
+    private static void AdjustSlider(Slider slider, int direction)
+    {
+        var snapToTick = slider.IsSnapToTickEnabled;
+        slider.IsSnapToTickEnabled = false;
+        slider.Value = SliderAdjustmentPolicy.Adjust(
+            slider.Value,
+            slider.Minimum,
+            slider.Maximum,
+            slider.SmallChange,
+            direction);
+        slider.IsSnapToTickEnabled = snapToTick;
+    }
+
+    private void SliderStepBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox stepBox)
+        {
+            CommitSliderStep(stepBox);
+        }
+    }
+
+    private void SliderStepBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox { Tag: Slider slider } stepBox)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            CommitSliderStep(stepBox);
+            slider.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            stepBox.Text = FormatSliderStep(slider.SmallChange);
+            slider.Focus();
+            e.Handled = true;
+        }
+    }
+
+    private void CommitSliderStep(TextBox stepBox)
+    {
+        if (stepBox.Tag is not Slider { Tag: SliderAdjustmentOptions options } slider)
+        {
+            return;
+        }
+
+        var previousStep = slider.SmallChange;
+        var currentCultureParsed = double.TryParse(stepBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var requestedStep);
+        if (!currentCultureParsed)
+        {
+            double.TryParse(stepBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out requestedStep);
+        }
+
+        if (!SliderAdjustmentPolicy.TryNormalizeStep(requestedStep, options.DefaultStep, slider.Minimum, slider.Maximum, out var normalizedStep))
+        {
+            stepBox.Text = FormatSliderStep(slider.SmallChange);
+            return;
+        }
+
+        ApplySliderStep(slider, stepBox, normalizedStep);
+        if (Math.Abs(previousStep - normalizedStep) < 0.000001)
+        {
+            return;
+        }
+
+        _store.UpdatePortable(current =>
+        {
+            var steps = new Dictionary<string, double>(current.SliderSteps ?? [], StringComparer.OrdinalIgnoreCase);
+            if (Math.Abs(normalizedStep - options.DefaultStep) < 0.000001)
+            {
+                steps.Remove(options.Key);
+            }
+            else
+            {
+                steps[options.Key] = normalizedStep;
+            }
+
+            return current with { SliderSteps = steps };
+        });
     }
 
     private Button CreateButton(string content, RoutedEventHandler handler, bool primary = false)

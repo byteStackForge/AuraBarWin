@@ -24,7 +24,14 @@ public partial class SettingsWindow
 
     private void SetSlider(string key, double value, string display)
     {
-        Control<Slider>(key).Value = value;
+        var slider = Control<Slider>(key);
+        if (slider.Tag is SliderAdjustmentOptions options)
+        {
+            var stepBox = _controls.TryGetValue($"{key}.step", out var control) ? control as TextBox : null;
+            ApplySliderStep(slider, stepBox, ResolveSliderStep(options, slider.Minimum, slider.Maximum));
+        }
+
+        slider.Value = value;
         Control<TextBlock>($"{key}.text").Text = display;
     }
 
@@ -160,7 +167,7 @@ public partial class SettingsWindow
             CreateSliderRow("spectrum.gap", "柱体间距", "相邻频谱柱之间的空隙。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.idle.visible", "静音时显示底部基线（Idle）", "对应原插件的 Idle 显示设置；关闭后，无信号的能量柱高度为 0，不再显示一条线。", (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height.min", "底部基线高度", "开启 Idle 基线后生效，支持 0–8 像素。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.height", "最大高度", "任务栏内允许的最大柱体高度。", 12, 40, 1, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.height", "峰值最大高度", "能量达到满量程时允许的最高柱体高度，并非所有柱子的固定高度；超过任务栏可用高度时会自动截断。调整后立即重绘当前频谱。", 12, 40, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.sensitivity", "灵敏度（dB）", "与 AudioLevel 的 Sensitivity 一致，默认 35 dB。", 10, 60, 1, (_, _) => ApplySpectrumSettings()),
             CreateComboRow("spectrum.average", "Filters", "对当前值与延迟帧取平均，减少跳动。", [
                 ("0", "Real-time"),
@@ -235,9 +242,9 @@ public partial class SettingsWindow
         SetToggle("spectrum.fade.idle", settings.FadeOutOnIdle);
         SetToggle("spectrum.idle.visible", settings.ShowIdleBars);
         SetSlider("spectrum.count", settings.BarCount, settings.BarCount.ToString());
-        SetSlider("spectrum.width", settings.BarWidth, $"{settings.BarWidth:0.0}");
-        SetSlider("spectrum.gap", settings.BarGap, $"{settings.BarGap:0.0}");
-        SetSlider("spectrum.height.min", settings.MinHeight, $"{settings.MinHeight:0.0}px");
+        SetSlider("spectrum.width", settings.BarWidth, $"{settings.BarWidth:0.##}");
+        SetSlider("spectrum.gap", settings.BarGap, $"{settings.BarGap:0.##}");
+        SetSlider("spectrum.height.min", settings.MinHeight, $"{settings.MinHeight:0.##}px");
         SetSlider("spectrum.height", settings.MaxHeight, $"{settings.MaxHeight:0}px");
         SetSlider("spectrum.sensitivity", settings.SensitivityDb, $"{settings.SensitivityDb:0} dB");
         SetCombo("spectrum.average", settings.AverageSize.ToString());
@@ -267,9 +274,9 @@ public partial class SettingsWindow
         Control<TextBlock>("spectrum.offset.y.text").Text = $"{GetSlider("spectrum.offset.y"):0}";
         Control<TextBlock>("spectrum.opacity.text").Text = $"{GetSlider("spectrum.opacity"):0}%";
         Control<TextBlock>("spectrum.count.text").Text = $"{(int)GetSlider("spectrum.count")}";
-        Control<TextBlock>("spectrum.width.text").Text = $"{GetSlider("spectrum.width"):0.0}";
-        Control<TextBlock>("spectrum.gap.text").Text = $"{GetSlider("spectrum.gap"):0.0}";
-        Control<TextBlock>("spectrum.height.min.text").Text = $"{GetSlider("spectrum.height.min"):0.0}px";
+        Control<TextBlock>("spectrum.width.text").Text = $"{GetSlider("spectrum.width"):0.##}";
+        Control<TextBlock>("spectrum.gap.text").Text = $"{GetSlider("spectrum.gap"):0.##}";
+        Control<TextBlock>("spectrum.height.min.text").Text = $"{GetSlider("spectrum.height.min"):0.##}px";
         Control<TextBlock>("spectrum.height.text").Text = $"{GetSlider("spectrum.height"):0}px";
         Control<TextBlock>("spectrum.sensitivity.text").Text = $"{GetSlider("spectrum.sensitivity"):0} dB";
 

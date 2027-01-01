@@ -477,9 +477,15 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var release = await _releaseChecker.FetchLatestReleaseAsync();
+        var channels = await _releaseChecker.FetchLatestReleasesAsync();
+        var release = SelectPreferredUpdate(channels);
         if (release is null)
         {
+            if (channels.Any(channel => channel.Release is not null))
+            {
+                _settingsStore.UpdateLocal(c => c with { LastAutomaticUpdateCheckUtc = now });
+            }
+
             return;
         }
 
@@ -499,11 +505,14 @@ public partial class App : System.Windows.Application
         _settingsStore.UpdateLocal(c => c with { LastAutomaticUpdateCheckUtc = now });
         if (decision == UpdateDecision.PromptUser)
         {
-            ShowUpdatePromptWindow(release, isAutomatic: true);
+            ShowUpdatePromptWindow(release, isAutomatic: true, channels);
         }
     }
 
-    public void ShowUpdatePromptWindow(UpdateReleaseInfo release, bool isAutomatic)
+    public void ShowUpdatePromptWindow(
+        UpdateReleaseInfo release,
+        bool isAutomatic,
+        IReadOnlyList<UpdateChannelCheckResult>? channels = null)
     {
         var window = EnsureUpdateWindow();
         if (window is null)
@@ -511,7 +520,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        window.ShowUpdateAvailable(release, isAutomatic);
+        window.ShowUpdateAvailable(release, isAutomatic, channels);
         window.Show();
         window.Activate();
     }
@@ -536,15 +545,27 @@ public partial class App : System.Windows.Application
 
         try
         {
-            var release = await _releaseChecker.FetchLatestReleaseAsync(cts.Token);
+            var channels = await _releaseChecker.FetchLatestReleasesAsync(cts.Token);
             if (!window.IsLoaded)
             {
                 return;
             }
 
+            var release = SelectPreferredUpdate(channels);
+            var knownRelease = release
+                               ?? channels.FirstOrDefault(channel => channel.SourceName == "Gitee" && channel.Release is not null)?.Release
+                               ?? channels.FirstOrDefault(channel => channel.Release is not null)?.Release;
+            if (knownRelease is null)
+            {
+                var details = string.Join("；", channels.Select(channel =>
+                    $"{channel.SourceName}: {channel.ErrorMessage ?? "没有可更新版本"}"));
+                window.ShowFailed("检查更新失败", details, allowRetry: false);
+                return;
+            }
+
             if (release is null)
             {
-                window.ShowFailed("检查更新失败", "无法连接到 Gitee 镜像或 GitHub，请检查网络或手动访问发布页。", allowRetry: false);
+                window.ShowUpToDate(knownRelease, channels);
                 return;
             }
 
@@ -558,11 +579,11 @@ public partial class App : System.Windows.Application
 
             if (decision == UpdateDecision.PromptUser)
             {
-                window.ShowUpdateAvailable(release, isAutomatic: false);
+                window.ShowUpdateAvailable(release, isAutomatic: false, channels);
             }
             else
             {
-                window.ShowUpToDate(release);
+                window.ShowUpToDate(knownRelease, channels);
             }
         }
         catch (OperationCanceledException)
@@ -592,6 +613,16 @@ public partial class App : System.Windows.Application
             onRequestShutdownForRestart: () => Dispatcher.Invoke(Shutdown));
         _updateWindow.Closed += (_, _) => _updateWindow = null;
         return _updateWindow;
+    }
+
+    private static UpdateReleaseInfo? SelectPreferredUpdate(IEnumerable<UpdateChannelCheckResult> channels)
+    {
+        return channels
+            .Where(channel => channel.Release is not null &&
+                              UpdateCheckPolicy.IsNewerVersion(AppMetadata.Version, channel.Release.Version))
+            .OrderBy(channel => channel.SourceName == "Gitee" ? 0 : 1)
+            .Select(channel => channel.Release)
+            .FirstOrDefault();
     }
 
     private void InitializeTrayIcon()

@@ -26,6 +26,11 @@ public sealed record UpdateReleaseInfo(
     string? PrimarySetupChecksumUrl = null,
     string? FallbackSetupChecksumUrl = null);
 
+public sealed record UpdateChannelCheckResult(
+    string SourceName,
+    UpdateReleaseInfo? Release,
+    string? ErrorMessage);
+
 public enum UpdateInstallStage
 {
     Idle,
@@ -87,10 +92,10 @@ public static class UpdateDownloadPlanner
         }
         else
         {
-            AddUnique("Gitee", fallbackUrl);
-            AddUnique("Gitee", synthesizedGiteeUrl);
             AddUnique("GitHub", primaryUrl);
             AddUnique("GitHub", synthesizedGitHubUrl);
+            AddUnique("Gitee", fallbackUrl);
+            AddUnique("Gitee", synthesizedGiteeUrl);
         }
 
         return list;

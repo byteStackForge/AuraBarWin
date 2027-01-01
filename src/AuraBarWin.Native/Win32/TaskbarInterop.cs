@@ -192,6 +192,19 @@ public static class TaskbarInterop
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
+
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int attributeValue, int attributeSize);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool IsZoomed(IntPtr hwnd);
 
     [DllImport("user32.dll")]
@@ -400,6 +413,60 @@ public static class TaskbarInterop
         {
             Marshal.FreeHGlobal(ptr);
         }
+    }
+
+    public static (bool? StartMenuOpen, bool? SearchOpen) GetStartAndSearchVisibility()
+    {
+        var startFound = false;
+        var startVisible = false;
+        var searchFound = false;
+        var searchVisible = false;
+
+        EnumWindows((hwnd, _) =>
+        {
+            var windowClass = GetWindowClassName(hwnd);
+            if (!windowClass.Equals("Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase) &&
+                !windowClass.Equals("ApplicationFrameWindow", StringComparison.OrdinalIgnoreCase) &&
+                !windowClass.Equals("WinUIDesktopWin32WindowClass", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var processName = GetWindowProcessName(hwnd);
+            var isStart = processName.Equals("StartMenuExperienceHost", StringComparison.OrdinalIgnoreCase);
+            var isSearch = processName.Equals("SearchApp", StringComparison.OrdinalIgnoreCase) ||
+                           processName.Equals("SearchUI", StringComparison.OrdinalIgnoreCase) ||
+                           processName.Equals("SearchHost", StringComparison.OrdinalIgnoreCase);
+            if (!isStart && !isSearch)
+            {
+                return true;
+            }
+
+            var visible = IsWindowVisible(hwnd) && !IsCloaked(hwnd);
+            if (isStart)
+            {
+                startFound = true;
+                startVisible |= visible;
+            }
+
+            if (isSearch)
+            {
+                searchFound = true;
+                searchVisible |= visible;
+            }
+
+            return !startVisible || !searchVisible;
+        }, IntPtr.Zero);
+
+        return (
+            startFound ? startVisible : null,
+            searchFound ? searchVisible : null);
+    }
+
+    private static bool IsCloaked(IntPtr hwnd)
+    {
+        const int dwmwaCloaked = 14;
+        return DwmGetWindowAttribute(hwnd, dwmwaCloaked, out var cloaked, sizeof(int)) == 0 && cloaked != 0;
     }
 
     public static IReadOnlyList<IntPtr> EnumerateTaskbarHandles(bool includeSecondary)

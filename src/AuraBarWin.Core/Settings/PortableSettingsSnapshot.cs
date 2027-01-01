@@ -355,6 +355,7 @@ public sealed record PortableSettingsSnapshot
     public bool AutoCheckForUpdates { get; init; } = true;
     public bool DeferUpdatesDuringFullscreen { get; init; } = true;
     public TrayRightClickAction TrayRightClickAction { get; init; } = TrayRightClickAction.OpenSettings;
+    public Dictionary<string, double> SliderSteps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public TaskbarAppearanceSettings TaskbarAppearance { get; init; } = new();
     public ThemeSwitchSettings ThemeSwitch { get; init; } = new();
     public AudioSpectrumSettings AudioSpectrum { get; init; } = new();

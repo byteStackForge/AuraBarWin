@@ -8,40 +8,35 @@ namespace AuraBarWin.Native.Services;
 public sealed class GitHubGiteeReleaseChecker(HttpClient? httpClient = null)
 {
     private readonly HttpClient _httpClient = httpClient ?? CreateDefaultClient();
-    private static readonly TimeSpan StaggerDelay = TimeSpan.FromMilliseconds(1500);
 
     public async Task<UpdateReleaseInfo?> FetchLatestReleaseAsync(CancellationToken cancellationToken = default)
     {
-        using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var giteeTask = TryFetchEndpointAsync(AppMetadata.GiteeLatestReleaseApiUrl, "Gitee", raceCts.Token);
-
-        var headStart = Task.Delay(StaggerDelay, raceCts.Token);
-        var first = await Task.WhenAny(giteeTask, headStart).ConfigureAwait(false);
-        if (first == giteeTask)
+        var giteeResult = await FetchChannelAsync("Gitee", cancellationToken).ConfigureAwait(false);
+        if (giteeResult.Release is not null)
         {
-            var giteeResult = await giteeTask.ConfigureAwait(false);
-            if (giteeResult is not null)
-            {
-                return giteeResult;
-            }
-
-            return await TryFetchEndpointAsync(AppMetadata.GitHubLatestReleaseApiUrl, "GitHub", raceCts.Token).ConfigureAwait(false);
+            return giteeResult.Release;
         }
 
-        var githubTask = TryFetchEndpointAsync(AppMetadata.GitHubLatestReleaseApiUrl, "GitHub", raceCts.Token);
-        var winner = await Task.WhenAny(giteeTask, githubTask).ConfigureAwait(false);
-        var winnerResult = await winner.ConfigureAwait(false);
-        if (winnerResult is not null)
-        {
-            raceCts.Cancel();
-            return winnerResult;
-        }
-
-        var remainingTask = winner == giteeTask ? githubTask : giteeTask;
-        return await remainingTask.ConfigureAwait(false);
+        var githubResult = await FetchChannelAsync("GitHub", cancellationToken).ConfigureAwait(false);
+        return githubResult.Release;
     }
 
-    private async Task<UpdateReleaseInfo?> TryFetchEndpointAsync(string url, string sourceName, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<UpdateChannelCheckResult>> FetchLatestReleasesAsync(CancellationToken cancellationToken = default)
+    {
+        var giteeResult = await FetchChannelAsync("Gitee", cancellationToken).ConfigureAwait(false);
+        var githubResult = await FetchChannelAsync("GitHub", cancellationToken).ConfigureAwait(false);
+        return [giteeResult, githubResult];
+    }
+
+    private Task<UpdateChannelCheckResult> FetchChannelAsync(string sourceName, CancellationToken cancellationToken)
+    {
+        var url = sourceName == "Gitee"
+            ? AppMetadata.GiteeLatestReleaseApiUrl
+            : AppMetadata.GitHubLatestReleaseApiUrl;
+        return TryFetchEndpointAsync(url, sourceName, cancellationToken);
+    }
+
+    private async Task<UpdateChannelCheckResult> TryFetchEndpointAsync(string url, string sourceName, CancellationToken cancellationToken)
     {
         try
         {
@@ -50,7 +45,10 @@ public sealed class GitHubGiteeReleaseChecker(HttpClient? httpClient = null)
             using var response = await _httpClient.GetAsync(url, timeoutCts.Token);
             if (!response.IsSuccessStatusCode)
             {
-                return null;
+                var error = response.StatusCode == System.Net.HttpStatusCode.NotFound && sourceName == "Gitee"
+                    ? "未获取到 Release，仓库可能未公开或接口暂不可用"
+                    : $"接口返回 HTTP {(int)response.StatusCode}";
+                return new UpdateChannelCheckResult(sourceName, null, error);
             }
 
             var payload = await response.Content.ReadAsStringAsync(timeoutCts.Token);
@@ -60,7 +58,7 @@ public sealed class GitHubGiteeReleaseChecker(HttpClient? httpClient = null)
             var tag = root.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() : null;
             if (string.IsNullOrWhiteSpace(tag))
             {
-                return null;
+                return new UpdateChannelCheckResult(sourceName, null, "Release 中缺少版本号");
             }
 
             var title = root.TryGetProperty("name", out var nameProp) ? nameProp.GetString() ?? tag : tag;
@@ -87,25 +85,38 @@ public sealed class GitHubGiteeReleaseChecker(HttpClient? httpClient = null)
                         continue;
                     }
 
-                    if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && primaryPortableUrl is null)
+                    if (name.StartsWith("AuraBarWin-", StringComparison.OrdinalIgnoreCase) &&
+                        name.EndsWith("-Portable-win-x64.zip", StringComparison.OrdinalIgnoreCase) &&
+                        primaryPortableUrl is null)
                     {
                         portableAssetName = name;
                         primaryPortableUrl = dlUrl;
                     }
-                    else if (name.EndsWith(".zip.sha256", StringComparison.OrdinalIgnoreCase) && primaryPortableChecksumUrl is null)
+                    else if (name.StartsWith("AuraBarWin-", StringComparison.OrdinalIgnoreCase) &&
+                             name.EndsWith("-Portable-win-x64.zip.sha256", StringComparison.OrdinalIgnoreCase) &&
+                             primaryPortableChecksumUrl is null)
                     {
                         primaryPortableChecksumUrl = dlUrl;
                     }
-                    else if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && primarySetupUrl is null)
+                    else if (name.StartsWith("AuraBarWin-", StringComparison.OrdinalIgnoreCase) &&
+                             name.EndsWith("-Setup-win-x64.exe", StringComparison.OrdinalIgnoreCase) &&
+                             primarySetupUrl is null)
                     {
                         setupAssetName = name;
                         primarySetupUrl = dlUrl;
                     }
-                    else if (name.EndsWith(".exe.sha256", StringComparison.OrdinalIgnoreCase) && primarySetupChecksumUrl is null)
+                    else if (name.StartsWith("AuraBarWin-", StringComparison.OrdinalIgnoreCase) &&
+                             name.EndsWith("-Setup-win-x64.exe.sha256", StringComparison.OrdinalIgnoreCase) &&
+                             primarySetupChecksumUrl is null)
                     {
                         primarySetupChecksumUrl = dlUrl;
                     }
                 }
+            }
+
+            if (portableAssetName is null && setupAssetName is null)
+            {
+                return new UpdateChannelCheckResult(sourceName, null, $"v{UpdateCheckPolicy.NormalizeVersion(tag)} 没有可用的 Windows 更新包");
             }
 
             var fallbackPortableUrl = BuildMirrorUrl(sourceName, tag, portableAssetName);
@@ -113,7 +124,7 @@ public sealed class GitHubGiteeReleaseChecker(HttpClient? httpClient = null)
             var fallbackSetupUrl = BuildMirrorUrl(sourceName, tag, setupAssetName);
             var fallbackSetupChecksumUrl = BuildMirrorUrl(sourceName, tag, setupAssetName is null ? null : $"{setupAssetName}.sha256");
 
-            return new UpdateReleaseInfo(
+            var release = new UpdateReleaseInfo(
                 Version: UpdateCheckPolicy.NormalizeVersion(tag),
                 TagName: tag,
                 Title: title,
@@ -130,10 +141,15 @@ public sealed class GitHubGiteeReleaseChecker(HttpClient? httpClient = null)
                 FallbackSetupUrl: fallbackSetupUrl,
                 PrimarySetupChecksumUrl: primarySetupChecksumUrl,
                 FallbackSetupChecksumUrl: fallbackSetupChecksumUrl);
+            return new UpdateChannelCheckResult(sourceName, release, null);
         }
-        catch
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return null;
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new UpdateChannelCheckResult(sourceName, null, $"连接失败：{ex.Message}");
         }
     }
 

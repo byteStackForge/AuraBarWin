@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media.Animation;
 using AuraBarWin.Core;
 using AuraBarWin.Core.Updates;
@@ -23,6 +24,7 @@ public partial class UpdateWindow : Window
     private readonly Action _onRequestShutdownForRestart;
     private readonly UpdateOperationLifetime _operations = new();
     private UpdateReleaseInfo? _release;
+    private IReadOnlyList<UpdateChannelCheckResult> _channels = Array.Empty<UpdateChannelCheckResult>();
     private bool _isAutomaticPrompt;
     private UpdateDialogPhase _phase;
 
@@ -41,10 +43,13 @@ public partial class UpdateWindow : Window
     {
         _operations.BeginChecking(checkCts);
         _phase = UpdateDialogPhase.Checking;
+        _release = null;
+        _channels = Array.Empty<UpdateChannelCheckResult>();
 
         TitleText.Text = "正在检查更新…";
         SubtitleText.Text = "正在优先连接 Gitee 镜像（超时自动切换 GitHub）";
         SourceBadgeBorder.Visibility = Visibility.Collapsed;
+        ChannelSection.Visibility = Visibility.Collapsed;
         ReleaseNotesCard.Visibility = Visibility.Collapsed;
         ProgressSection.Visibility = Visibility.Visible;
         DownloadProgressBar.IsIndeterminate = true;
@@ -52,9 +57,10 @@ public partial class UpdateWindow : Window
         PlayPhaseTransition();
     }
 
-    public void ShowUpToDate(UpdateReleaseInfo? release)
+    public void ShowUpToDate(UpdateReleaseInfo? release, IReadOnlyList<UpdateChannelCheckResult>? channels = null)
     {
         _release = release;
+        _channels = channels ?? Array.Empty<UpdateChannelCheckResult>();
         _phase = UpdateDialogPhase.UpToDate;
 
         var sourceLabel = release?.SourceName == "Gitee" ? "Gitee 镜像" : "GitHub";
@@ -64,27 +70,25 @@ public partial class UpdateWindow : Window
             : $"当前版本 v{AppMetadata.Version} 已是最新（{sourceLabel} 最新版本：v{release.Version}）。";
         SourceBadgeBorder.Visibility = release is null ? Visibility.Collapsed : Visibility.Visible;
         SourceBadgeText.Text = sourceLabel;
+        RenderChannels(selectedSourceName: null);
         ReleaseNotesCard.Visibility = Visibility.Collapsed;
         ProgressSection.Visibility = Visibility.Collapsed;
         SetVisibleFooter(UpToDateFooter);
         PlayPhaseTransition();
     }
 
-    public void ShowUpdateAvailable(UpdateReleaseInfo release, bool isAutomatic)
+    public void ShowUpdateAvailable(
+        UpdateReleaseInfo release,
+        bool isAutomatic,
+        IReadOnlyList<UpdateChannelCheckResult>? channels = null)
     {
         _release = release;
+        _channels = channels ?? Array.Empty<UpdateChannelCheckResult>();
         _isAutomaticPrompt = isAutomatic;
         _phase = UpdateDialogPhase.UpdateAvailable;
+        RenderChannels(release.SourceName);
+        RenderSelectedRelease();
 
-        var sourceLabel = release.SourceName == "Gitee" ? "Gitee 镜像" : "GitHub";
-        TitleText.Text = $"发现新版本 v{release.Version}";
-        SubtitleText.Text = $"当前 v{AppMetadata.Version} → 最新 v{release.Version} · 来源：{sourceLabel}";
-        SourceBadgeBorder.Visibility = Visibility.Visible;
-        SourceBadgeText.Text = sourceLabel;
-        ReleaseNotesText.Text = string.IsNullOrWhiteSpace(release.ReleaseNotes)
-            ? "点击「立即更新」后将在应用内自动下载、校验 SHA-256、解压替换并重启应用。"
-            : release.ReleaseNotes.Trim();
-        ReleaseNotesCard.Visibility = Visibility.Visible;
         ProgressSection.Visibility = Visibility.Collapsed;
         SkipVersionButton.Visibility = isAutomatic ? Visibility.Visible : Visibility.Collapsed;
         ViewReleaseButton.Visibility = isAutomatic ? Visibility.Collapsed : Visibility.Visible;
@@ -100,11 +104,110 @@ public partial class UpdateWindow : Window
         _phase = UpdateDialogPhase.Failed;
         TitleText.Text = title;
         SubtitleText.Text = message;
+        ChannelSection.IsHitTestVisible = true;
         ReleaseNotesCard.Visibility = Visibility.Collapsed;
         ProgressSection.Visibility = Visibility.Collapsed;
         RetryButton.Visibility = allowRetry && _release is not null ? Visibility.Visible : Visibility.Collapsed;
         SetVisibleFooter(FailedFooter);
         PlayPhaseTransition();
+    }
+
+    private void RenderSelectedRelease()
+    {
+        if (_release is null)
+        {
+            return;
+        }
+
+        var sourceLabel = _release.SourceName == "Gitee" ? "Gitee 镜像" : "GitHub";
+        TitleText.Text = $"发现新版本 v{_release.Version}";
+        SubtitleText.Text = $"当前 v{AppMetadata.Version} → 最新 v{_release.Version} · 下载通道：{sourceLabel}";
+        SourceBadgeBorder.Visibility = Visibility.Visible;
+        SourceBadgeText.Text = sourceLabel;
+        ReleaseNotesText.Text = string.IsNullOrWhiteSpace(_release.ReleaseNotes)
+            ? "点击「立即更新」后将在应用内自动下载、校验 SHA-256、安装并重启应用。"
+            : _release.ReleaseNotes.Trim();
+        ReleaseNotesCard.Visibility = Visibility.Visible;
+    }
+
+    private void RenderChannels(string? selectedSourceName)
+    {
+        ChannelSection.IsHitTestVisible = true;
+        ChannelSection.Visibility = _channels.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_channels.Count == 0)
+        {
+            return;
+        }
+
+        var gitee = _channels.FirstOrDefault(channel => channel.SourceName == "Gitee")
+                    ?? new UpdateChannelCheckResult("Gitee", null, "没有返回检查结果");
+        var github = _channels.FirstOrDefault(channel => channel.SourceName == "GitHub")
+                     ?? new UpdateChannelCheckResult("GitHub", null, "没有返回检查结果");
+        ConfigureChannel(GiteeChannelRadio, GiteeChannelStatusText, gitee);
+        ConfigureChannel(GitHubChannelRadio, GitHubChannelStatusText, github);
+
+        var selected = new[] { gitee, github }.FirstOrDefault(channel =>
+                           channel.SourceName == selectedSourceName && IsSelectable(channel))
+                       ?? new[] { gitee, github }.FirstOrDefault(IsSelectable);
+        GiteeChannelRadio.IsChecked = selected?.SourceName == "Gitee";
+        GitHubChannelRadio.IsChecked = selected?.SourceName == "GitHub";
+        if (selected?.Release is not null)
+        {
+            _release = selected.Release;
+        }
+    }
+
+    private static void ConfigureChannel(
+        RadioButton radio,
+        TextBlock statusText,
+        UpdateChannelCheckResult channel)
+    {
+        radio.Tag = channel;
+        radio.IsEnabled = IsSelectable(channel);
+        statusText.Text = GetChannelStatus(channel);
+        radio.ToolTip = statusText.Text;
+    }
+
+    private static bool IsSelectable(UpdateChannelCheckResult channel)
+    {
+        return channel.Release is not null &&
+               UpdateCheckPolicy.IsNewerVersion(AppMetadata.Version, channel.Release.Version);
+    }
+
+    private static string GetChannelStatus(UpdateChannelCheckResult channel)
+    {
+        if (channel.Release is null)
+        {
+            return string.IsNullOrWhiteSpace(channel.ErrorMessage) ? "没有可更新版本" : channel.ErrorMessage;
+        }
+
+        return IsSelectable(channel)
+            ? $"可更新至 v{channel.Release.Version}"
+            : $"当前已是最新 v{channel.Release.Version}";
+    }
+
+    private void ChannelRadio_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { Tag: UpdateChannelCheckResult channel } ||
+            channel.Release is null ||
+            !IsSelectable(channel))
+        {
+            return;
+        }
+
+        if (_phase == UpdateDialogPhase.Failed)
+        {
+            ShowUpdateAvailable(channel.Release, _isAutomaticPrompt, _channels);
+            return;
+        }
+
+        if (_phase != UpdateDialogPhase.UpdateAvailable)
+        {
+            return;
+        }
+
+        _release = channel.Release;
+        RenderSelectedRelease();
     }
 
     private async void UpdateNowButton_Click(object sender, RoutedEventArgs e)
@@ -151,10 +254,11 @@ public partial class UpdateWindow : Window
 
         _phase = UpdateDialogPhase.Installing;
         UpdateNowButton.IsEnabled = false;
+        ChannelSection.IsHitTestVisible = false;
         var installCts = _operations.BeginInstalling();
 
         TitleText.Text = $"正在更新 {AppMetadata.AppName} 到 v{_release.Version}";
-        SubtitleText.Text = "正在连接 Gitee 镜像准备下载…";
+        SubtitleText.Text = $"正在连接 {_release.SourceName} 准备下载…";
         ReleaseNotesCard.Visibility = Visibility.Collapsed;
         ProgressSection.Visibility = Visibility.Visible;
         DownloadProgressBar.IsIndeterminate = true;
@@ -195,7 +299,7 @@ public partial class UpdateWindow : Window
         {
             if (_release is not null && IsLoaded)
             {
-                ShowUpdateAvailable(_release, _isAutomaticPrompt);
+                ShowUpdateAvailable(_release, _isAutomaticPrompt, _channels);
             }
         }
         catch (Exception ex)

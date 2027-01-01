@@ -120,7 +120,7 @@ public partial class SettingsWindow
         return page;
     }
 
-    private DockPanel CreateTimeRow(string keyPrefix, string title, string description)
+    private Border CreateTimeRow(string keyPrefix, string title, string description)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var host = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -142,10 +142,10 @@ public partial class SettingsWindow
         DockPanel.SetDock(host, Dock.Right);
         row.Children.Add(host);
         row.Children.Add(CreateLabel(title, description));
-        return row;
+        return CreateSettingRow(row);
     }
 
-    private DockPanel CreateBlockedProcessRow()
+    private Border CreateBlockedProcessRow()
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var host = new StackPanel { Orientation = Orientation.Horizontal };
@@ -170,7 +170,7 @@ public partial class SettingsWindow
         DockPanel.SetDock(host, Dock.Right);
         row.Children.Add(host);
         row.Children.Add(CreateLabel("指定进程运行时不切换", "可一次选择多个程序，也可手动输入进程名并用英文逗号分隔。"));
-        return row;
+        return CreateSettingRow(row);
     }
 
     private void ApplyLocationPreset()
@@ -211,7 +211,7 @@ public partial class SettingsWindow
         }
     }
 
-    private DockPanel CreateWallpaperRow(string key, string title, bool isLight)
+    private Border CreateWallpaperRow(string key, string title, bool isLight)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var host = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
@@ -234,7 +234,7 @@ public partial class SettingsWindow
         host.Children.Add(browse);
         row.Children.Add(host);
         row.Children.Add(CreateLabel(title, isLight ? "切换到浅色主题时应用。" : "切换到深色主题时应用。"));
-        return row;
+        return CreateSettingRow(row);
     }
 
     private void SyncThemeControls()
@@ -365,7 +365,7 @@ public partial class SettingsWindow
             : fallback;
     }
 
-    private DockPanel CreateThemeFileRow(string key, string title, bool isLight)
+    private Border CreateThemeFileRow(string key, string title, bool isLight)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var host = new StackPanel { Orientation = Orientation.Horizontal };
@@ -385,6 +385,6 @@ public partial class SettingsWindow
         host.Children.Add(browse);
         row.Children.Add(host);
         row.Children.Add(CreateLabel(title, isLight ? "切换到浅色主题时静默应用。" : "切换到深色主题时静默应用。"));
-        return row;
+        return CreateSettingRow(row);
     }
 }

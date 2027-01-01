@@ -13,6 +13,7 @@ public sealed class SettingsTransferAndProfileTests
         {
             Language = AppLanguage.English,
             AutoCheckForUpdates = false,
+            SliderSteps = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { ["spectrum.width"] = 0.25 },
             AudioSpectrum = new AudioSpectrumSettings { BarCount = 96, UseGradient = true, SensitivityDb = 42, FftBufferSize = 16384 },
             MonitorBar = new TaskbarMonitorBarSettings { ShowNetworkGraph = true, SpeedDigits = 5 },
         };
@@ -23,6 +24,7 @@ public sealed class SettingsTransferAndProfileTests
         Assert.Equal(SettingsTransferDocument.CurrentSchemaVersion, imported.SchemaVersion);
         Assert.Equal(AppLanguage.English, imported.Preferences.Language);
         Assert.False(imported.Preferences.AutoCheckForUpdates);
+        Assert.Equal(0.25, imported.Preferences.SliderSteps["spectrum.width"]);
         Assert.Equal(96, imported.Preferences.AudioSpectrum.BarCount);
         Assert.True(imported.Preferences.AudioSpectrum.UseGradient);
         Assert.Equal(42, imported.Preferences.AudioSpectrum.SensitivityDb);

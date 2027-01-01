@@ -50,6 +50,7 @@ public sealed class Win10SystemOptimizerService
             "disable-fade-effects" => string.Equals(ReadCUString(@"Control Panel\Desktop\WindowMetrics", "MinAnimate", "1"), "0", StringComparison.Ordinal),
             "show-taskbar-seconds" => ReadCUDword(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowSecondsInSystemClock", 0) == 1,
             "unlock-netplwiz-autologon" => ReadLMDword(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device", "DevicePasswordLessBuildVersion", 2) == 0,
+            "disable-windows-update" => IsServiceDisabled("wuauserv") && ReadLMDword(@"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoUpdate", 0) == 1,
             "disable-firewall-profiles" => IsFirewallOff(),
             _ => false,
         };
@@ -88,6 +89,7 @@ public sealed class Win10SystemOptimizerService
                 "disable-fade-effects" => WriteCUStringResult(@"Control Panel\Desktop\WindowMetrics", "MinAnimate", enableOptimization ? "0" : "1"),
                 "show-taskbar-seconds" => ApplyTaskbarClockSeconds(enableOptimization),
                 "unlock-netplwiz-autologon" => WriteLMDwordResult(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device", "DevicePasswordLessBuildVersion", enableOptimization ? 0 : 2),
+                "disable-windows-update" => ApplyWindowsUpdatePolicy(enableOptimization),
                 "disable-firewall-profiles" => RunResult("netsh", $"advfirewall set allprofiles state {(enableOptimization ? "off" : "on")}"),
                 _ => new TweakOperationResult(false, "未实现的优化项。"),
             };
@@ -202,6 +204,25 @@ public sealed class Win10SystemOptimizerService
         return svcResult.Success
             ? new TweakOperationResult(true, disable ? "已禁用 SysMain 并关闭注册表预取（重启生效）。" : "已恢复 SysMain 与默认预取设置。")
             : svcResult;
+    }
+
+    private static TweakOperationResult ApplyWindowsUpdatePolicy(bool disable)
+    {
+        WriteLMDword(
+            @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
+            "NoAutoUpdate",
+            disable ? 1 : 0);
+        var serviceResult = ConfigureService("wuauserv", disable ? "disabled" : "demand", stopWhenDisabled: disable);
+        if (!serviceResult.Success)
+        {
+            return serviceResult;
+        }
+
+        return new TweakOperationResult(
+            true,
+            disable
+                ? "已禁用 Windows Update 服务并关闭自动更新策略。恢复系统更新时请关闭此开关。"
+                : "已恢复 Windows Update 服务与自动更新策略。");
     }
 
     private static TweakOperationResult ConfigureService(string serviceName, string startMode, bool stopWhenDisabled)

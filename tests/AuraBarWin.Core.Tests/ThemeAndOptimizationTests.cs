@@ -43,6 +43,24 @@ public sealed class ThemeAndOptimizationTests
         Assert.Contains("enable-ssd-trim", ids);
         Assert.Contains("unlock-netplwiz-autologon", ids);
         Assert.Contains("show-taskbar-seconds", ids);
+        Assert.Contains("disable-windows-update", ids);
+        Assert.False(SystemTweakCatalog.AllTweaks.Single(item => item.Id == "disable-windows-update").IsRecommended);
+        Assert.True(SystemTweakCatalog.AllTweaks.Single(item => item.Id == "disable-windows-update").CautionWarning);
+        Assert.All(SystemTweakCatalog.AllTweaks, item => Assert.False(string.IsNullOrWhiteSpace(item.SystemDetailsZh)));
+
+        var recommended = SystemTweakCatalog.AllTweaks.Where(item => item.IsRecommended).Select(item => item.Id).ToHashSet();
+        var expected = new HashSet<string>
+        {
+            "disable-defrag-task",
+            "enable-ssd-trim",
+            "disable-hibernation",
+            "enable-fast-startup",
+            "disable-onedrive",
+            "fast-shutdown",
+            "show-taskbar-seconds",
+            "unlock-netplwiz-autologon",
+        };
+        Assert.Equal(expected, recommended);
     }
 
     [Fact]

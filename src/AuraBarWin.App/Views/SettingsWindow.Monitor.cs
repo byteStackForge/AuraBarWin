@@ -183,7 +183,7 @@ public partial class SettingsWindow
         SetToggle("monitor.horizontal", settings.HorizontalArrangement);
         SetSlider("monitor.interval", settings.SamplingIntervalMs, $"{settings.SamplingIntervalMs}ms");
         SetText("monitor.fontfamily", settings.FontFamily);
-        SetSlider("monitor.fontsize", settings.FontSize, $"{settings.FontSize:0.0}");
+        SetSlider("monitor.fontsize", settings.FontSize, $"{settings.FontSize:0.##}");
         SetText("monitor.textcolor", settings.TextColorHex);
         SetText("monitor.textcolor.light", settings.LightTextColorHex);
         SetText("monitor.background", settings.BackgroundColorHex);
@@ -193,7 +193,7 @@ public partial class SettingsWindow
         SetToggle("monitor.autotheme", settings.AutoAdaptWindowsTheme);
         SetToggle("monitor.itemcolors", settings.SpecifyEachItemColor);
         SetSlider("monitor.itemspacing", settings.ItemSpacing, $"{settings.ItemSpacing:0}px");
-        SetSlider("monitor.verticalspacing", settings.VerticalSpacing, $"{settings.VerticalSpacing:0.0}px");
+        SetSlider("monitor.verticalspacing", settings.VerticalSpacing, $"{settings.VerticalSpacing:0.##}px");
         SetSlider("monitor.offset.left", settings.WindowOffsetLeft, $"{settings.WindowOffsetLeft:0}px");
         SetSlider("monitor.offset.top", settings.WindowOffsetTop, $"{settings.WindowOffsetTop:0}px");
         SetToggle("monitor.rightalign", settings.RightAlignValues);
@@ -244,9 +244,9 @@ public partial class SettingsWindow
 
         var current = _store.Portable.MonitorBar;
         Control<TextBlock>("monitor.interval.text").Text = $"{(int)GetSlider("monitor.interval")}ms";
-        Control<TextBlock>("monitor.fontsize.text").Text = $"{GetSlider("monitor.fontsize"):0.0}";
+        Control<TextBlock>("monitor.fontsize.text").Text = $"{GetSlider("monitor.fontsize"):0.##}";
         Control<TextBlock>("monitor.itemspacing.text").Text = $"{GetSlider("monitor.itemspacing"):0}px";
-        Control<TextBlock>("monitor.verticalspacing.text").Text = $"{GetSlider("monitor.verticalspacing"):0.0}px";
+        Control<TextBlock>("monitor.verticalspacing.text").Text = $"{GetSlider("monitor.verticalspacing"):0.##}px";
         Control<TextBlock>("monitor.offset.left.text").Text = $"{GetSlider("monitor.offset.left"):0}px";
         Control<TextBlock>("monitor.offset.top.text").Text = $"{GetSlider("monitor.offset.top"):0}px";
         Control<TextBlock>("monitor.speeddigits.text").Text = ((int)GetSlider("monitor.speeddigits")).ToString();

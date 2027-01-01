@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using AuraBarWin.Core;
+using AuraBarWin.Core.Optimization;
 
 namespace AuraBarWin.App.Views;
 
@@ -8,10 +10,12 @@ public partial class SettingsWindow
 {
     private TextBox? _autoLogonUserBox;
     private PasswordBox? _autoLogonPasswordBox;
+    private SelectableHoverPopup? _activeTweakPopup;
 
     private UIElement BuildOptimizationPage()
     {
         var page = CreatePage();
+        Deactivated += (_, _) => _activeTweakPopup?.Close();
         var adminCard = CreateCard();
         var adminStack = (StackPanel)adminCard.Child;
         var adminRow = new DockPanel();
@@ -31,19 +35,19 @@ public partial class SettingsWindow
         var toolsCard = CreateCard(CreateNote("装机常用工具：永久激活检查、开机自动登录和 Windows.old 清理。"));
         var toolsStack = (StackPanel)toolsCard.Child;
         var buttons = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var activation = CreateButton("检查 Win10 是否永久激活", (_, _) => CheckActivation());
+        var activation = CreateButton("检查永久激活", (_, _) => CheckActivation());
         activation.Margin = new Thickness(0, 0, 8, 6);
-        var netplwiz = CreateButton("打开自动登录向导", (_, _) => _optimizerService.LaunchNetplwiz());
+        var netplwiz = CreateButton("自动登录向导", (_, _) => _optimizerService.LaunchNetplwiz());
         netplwiz.Margin = new Thickness(0, 0, 8, 6);
-        var guide = CreateButton("查看原帖优化说明", (_, _) => OpenUrl("https://bbs.pcbeta.com/viewthread-1656891-1-3.html"));
+        var guide = CreateButton("查看原帖说明", (_, _) => OpenUrl("https://bbs.pcbeta.com/viewthread-1656891-1-3.html"));
         guide.Margin = new Thickness(0, 0, 8, 6);
-        var restartExplorer = CreateButton("重启 Windows 资源管理器", (_, _) => RestartWindowsExplorer());
+        var restartExplorer = CreateButton("重启资源管理器", (_, _) => RestartWindowsExplorer());
         restartExplorer.Margin = new Thickness(0, 0, 8, 6);
         buttons.Children.Add(activation);
         buttons.Children.Add(netplwiz);
         buttons.Children.Add(guide);
         buttons.Children.Add(restartExplorer);
-        buttons.Children.Add(CreateButton("C 盘磁盘清理 / Windows.old", (_, _) => _optimizerService.LaunchDiskCleanup()));
+        buttons.Children.Add(CreateButton("清理 C 盘 / Windows.old", (_, _) => _optimizerService.LaunchDiskCleanup()));
         toolsStack.Children.Add(buttons);
 
         _autoLogonUserBox = new TextBox { Width = 145, Margin = new Thickness(0, 0, 8, 6), Text = Environment.UserName, ToolTip = "Windows 用户名" };
@@ -59,15 +63,31 @@ public partial class SettingsWindow
         toolsStack.Children.Add(logonRow);
         page.Children.Add(toolsCard);
 
-        var tweaksCard = CreateCard(CreateNote("Win10 与 SSD 优化开关清单"));
-        ((StackPanel)tweaksCard.Child).Children.Add(Register("optimizer.tweaks.host", new StackPanel()));
-        page.Children.Add(tweaksCard);
+        page.Children.Add(CreateCard(
+            new TextBlock
+            {
+                Text = $"建议开启 · {SystemTweakCatalog.AllTweaks.Count(item => item.IsRecommended)} 项",
+                FontSize = 13.5,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 0, 8),
+            },
+            Register("optimizer.tweaks.recommended.host", new StackPanel())));
+        page.Children.Add(CreateCard(
+            new TextBlock
+            {
+                Text = $"按需调整 · {SystemTweakCatalog.AllTweaks.Count(item => !item.IsRecommended)} 项",
+                FontSize = 13.5,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 0, 8),
+            },
+            CreateNote("这些项目更依赖个人使用习惯；悬停可查看副作用、系统位置和手动操作。"),
+            Register("optimizer.tweaks.optional.host", new StackPanel())));
         return page;
     }
 
     private void RenderSystemTweaks()
     {
-        if (!_controls.ContainsKey("optimizer.tweaks.host"))
+        if (!_controls.ContainsKey("optimizer.tweaks.recommended.host"))
         {
             return;
         }
@@ -78,11 +98,30 @@ public partial class SettingsWindow
             : "当前权限：标准用户（部分优化需提权）";
         Control<Button>("optimizer.restart").Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
 
-        var host = Control<StackPanel>("optimizer.tweaks.host");
+        _activeTweakPopup?.Close();
+        var states = _optimizerService.InspectAll();
+        RenderSystemTweakGroup("optimizer.tweaks.recommended.host", states.Where(state => state.Definition.IsRecommended));
+        RenderSystemTweakGroup("optimizer.tweaks.optional.host", states.Where(state => !state.Definition.IsRecommended));
+    }
+
+    private void RenderSystemTweakGroup(string hostKey, IEnumerable<SystemTweakState> states)
+    {
+        var host = Control<StackPanel>(hostKey);
         host.Children.Clear();
-        foreach (var state in _optimizerService.InspectAll())
+        var items = states.ToList();
+        for (var index = 0; index < items.Count; index++)
         {
-            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 10) };
+            var state = items[index];
+            var rowBorder = new Border
+            {
+                Padding = new Thickness(9, 7, 9, 7),
+                CornerRadius = new CornerRadius(6),
+                Background = Brushes.Transparent,
+            };
+            rowBorder.MouseEnter += (_, _) => rowBorder.Background = (Brush)FindResource("SidebarHoverBrush");
+            rowBorder.MouseLeave += (_, _) => rowBorder.Background = Brushes.Transparent;
+
+            var row = new DockPanel();
             var toggle = new CheckBox
             {
                 IsChecked = state.IsOptimized,
@@ -112,11 +151,64 @@ public partial class SettingsWindow
                 }
             };
             row.Children.Add(toggle);
-            row.Children.Add(CreateLabel(
-                state.Definition.TitleZh + (state.Definition.RequiresAdmin ? " [需管理员]" : string.Empty),
-                state.Definition.DescriptionZh));
-            host.Children.Add(row);
+            row.Children.Add(CreateSystemTweakLabel(state.Definition));
+            rowBorder.Child = row;
+
+            var details = $"{state.Definition.TitleZh}\n\n{state.Definition.DescriptionZh}\n\n—— 系统位置与手动操作 ——\n{state.Definition.SystemDetailsZh.Trim()}";
+            var popup = new SelectableHoverPopup(rowBorder, details);
+            popup.Opening += opened =>
+            {
+                if (!ReferenceEquals(_activeTweakPopup, opened))
+                {
+                    _activeTweakPopup?.Close();
+                }
+
+                _activeTweakPopup = opened;
+            };
+            host.Children.Add(rowBorder);
+            if (index < items.Count - 1)
+            {
+                host.Children.Add(new Border
+                {
+                    Height = 1,
+                    Margin = new Thickness(9, 1, 9, 1),
+                    Background = (Brush)FindResource("DividerBrush"),
+                });
+            }
         }
+    }
+
+    private static StackPanel CreateSystemTweakLabel(SystemTweakDefinition definition)
+    {
+        var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        var titleLine = new StackPanel { Orientation = Orientation.Horizontal };
+        titleLine.Children.Add(new TextBlock
+        {
+            Text = definition.TitleZh,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (definition.RequiresAdmin)
+        {
+            titleLine.Children.Add(new Border
+            {
+                Margin = new Thickness(7, 0, 0, 0),
+                Padding = new Thickness(5, 1, 5, 1),
+                CornerRadius = new CornerRadius(4),
+                Background = (Brush)System.Windows.Application.Current.FindResource("PillBackgroundBrush"),
+                Child = new TextBlock
+                {
+                    Text = "需管理员",
+                    FontSize = 10,
+                    FontWeight = FontWeights.Normal,
+                    Foreground = (Brush)System.Windows.Application.Current.FindResource("SecondaryTextBrush"),
+                },
+            });
+        }
+
+        label.Children.Add(titleLine);
+        return label;
     }
 
     private void RestartAsAdministrator()

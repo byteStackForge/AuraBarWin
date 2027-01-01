@@ -47,3 +47,53 @@ Name: "{autodesktop}\AuraBarWin"; Filename: "{app}\AuraBarWin.exe"; Tasks: deskt
 
 [Run]
 Filename: "{app}\AuraBarWin.exe"; Description: "{cm:LaunchProgram,AuraBarWin}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function StopAuraBarWin(const Force: Boolean): Integer;
+var
+  Parameters: String;
+  ResultCode: Integer;
+begin
+  Parameters := '/IM AuraBarWin.exe /T';
+  if Force then
+    Parameters := Parameters + ' /F';
+
+  if Exec(ExpandConstant('{sys}\taskkill.exe'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := ResultCode
+  else
+    Result := -1;
+end;
+
+function StopAuraBarWinAsAdministrator: Integer;
+var
+  ResultCode: Integer;
+begin
+  if ShellExec('runas', ExpandConstant('{sys}\taskkill.exe'), '/IM AuraBarWin.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := ResultCode
+  else
+    Result := -1;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  StopResult: Integer;
+begin
+  Result := '';
+  StopResult := StopAuraBarWin(False);
+  if StopResult = 128 then
+    Exit;
+
+  Sleep(1500);
+  StopResult := StopAuraBarWin(True);
+  if StopResult = 0 then
+    Sleep(500)
+  else if StopResult <> 128 then
+  begin
+    MsgBox('AuraBarWin 可能正在以管理员身份运行。接下来会弹出 Windows 权限请求，用于关闭旧程序并继续安装。', mbInformation, MB_OK);
+    StopResult := StopAuraBarWinAsAdministrator();
+    if StopResult = 0 then
+      Sleep(500)
+    else if StopResult <> 128 then
+      Result := '需要管理员权限才能关闭正在运行的 AuraBarWin。请允许 Windows 权限请求，或取消安装后右键安装包，选择“以管理员身份运行”。';
+  end;
+end;

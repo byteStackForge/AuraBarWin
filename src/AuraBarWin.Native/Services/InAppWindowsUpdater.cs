@@ -54,10 +54,16 @@ public sealed class InAppWindowsUpdater(HttpClient? httpClient = null)
 
         var downloaded = false;
         string? lastError = null;
+        var attemptedChannels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (channelName, url) in candidates)
         {
-            progress?.Report(new UpdateProgressReport(UpdateInstallStage.Downloading, 0.02, $"正在从 {channelName} 下载更新包..."));
-            var (ok, err) = await TryDownloadFileAsync(url, assetPath, channelName, progress, cancellationToken).ConfigureAwait(false);
+            var usingFallback = attemptedChannels.Count > 0 && !attemptedChannels.Contains(channelName);
+            attemptedChannels.Add(channelName);
+            progress?.Report(new UpdateProgressReport(
+                UpdateInstallStage.Downloading,
+                0.02,
+                usingFallback ? $"上一通道下载失败，正在使用 {channelName} 兜底..." : $"正在从 {channelName} 下载更新包..."));
+            var (ok, err) = await TryDownloadFileAsync(url, assetPath, channelName, usingFallback, progress, cancellationToken).ConfigureAwait(false);
             if (ok)
             {
                 downloaded = true;
@@ -161,12 +167,8 @@ public sealed class InAppWindowsUpdater(HttpClient? httpClient = null)
     private async Task<string?> TryFetchExpectedChecksumAsync(UpdateReleaseInfo release, bool useSetupInstaller, CancellationToken cancellationToken)
     {
         string?[] urls = useSetupInstaller
-            ? (release.SourceName == "Gitee"
-                ? [release.PrimarySetupChecksumUrl, release.FallbackSetupChecksumUrl]
-                : [release.FallbackSetupChecksumUrl, release.PrimarySetupChecksumUrl])
-            : (release.SourceName == "Gitee"
-                ? [release.PrimaryPortableChecksumUrl, release.FallbackPortableChecksumUrl]
-                : [release.FallbackPortableChecksumUrl, release.PrimaryPortableChecksumUrl]);
+            ? [release.PrimarySetupChecksumUrl, release.FallbackSetupChecksumUrl]
+            : [release.PrimaryPortableChecksumUrl, release.FallbackPortableChecksumUrl];
         foreach (var url in urls)
         {
             if (string.IsNullOrWhiteSpace(url))
@@ -197,6 +199,7 @@ public sealed class InAppWindowsUpdater(HttpClient? httpClient = null)
         string url,
         string destinationPath,
         string channelName,
+        bool usingFallback,
         IProgress<UpdateProgressReport>? progress,
         CancellationToken cancellationToken)
     {
@@ -227,7 +230,9 @@ public sealed class InAppWindowsUpdater(HttpClient? httpClient = null)
                     progress?.Report(new UpdateProgressReport(
                         UpdateInstallStage.Downloading,
                         fraction,
-                        $"正在从 {channelName} 下载 ({mbDone:0.0} / {mbTotal:0.0} MB)..."));
+                        usingFallback
+                            ? $"正在通过 {channelName} 兜底下载 ({mbDone:0.0} / {mbTotal:0.0} MB)..."
+                            : $"正在从 {channelName} 下载 ({mbDone:0.0} / {mbTotal:0.0} MB)..."));
                 }
             }
 
