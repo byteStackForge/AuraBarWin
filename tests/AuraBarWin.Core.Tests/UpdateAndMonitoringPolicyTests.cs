@@ -83,6 +83,35 @@ public sealed class UpdateAndMonitoringPolicyTests
     }
 
     [Fact]
+    public void UpdateOperationLifetime_StartsInstallingAfterCheckingSourceIsDisposed()
+    {
+        var lifetime = new UpdateOperationLifetime();
+        var checking = new CancellationTokenSource();
+        lifetime.BeginChecking(checking);
+        checking.Dispose();
+
+        var installing = lifetime.BeginInstalling();
+
+        Assert.False(installing.IsCancellationRequested);
+        lifetime.CompleteInstalling(installing);
+    }
+
+    [Fact]
+    public void UpdateOperationLifetime_DetachesCheckingSourceAfterManualCheckCompletes()
+    {
+        var lifetime = new UpdateOperationLifetime();
+        var checking = new CancellationTokenSource();
+        lifetime.BeginChecking(checking);
+        lifetime.CompleteChecking(checking);
+        checking.Dispose();
+
+        var installing = lifetime.BeginInstalling();
+
+        Assert.False(installing.IsCancellationRequested);
+        lifetime.CompleteInstalling(installing);
+    }
+
+    [Fact]
     public void MonitoringThresholdAndOnDemandTier_WorkAsExpected()
     {
         var rule = new ThresholdRule { Enabled = true, WarningThreshold = 75, CriticalThreshold = 85 };

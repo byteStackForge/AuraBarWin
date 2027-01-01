@@ -527,6 +527,10 @@ public partial class App : System.Windows.Application
         catch (OperationCanceledException)
         {
         }
+        finally
+        {
+            window.CompleteChecking(cts);
+        }
     }
 
     private UpdateWindow? EnsureUpdateWindow()

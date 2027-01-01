@@ -21,9 +21,9 @@ public partial class UpdateWindow : Window
     private readonly InAppWindowsUpdater _updater;
     private readonly Action<string> _onSkipVersion;
     private readonly Action _onRequestShutdownForRestart;
+    private readonly UpdateOperationLifetime _operations = new();
     private UpdateReleaseInfo? _release;
     private bool _isAutomaticPrompt;
-    private CancellationTokenSource? _activeCts;
     private UpdateDialogPhase _phase;
 
     public UpdateWindow(
@@ -39,8 +39,7 @@ public partial class UpdateWindow : Window
 
     public void ShowChecking(CancellationTokenSource checkCts)
     {
-        _activeCts?.Cancel();
-        _activeCts = checkCts;
+        _operations.BeginChecking(checkCts);
         _phase = UpdateDialogPhase.Checking;
 
         TitleText.Text = "正在检查更新…";
@@ -108,14 +107,33 @@ public partial class UpdateWindow : Window
         PlayPhaseTransition();
     }
 
-    private void UpdateNowButton_Click(object sender, RoutedEventArgs e)
+    private async void UpdateNowButton_Click(object sender, RoutedEventArgs e)
     {
-        _ = StartInstallingAsync();
+        try
+        {
+            await StartInstallingAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowFailed("无法启动更新", $"更新启动失败：{ex.Message}", allowRetry: true);
+        }
     }
 
-    private void RetryButton_Click(object sender, RoutedEventArgs e)
+    private async void RetryButton_Click(object sender, RoutedEventArgs e)
     {
-        _ = StartInstallingAsync();
+        try
+        {
+            await StartInstallingAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowFailed("无法启动更新", $"更新启动失败：{ex.Message}", allowRetry: true);
+        }
+    }
+
+    public void CompleteChecking(CancellationTokenSource checkCts)
+    {
+        _operations.CompleteChecking(checkCts);
     }
 
     private async Task StartInstallingAsync()
@@ -133,8 +151,7 @@ public partial class UpdateWindow : Window
 
         _phase = UpdateDialogPhase.Installing;
         UpdateNowButton.IsEnabled = false;
-        _activeCts?.Cancel();
-        _activeCts = new CancellationTokenSource();
+        var installCts = _operations.BeginInstalling();
 
         TitleText.Text = $"正在更新 {AppMetadata.AppName} 到 v{_release.Version}";
         SubtitleText.Text = "正在连接 Gitee 镜像准备下载…";
@@ -165,7 +182,7 @@ public partial class UpdateWindow : Window
 
         try
         {
-            var (success, error) = await _updater.DownloadAndStageUpdateAsync(_release, exePath, progress, _activeCts.Token);
+            var (success, error) = await _updater.DownloadAndStageUpdateAsync(_release, exePath, progress, installCts.Token);
             if (success)
             {
                 _onRequestShutdownForRestart();
@@ -187,8 +204,7 @@ public partial class UpdateWindow : Window
         }
         finally
         {
-            _activeCts?.Dispose();
-            _activeCts = null;
+            _operations.CompleteInstalling(installCts);
         }
     }
 
@@ -236,13 +252,13 @@ public partial class UpdateWindow : Window
 
     private void CancelCheckingButton_Click(object sender, RoutedEventArgs e)
     {
-        _activeCts?.Cancel();
+        _operations.CancelActive();
         Close();
     }
 
     private void CancelInstallButton_Click(object sender, RoutedEventArgs e)
     {
-        _activeCts?.Cancel();
+        _operations.CancelActive();
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
@@ -255,7 +271,7 @@ public partial class UpdateWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _activeCts?.Cancel();
+        _operations.CancelActive();
         base.OnClosed(e);
     }
 }
