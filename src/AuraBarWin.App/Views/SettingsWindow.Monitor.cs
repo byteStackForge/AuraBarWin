@@ -25,6 +25,8 @@ public partial class SettingsWindow
         ("CpuFrequency", "CPU 频率"),
         ("TodayTraffic", "今日已用流量"),
         ("BatteryPercentage", "电池电量"),
+        ("SystemVolume", "系统音量"),
+        ("BluetoothBattery", "蓝牙设备电量"),
     ];
 
     private static readonly (string Tag, string Text)[] GraphOverrideOptions =
@@ -37,6 +39,7 @@ public partial class SettingsWindow
     private string? _diskSensorChoicesSignature;
     private string? _cpuSensorChoicesSignature;
     private string? _networkChoicesSignature;
+    private string? _bluetoothChoicesSignature;
     private string? _selectedMonitorColumnId;
     private bool _selectedMonitorCellTopRow = true;
 
@@ -51,19 +54,30 @@ public partial class SettingsWindow
             CreateSliderRow("monitor.offset.left", "窗口左侧偏移", "相对自动位置的 DIP 偏移。", -300, 300, 1, (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.offset.top", "窗口顶部偏移", "相对任务栏顶部的 DIP 偏移。", -20, 20, 1, (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.horizontal", "水平排列", "开启后每项单行横排；关闭后按列双行排列。", (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.interval", "监控时间间隔", "200–30000 毫秒，默认 1000 毫秒。", 200, 30000, 100, (_, _) => ApplyMonitorSettings())));
+            CreateSliderRow("monitor.interval", "监控时间间隔", "200–30000 毫秒，默认 1000 毫秒。低于 500 毫秒会高频轮询底层硬件传感器，显著增加 CPU 占用。", 200, 30000, 100, (_, _) => ApplyMonitorSettings(), perfHint: "过短耗 CPU")));
 
         page.Children.Add(CreateCard(
             CreateNote("颜色和字体：标签与数值分开绘制，数据刷新不会改变区域宽度。"),
             CreateFontRow("monitor.fontfamily", "字体", "从系统已安装字体中选择，也可手动填写字体名称。", (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.fontsize", "字体大小", "6–32。", 6, 32, 0.5, (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.fontweight", "字体粗细", "调整任务栏监控文字的字重（如常规、半粗、粗体），自动重新测量列宽避免文字裁切。", [
+                ("Light", "细体"),
+                ("Normal", "常规"),
+                ("Medium", "中等"),
+                ("SemiBold", "半粗"),
+                ("Bold", "粗体"),
+            ], (_, _) => ApplyMonitorSettings()),
             CreateColorRow("monitor.textcolor", "深色主题文本颜色", "点击选择颜色，左侧色块显示当前预览。", (_, _) => ApplyMonitorSettings()),
             CreateColorRow("monitor.textcolor.light", "浅色主题文本颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
             CreateColorRow("monitor.background", "深色主题背景颜色", "关闭背景透明时生效。", (_, _) => ApplyMonitorSettings()),
             CreateColorRow("monitor.background.light", "浅色主题背景颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.background.transparent", "背景透明", "推荐在透明任务栏上开启。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.background.taskbar", "根据任务栏颜色自动设置背景色", "优先于手动背景颜色。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.autotheme", "自动适应 Windows 深色/浅色主题", "分别使用两套文本和背景颜色。", (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.themefollow", "深浅主题跟随方式", "与「自动暗模式」保持对应：可选择关闭（固定使用深色主题配色）、跟随 Windows 模式（任务栏/开始菜单）或跟随应用模式（应用窗口）。", [
+                ("Disabled", "关闭（固定深色配色）"),
+                ("FollowWindowsMode", "跟随 Windows 模式"),
+                ("FollowAppMode", "跟随应用模式"),
+            ], (_, _) => ApplyMonitorSettings(), 200),
             CreateToggleRow("monitor.itemcolors", "指定每个项目的颜色", "在下方显示项目中分别设置标签和数值颜色。", (_, _) => { ApplyMonitorSettings(); RenderMonitorColumns(); }),
             CreateSliderRow("monitor.itemspacing", "项目间距", "列与列之间的像素间距。", 0, 100, 1, (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.verticalspacing", "垂直间距", "双行之间的额外像素间距。", 0, 30, 0.5, (_, _) => ApplyMonitorSettings()),
@@ -102,12 +116,18 @@ public partial class SettingsWindow
                 ("false", "KB"),
                 ("true", "MB"),
             ], (_, _) => ApplyMonitorSettings(), 100),
-            CreateColorRow("monitor.graph.color", "占用图颜色", "点击选择颜色；已有 ARGB 颜色会保留透明度。", (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.graph.color", "占用图默认颜色", "常规负载下的柱状或曲线填充颜色；透明度由下方「占用图不透明度」统一控制。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.graph.opacity", "占用图不透明度", "控制资源占用图填充颜色的不透明度（0%–100%，默认 40%）。", 0, 100, 5, (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.graph.accent", "跟随 Windows 主题颜色", "使用系统强调色绘制占用图。", (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.graph.type", "占用图类型", string.Empty, [
+            CreateToggleRow("monitor.graph.threshold.enabled", "启用占用图阈值变色", "开启后，当某项占用百分比达到警告或高负载阈值时，该项占用图自动切换对应颜色。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.graph.threshold.warning", "警告阈值（%）", "达到此占比时占用图切换为警告颜色，默认 60%。", 10, 99, 5, (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.graph.threshold.warningcolor", "警告区间颜色", "占比介于警告阈值与高负载阈值之间时使用的填充颜色。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.graph.threshold.critical", "高负载阈值（%）", "达到此占比时占用图切换为高负载颜色，默认 85%。", 15, 100, 5, (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.graph.threshold.criticalcolor", "高负载区间颜色", "占比达到高负载阈值及以上时使用的填充颜色。", (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.graph.type", "占用图类型", "填充柱状图占用最低；横向滚动图会逐帧重绘历史曲线，略微增加 CPU 与内存开销。", [
                 ("Bar", "填充柱状图"),
                 ("Scrolling", "横向滚动图"),
-            ], (_, _) => ApplyMonitorSettings())));
+            ], (_, _) => ApplyMonitorSettings(), perfHint: "滚动图略耗性能")));
 
         var sensorRestartButton = CreateButton("以管理员权限重启并读取温度", (_, _) => RestartAsAdministrator(), primary: true);
         sensorRestartButton.HorizontalAlignment = HorizontalAlignment.Left;
@@ -116,10 +136,10 @@ public partial class SettingsWindow
             CreateNote("硬件监控自动启动。温度来源取决于主板和传感器驱动；部分设备需要管理员权限。"),
             Register("monitor.sensor.status", CreateNote("正在等待硬件传感器采样...")),
             Register("monitor.sensor.restart", sensorRestartButton),
-            CreateToggleRow("monitor.cpu", "监控 CPU", "CPU 占用、温度和频率。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.gpu", "监控显卡", "显卡占用和温度。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.storage", "监控硬盘", "硬盘活动和温度。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.motherboard", "监控主板", "主板和超级 IO 温度。", (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.cpu", "监控 CPU", "CPU 占用、温度和频率；启用底层硬件传感器轮询会带来一定内存与采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
+            CreateToggleRow("monitor.gpu", "监控显卡", "显卡占用和温度；不需要显卡温度时关闭可降低采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
+            CreateToggleRow("monitor.storage", "监控硬盘", "硬盘活动和温度；不需要硬盘温度时关闭可降低采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
+            CreateToggleRow("monitor.motherboard", "监控主板", "主板和超级 IO 温度；不需要主板温度时关闭可降低采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
             CreateComboRow("monitor.disk", "选择监控的硬盘", "传感器列表在采样后自动刷新。", [("", "自动选择")], (_, _) => ApplyMonitorSettings(), 250),
             CreateComboRow("monitor.cputemp", "选择 CPU 温度", "支持核心平均温度、封装温度和独立核心传感器。", [("Core Average", "自动（核心平均）")], (_, _) => ApplyMonitorSettings(), 250),
             CreateComboRow("monitor.cpumethod", "CPU 使用率获取方式", "性能计数器不可用时自动回退到 CPU 时间。", [
@@ -146,8 +166,11 @@ public partial class SettingsWindow
             CreateToggleRow("monitor.alert.motherboard", "主板温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
             CreateTextRow("monitor.alert.motherboard.value", "主板温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100)));
 
-        var columnsCard = CreateCard(CreateNote("显示项目：点击一列进行编辑，右侧按钮调整顺序；高级样式默认收起。"));
+        var columnsCard = CreateCard(CreateNote("显示项目：点击一列进行编辑，支持添加/删除自定义列（含系统音量与蓝牙设备电量）；右侧按钮调整顺序或删除。"));
         var columnsStack = (StackPanel)columnsCard.Child;
+        var columnToolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var addColumnButton = CreateButton("+ 添加自定义列", (_, _) => AddCustomMonitorColumn(), primary: true);
+        addColumnButton.Margin = new Thickness(0, 0, 8, 4);
         var resetButton = CreateButton("恢复默认显示项目", (_, _) =>
         {
             _store.UpdatePortable(current => current with
@@ -156,7 +179,10 @@ public partial class SettingsWindow
             });
             RenderMonitorColumns();
         });
-        columnsStack.Children.Add(resetButton);
+        resetButton.Margin = new Thickness(0, 0, 0, 4);
+        columnToolbar.Children.Add(addColumnButton);
+        columnToolbar.Children.Add(resetButton);
+        columnsStack.Children.Add(columnToolbar);
         columnsStack.Children.Add(Register("monitor.columns.host", new StackPanel()));
         page.Children.Insert(1, columnsCard);
         return page;
@@ -172,13 +198,14 @@ public partial class SettingsWindow
         SetSlider("monitor.interval", settings.SamplingIntervalMs, $"{settings.SamplingIntervalMs}ms");
         SetText("monitor.fontfamily", settings.FontFamily);
         SetSlider("monitor.fontsize", settings.FontSize, $"{settings.FontSize:0.##}");
+        SetCombo("monitor.fontweight", settings.FontWeight.ToString());
         SetText("monitor.textcolor", settings.TextColorHex);
         SetText("monitor.textcolor.light", settings.LightTextColorHex);
         SetText("monitor.background", settings.BackgroundColorHex);
         SetText("monitor.background.light", settings.LightBackgroundColorHex);
         SetToggle("monitor.background.transparent", settings.BackgroundTransparent);
         SetToggle("monitor.background.taskbar", settings.AutoSetBackgroundFromTaskbar);
-        SetToggle("monitor.autotheme", settings.AutoAdaptWindowsTheme);
+        SetCombo("monitor.themefollow", settings.ResolveThemeFollowMode().ToString());
         SetToggle("monitor.itemcolors", settings.SpecifyEachItemColor);
         SetSlider("monitor.itemspacing", settings.ItemSpacing, $"{settings.ItemSpacing:0}px");
         SetSlider("monitor.verticalspacing", settings.VerticalSpacing, $"{settings.VerticalSpacing:0.##}px");
@@ -200,8 +227,15 @@ public partial class SettingsWindow
         SetText("monitor.graph.network.max", settings.NetworkGraphMaxValue.ToString());
         SetCombo("monitor.graph.network.unit", settings.NetworkGraphMaxValueInMb.ToString().ToLowerInvariant());
         SetText("monitor.graph.color", settings.GraphColorHex);
+        SetSlider("monitor.graph.opacity", settings.GraphOpacityPercent, $"{settings.GraphOpacityPercent}%");
         SetToggle("monitor.graph.accent", settings.GraphFollowSystemAccent);
+        SetToggle("monitor.graph.threshold.enabled", settings.GraphThresholdColorEnabled);
+        SetSlider("monitor.graph.threshold.warning", settings.GraphWarningThreshold, $"{settings.GraphWarningThreshold:0}%");
+        SetText("monitor.graph.threshold.warningcolor", settings.GraphWarningColorHex);
+        SetSlider("monitor.graph.threshold.critical", settings.GraphCriticalThreshold, $"{settings.GraphCriticalThreshold:0}%");
+        SetText("monitor.graph.threshold.criticalcolor", settings.GraphCriticalColorHex);
         SetCombo("monitor.graph.type", settings.GraphType.ToString());
+        UpdateMonitorGraphThresholdState();
         SetToggle("monitor.cpu", settings.MonitorCpu);
         SetToggle("monitor.gpu", settings.MonitorGpu);
         SetToggle("monitor.storage", settings.MonitorStorage);
@@ -231,8 +265,12 @@ public partial class SettingsWindow
         }
 
         var current = _store.Portable.MonitorBar;
+        var themeFollowMode = Enum.Parse<MonitorThemeFollowMode>(GetCombo("monitor.themefollow") ?? current.ResolveThemeFollowMode().ToString());
         Control<TextBlock>("monitor.interval.text").Text = $"{(int)GetSlider("monitor.interval")}ms";
         Control<TextBlock>("monitor.fontsize.text").Text = $"{GetSlider("monitor.fontsize"):0.##}";
+        Control<TextBlock>("monitor.graph.opacity.text").Text = $"{(int)GetSlider("monitor.graph.opacity")}%";
+        Control<TextBlock>("monitor.graph.threshold.warning.text").Text = $"{GetSlider("monitor.graph.threshold.warning"):0}%";
+        Control<TextBlock>("monitor.graph.threshold.critical.text").Text = $"{GetSlider("monitor.graph.threshold.critical"):0}%";
         Control<TextBlock>("monitor.itemspacing.text").Text = $"{GetSlider("monitor.itemspacing"):0}px";
         Control<TextBlock>("monitor.verticalspacing.text").Text = $"{GetSlider("monitor.verticalspacing"):0.##}px";
         Control<TextBlock>("monitor.offset.left.text").Text = $"{GetSlider("monitor.offset.left"):0}px";
@@ -252,13 +290,15 @@ public partial class SettingsWindow
                 SamplingIntervalMs = (int)GetSlider("monitor.interval"),
                 FontFamily = GetText("monitor.fontfamily"),
                 FontSize = GetSlider("monitor.fontsize"),
+                FontWeight = Enum.Parse<MonitorFontWeight>(GetCombo("monitor.fontweight") ?? current.FontWeight.ToString()),
                 TextColorHex = GetText("monitor.textcolor"),
                 LightTextColorHex = GetText("monitor.textcolor.light"),
                 BackgroundColorHex = GetText("monitor.background"),
                 LightBackgroundColorHex = GetText("monitor.background.light"),
                 BackgroundTransparent = GetToggle("monitor.background.transparent"),
                 AutoSetBackgroundFromTaskbar = GetToggle("monitor.background.taskbar"),
-                AutoAdaptWindowsTheme = GetToggle("monitor.autotheme"),
+                AutoAdaptWindowsTheme = themeFollowMode != MonitorThemeFollowMode.Disabled,
+                ThemeFollowMode = themeFollowMode,
                 SpecifyEachItemColor = GetToggle("monitor.itemcolors"),
                 ItemSpacing = GetSlider("monitor.itemspacing"),
                 VerticalSpacing = GetSlider("monitor.verticalspacing"),
@@ -280,7 +320,13 @@ public partial class SettingsWindow
                 NetworkGraphMaxValue = Math.Max(1, ParseInt(GetText("monitor.graph.network.max"), current.NetworkGraphMaxValue)),
                 NetworkGraphMaxValueInMb = GetCombo("monitor.graph.network.unit") == "true",
                 GraphColorHex = GetText("monitor.graph.color"),
+                GraphOpacityPercent = (int)GetSlider("monitor.graph.opacity"),
                 GraphFollowSystemAccent = GetToggle("monitor.graph.accent"),
+                GraphThresholdColorEnabled = GetToggle("monitor.graph.threshold.enabled"),
+                GraphWarningThreshold = GetSlider("monitor.graph.threshold.warning"),
+                GraphWarningColorHex = GetText("monitor.graph.threshold.warningcolor"),
+                GraphCriticalThreshold = GetSlider("monitor.graph.threshold.critical"),
+                GraphCriticalColorHex = GetText("monitor.graph.threshold.criticalcolor"),
                 GraphType = Enum.Parse<MonitorGraphType>(GetCombo("monitor.graph.type") ?? current.GraphType.ToString()),
                 MonitorCpu = GetToggle("monitor.cpu"),
                 MonitorGpu = GetToggle("monitor.gpu"),
@@ -304,6 +350,32 @@ public partial class SettingsWindow
                 MotherboardTempAlertThreshold = ParseInt(GetText("monitor.alert.motherboard.value"), current.MotherboardTempAlertThreshold),
             },
         });
+        UpdateMonitorGraphThresholdState();
+    }
+
+    private void UpdateMonitorGraphThresholdState()
+    {
+        var enabled = GetToggle("monitor.graph.threshold.enabled");
+        foreach (var sliderKey in new[] { "monitor.graph.threshold.warning", "monitor.graph.threshold.critical" })
+        {
+            Control<Slider>(sliderKey).IsEnabled = enabled;
+            Control<TextBlock>($"{sliderKey}.text").IsEnabled = enabled;
+            if (_controls.TryGetValue($"{sliderKey}.step", out var stepBox))
+            {
+                stepBox.IsEnabled = enabled;
+            }
+        }
+
+        foreach (var colorKey in new[] { "monitor.graph.threshold.warningcolor", "monitor.graph.threshold.criticalcolor" })
+        {
+            var colorBox = Control<TextBox>(colorKey);
+            colorBox.IsEnabled = enabled;
+            if (colorBox.Parent is FrameworkElement colorHost)
+            {
+                colorHost.IsEnabled = enabled;
+                colorHost.Opacity = enabled ? 1.0 : 0.45;
+            }
+        }
     }
 
     private void RefreshSensorChoices(HardwareSnapshot? snapshot = null)
@@ -338,6 +410,17 @@ public partial class SettingsWindow
         {
             RenderNetworkChoices(snapshot.AvailableNetworkInterfaces);
             _networkChoicesSignature = networkSignature;
+        }
+
+        var bluetoothSignature = string.Join("\n", snapshot.BluetoothDevices.Select(device => $"{device.DeviceId}|{device.Name}"));
+        if (bluetoothSignature != _bluetoothChoicesSignature)
+        {
+            _bluetoothChoicesSignature = bluetoothSignature;
+            if (_store.Portable.MonitorBar.Columns.Any(column =>
+                    column.TopRow.Kind == MetricKind.BluetoothBattery || column.BottomRow.Kind == MetricKind.BluetoothBattery))
+            {
+                RenderMonitorColumns();
+            }
         }
     }
 
@@ -451,6 +534,7 @@ public partial class SettingsWindow
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var selector = new RadioButton
             {
@@ -485,6 +569,16 @@ public partial class SettingsWindow
             moveDown.IsEnabled = columnIndex < columns.Count - 1;
             Grid.SetColumn(moveDown, 2);
             row.Children.Add(moveDown);
+
+            var deleteButton = CreateButton("删除", (_, _) => RemoveMonitorColumn(column.ColumnId));
+            deleteButton.Content = "×";
+            deleteButton.ToolTip = "删除此列";
+            deleteButton.Width = 34;
+            deleteButton.Padding = new Thickness(4, 3, 4, 3);
+            deleteButton.Margin = new Thickness(4, 5, 0, 5);
+            deleteButton.IsEnabled = columns.Count > 1;
+            Grid.SetColumn(deleteButton, 3);
+            row.Children.Add(deleteButton);
             list.Children.Add(row);
         }
 
@@ -575,6 +669,11 @@ public partial class SettingsWindow
         panel.Children.Add(firstRow);
         panel.Children.Add(CreateCellTextEditor("显示文本 / 图标标签", config.Label, value => UpdateMonitorCell(columnId, topRow, cell => cell with { Label = value })));
 
+        if (config.Kind == MetricKind.BluetoothBattery)
+        {
+            panel.Children.Add(CreateBluetoothDeviceSelector(config.DeviceId, value => UpdateMonitorCell(columnId, topRow, cell => cell with { DeviceId = value })));
+        }
+
         var advancedPanel = new StackPanel();
         if (_store.Portable.MonitorBar.SpecifyEachItemColor)
         {
@@ -603,6 +702,71 @@ public partial class SettingsWindow
         row.Children.Add(box);
         row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
         return row;
+    }
+
+    private UIElement CreateBluetoothDeviceSelector(string selectedDeviceId, Action<string> apply)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var combo = new ComboBox { Width = 220, VerticalAlignment = VerticalAlignment.Center };
+        combo.Items.Add(new ComboBoxItem { Tag = string.Empty, Content = "自动选择首个蓝牙设备" });
+        var devices = _snapshotProvider().BluetoothDevices;
+        foreach (var device in devices)
+        {
+            combo.Items.Add(new ComboBoxItem { Tag = device.DeviceId, Content = $"{device.Name}（{device.BatteryPercent}%）" });
+        }
+
+        if (!string.IsNullOrWhiteSpace(selectedDeviceId) &&
+            devices.All(device => !string.Equals(device.DeviceId, selectedDeviceId, StringComparison.OrdinalIgnoreCase)))
+        {
+            combo.Items.Add(new ComboBoxItem { Tag = selectedDeviceId, Content = "已保存设备（未连接）" });
+        }
+
+        SelectComboByTag(combo, selectedDeviceId);
+        combo.SelectionChanged += (_, _) => apply(SelectedTag(combo) ?? string.Empty);
+        DockPanel.SetDock(combo, Dock.Right);
+        row.Children.Add(combo);
+        row.Children.Add(new TextBlock
+        {
+            Text = "蓝牙设备",
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "自动读取 Windows 蓝牙电量接口（经典蓝牙 / 低功耗蓝牙 BLE）；2.4GHz 接收器设备可按具体型号进一步适配。",
+        });
+        return row;
+    }
+
+    private void AddCustomMonitorColumn()
+    {
+        var newId = $"custom-{Guid.NewGuid():N}"[..15];
+        _store.UpdatePortable(current =>
+        {
+            var columns = current.MonitorBar.Columns.ToList();
+            columns.Add(new MonitorColumnConfig
+            {
+                ColumnId = newId,
+                TopRow = new MonitorCellConfig { Kind = MetricKind.BluetoothBattery, Label = "蓝牙:", Visible = true },
+                BottomRow = new MonitorCellConfig { Kind = MetricKind.SystemVolume, Label = "音量:", Visible = true },
+            });
+            return current with { MonitorBar = current.MonitorBar with { Columns = columns } };
+        });
+        _selectedMonitorColumnId = newId;
+        _selectedMonitorCellTopRow = true;
+        RenderMonitorColumns();
+    }
+
+    private void RemoveMonitorColumn(string columnId)
+    {
+        _store.UpdatePortable(current =>
+        {
+            var columns = current.MonitorBar.Columns.ToList();
+            if (columns.Count <= 1)
+            {
+                return current;
+            }
+
+            columns.RemoveAll(column => column.ColumnId == columnId);
+            return current with { MonitorBar = current.MonitorBar with { Columns = columns } };
+        });
+        RenderMonitorColumns();
     }
 
     private UIElement CreateCellColorEditor(string title, string value, Action<string> apply)

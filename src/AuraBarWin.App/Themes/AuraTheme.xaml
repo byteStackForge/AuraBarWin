@@ -51,6 +51,9 @@
             <Trigger Property="IsKeyboardFocused" Value="True">
               <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}"/>
             </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45"/>
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -173,6 +176,9 @@
             <Trigger Property="IsKeyboardFocusWithin" Value="True">
               <Setter TargetName="FocusBorder" Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
               <Setter TargetName="FocusBorder" Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.4"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

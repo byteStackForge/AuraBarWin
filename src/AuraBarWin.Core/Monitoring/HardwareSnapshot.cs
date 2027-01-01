@@ -21,6 +21,9 @@ public sealed record HardwareSnapshot
     public double? DiskTemperatureC { get; init; }
     public double? CpuFrequencyGHz { get; init; }
     public double? BatteryPercent { get; init; }
+    public double? SystemVolumePercent { get; init; }
+    public bool SystemVolumeMuted { get; init; }
+    public IReadOnlyList<BluetoothBatterySample> BluetoothDevices { get; init; } = [];
     public double TodayUploadBytes { get; init; }
     public double TodayDownloadBytes { get; init; }
     public string LocalIpAddress { get; init; } = "--";
@@ -33,11 +36,19 @@ public sealed record HardwareSnapshot
 
     public (string Text, double? NumericValue) FormatMetric(MetricKind kind, TaskbarMonitorBarSettings? settings = null)
     {
+        return FormatMetric(kind, settings, deviceId: null);
+    }
+
+    public (string Text, double? NumericValue) FormatMetric(MonitorCellConfig cell, TaskbarMonitorBarSettings? settings = null)
+    {
+        return FormatMetric(cell.Kind, settings, cell.DeviceId);
+    }
+
+    private (string Text, double? NumericValue) FormatMetric(MetricKind kind, TaskbarMonitorBarSettings? settings, string? deviceId)
+    {
         settings ??= new TaskbarMonitorBarSettings();
         var unitSpace = settings.SeparateValueAndUnitWithSpace ? " " : string.Empty;
         var percentSuffix = settings.HidePercentSign ? string.Empty : $"{unitSpace}%";
-        var speedUnit = settings.SpeedUnit;
-        var speedScale = settings.SpeedScale;
         var totalSpeed = UploadBytesPerSec + DownloadBytesPerSec;
 
         return kind switch
@@ -56,6 +67,8 @@ public sealed record HardwareSnapshot
             MetricKind.CpuFrequency => (FormatFrequency(CpuFrequencyGHz, unitSpace), CpuFrequencyGHz),
             MetricKind.TodayTraffic => (ByteRateFormatter.FormatDataSize(TodayUploadBytes + TodayDownloadBytes, unitSpace), TodayUploadBytes + TodayDownloadBytes),
             MetricKind.BatteryPercentage => BatteryPercent.HasValue ? (FormatUsage(BatteryPercent.Value, percentSuffix), BatteryPercent) : ("AC", null),
+            MetricKind.SystemVolume => FormatSystemVolume(percentSuffix),
+            MetricKind.BluetoothBattery => FormatBluetoothBattery(deviceId, percentSuffix),
             _ => ("--", null),
         };
     }
@@ -90,7 +103,7 @@ public sealed record HardwareSnapshot
                 ByteRateFormatter.FormatDataSize(TotalMemoryBytes > 0 ? TotalMemoryBytes : 16.0 * 1024 * 1024 * 1024, unitSpace),
             MetricKind.MemoryUsage when settings.MemoryDisplay == MemoryDisplayMode.Available =>
                 ByteRateFormatter.FormatDataSize(TotalMemoryBytes > 0 ? TotalMemoryBytes : 16.0 * 1024 * 1024 * 1024, unitSpace),
-            MetricKind.CpuUsage or MetricKind.GpuUsage or MetricKind.MemoryUsage or MetricKind.DiskUsage or MetricKind.BatteryPercentage => $"100{percentSuffix}",
+            MetricKind.CpuUsage or MetricKind.GpuUsage or MetricKind.MemoryUsage or MetricKind.DiskUsage or MetricKind.BatteryPercentage or MetricKind.SystemVolume or MetricKind.BluetoothBattery => $"100{percentSuffix}",
             MetricKind.CpuTemperature or MetricKind.GpuTemperature or MetricKind.MotherboardTemperature or MetricKind.DiskTemperature => $"99{unitSpace}°C",
             MetricKind.CpuFrequency => $"9.99{unitSpace}GHz",
             MetricKind.TodayTraffic => $"999.99{unitSpace}MB",
@@ -99,6 +112,16 @@ public sealed record HardwareSnapshot
     }
 
     public double? GetGraphPercent(MetricKind kind, TaskbarMonitorBarSettings settings)
+    {
+        return GetGraphPercent(kind, settings, deviceId: null);
+    }
+
+    public double? GetGraphPercent(MonitorCellConfig cell, TaskbarMonitorBarSettings settings)
+    {
+        return GetGraphPercent(cell.Kind, settings, cell.DeviceId);
+    }
+
+    private double? GetGraphPercent(MetricKind kind, TaskbarMonitorBarSettings settings, string? deviceId)
     {
         if (kind is MetricKind.NetworkUpload or MetricKind.NetworkDownload or MetricKind.NetworkTotal)
         {
@@ -124,9 +147,48 @@ public sealed record HardwareSnapshot
             MetricKind.MotherboardTemperature => MotherboardTemperatureC,
             MetricKind.DiskTemperature => DiskTemperatureC,
             MetricKind.BatteryPercentage => BatteryPercent,
+            MetricKind.SystemVolume => SystemVolumeMuted ? 0 : SystemVolumePercent,
+            MetricKind.BluetoothBattery => ResolveBluetoothBattery(deviceId),
             _ => null,
         };
         return valuePercent.HasValue ? Math.Clamp(valuePercent.Value, 0, 100) : null;
+    }
+
+    private (string Text, double? NumericValue) FormatSystemVolume(string percentSuffix)
+    {
+        if (SystemVolumeMuted)
+        {
+            return ("静音", 0);
+        }
+
+        return SystemVolumePercent.HasValue
+            ? (FormatUsage(SystemVolumePercent.Value, percentSuffix), SystemVolumePercent)
+            : ($"--{percentSuffix}", null);
+    }
+
+    private (string Text, double? NumericValue) FormatBluetoothBattery(string? deviceId, string percentSuffix)
+    {
+        var percent = ResolveBluetoothBattery(deviceId);
+        return percent.HasValue
+            ? (FormatUsage(percent.Value, percentSuffix), percent)
+            : ($"--{percentSuffix}", null);
+    }
+
+    private double? ResolveBluetoothBattery(string? deviceId)
+    {
+        if (BluetoothDevices.Count == 0)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(deviceId))
+        {
+            var exact = BluetoothDevices.FirstOrDefault(device =>
+                string.Equals(device.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase));
+            return exact?.BatteryPercent;
+        }
+
+        return BluetoothDevices[0].BatteryPercent;
     }
 
     public (string Text, double? NumericValue) FormatMetric(MetricKind kind) => FormatMetric(kind, null);

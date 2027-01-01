@@ -43,7 +43,7 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateToggleRow("taskbar.enabled", "启用透明任务栏", "完全复刻 TranslucentTB 的动态状态、颜色和透明度。", (_, _) => ApplyTaskbarSettings()),
             CreateDivider(),
-            CreateComboRow("taskbar.normal.mode", "常规状态样式", "桌面没有最大化窗口、开始菜单或搜索界面时生效。", AccentModeOptions, (_, _) => ApplyTaskbarSettings()),
+            CreateComboRow("taskbar.normal.mode", "常规状态样式", "桌面没有最大化窗口、开始菜单或搜索界面时生效。选择「模糊」或「亚克力」时由系统合成高斯模糊，会轻微增加显卡合成开销。", AccentModeOptions, (_, _) => ApplyTaskbarSettings()),
             CreateColorRow("taskbar.normal.color", "常规状态颜色", "点击选择颜色，高级用户也可直接输入 RGB 代码。", (_, _) => ApplyTaskbarSettings()),
             CreateSliderRow("taskbar.normal.opacity", "常规状态不透明度", "0 为完全透明，255 为完全不透明。", 0, 255, 1, (_, _) => ApplyTaskbarSettings())));
 
@@ -149,11 +149,11 @@ public partial class SettingsWindow
     {
         var page = CreatePage();
         page.Children.Add(CreateCard(
-            CreateToggleRow("spectrum.enabled", "启用音频频谱", "实时采集系统播放音频并在任务栏绘制频谱柱，默认 120 根。", (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.enabled", "启用音频频谱", "实时采集系统播放音频并以 60fps 在任务栏绘制频谱柱，默认 120 根。持续运行会占用一定 CPU，建议保持开启「静音时淡出并休眠」。", (_, _) => ApplySpectrumSettings(), perfHint: "60fps 绘制"),
             CreateDivider(),
             CreateSliderRow("spectrum.opacity", "整体不透明度", "控制频谱柱和峰值帽的整体不透明度，范围 20%–100%。", 20, 100, 5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.pause.fullscreen", "全屏游戏时自动暂停", "避免频谱覆盖游戏画面。", (_, _) => ApplySpectrumSettings()),
-            CreateToggleRow("spectrum.fade.idle", "静音时淡出并休眠", "静音持续 1.5 秒后停止频谱计算与绘制，降低 CPU 占用。", (_, _) => ApplySpectrumSettings())));
+            CreateToggleRow("spectrum.fade.idle", "静音时淡出并休眠", "强烈建议开启：静音持续 1.5 秒后自动停止频谱 FFT 计算与 60fps 绘制；关闭后即使无声音也会持续消耗 CPU。", (_, _) => ApplySpectrumSettings())));
 
         var visualCenterNotice = Register("spectrum.visualcenter.notice", new TextBlock
         {
@@ -175,13 +175,13 @@ public partial class SettingsWindow
             ], (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.offset", "自定义 X 坐标", "仅自定义偏移模式生效；以任务栏左侧为起点，最大 10000 DIP，允许超出屏幕。其他定位模式下不可编辑并保留原值。", 0, 10000, 5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.offset.y", "自定义 Y 坐标", "相对任务栏顶部的偏移。", -20, 20, 1, (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.count", "频谱柱数量", "推荐 80–120，最多 480。开启「任务栏图标 → 保持视野居中」后由系统自动对称调整并锁定编辑。", 2, 480, 1, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.count", "频谱柱数量", "推荐 80–120，最多 480。柱数超过 180 根后每帧绘制开销明显上升，会增加 CPU 占用；开启「任务栏图标 → 保持视野居中」后由系统自动对称调整并锁定编辑。", 2, 480, 1, (_, _) => ApplySpectrumSettings(), perfHint: "过高耗 CPU"),
             CreateSliderRow("spectrum.width", "柱体厚度", "每根频谱柱宽度（DIP）。", 1, 12, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.gap", "柱体间距", "相邻频谱柱之间的空隙。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.idle.visible", "静音时显示底部基线", "无声音时在每根能量柱底部保留一条细线（对应原插件 Idle 显示）；关闭后无信号柱体高度为 0。", (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height.min", "底部基线高度", "开启底部基线后生效，支持 0–8 像素。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height", "峰值最大高度", "能量达到满量程时允许的最高柱体高度，并非所有柱子的固定高度；支持 12–120 像素，超出任务栏的部分向上延伸。调节时频谱区域会显示虚线高度标尺。", 12, 120, 1, (_, _) => ApplySpectrumSettings()),
-            CreateToggleRow("spectrum.peakcap.enabled", "显示峰值帽（峰值下落线）", "能量柱冲高回落后，在顶部保留一条短横线（经典频谱分析仪的峰值保持帽），短暂停留后按设定速度缓慢下落。", (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.peakcap.enabled", "显示峰值帽（峰值下落线）", "能量柱冲高回落后，在顶部保留一条短横线（经典频谱分析仪的峰值保持帽），短暂停留后按设定速度缓慢下落。会额外绘制一倍峰值线元素，略微增加绘制开销。", (_, _) => ApplySpectrumSettings(), perfHint: "略增绘制"),
             CreateSliderRow("spectrum.peakcap.height", "峰值帽厚度", "顶部峰值保持线的高度，支持 1–6 像素，默认 2 像素。", 1, 6, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateComboRow("spectrum.peakcap.fall", "峰值帽下落速度", "控制峰值帽从满格落回底部所需的总时间，数值越大下落越缓慢柔和。", [
                 ("250", "极快 · 250ms"),
@@ -191,6 +191,8 @@ public partial class SettingsWindow
                 ("1800", "很慢 · 1800ms"),
                 ("2600", "极慢 · 2600ms"),
             ], (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.peakcap.customcolor", "峰值帽使用自定义颜色", "关闭时自动跟随频谱主颜色；开启后可为顶部峰值帽单独设置高亮颜色。", (_, _) => ApplySpectrumSettings()),
+            CreateColorRow("spectrum.peakcap.color", "峰值帽颜色", "点击选择颜色，也支持输入 RGB 或 ARGB 十六进制代码。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.mirror", "左右镜像", "反转频段从左到右的排列顺序，让低频和高频位置互换。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.invert", "上下翻转", "让频谱柱和峰值帽从任务栏顶部向下生长。", (_, _) => ApplySpectrumSettings())));
 
@@ -230,13 +232,13 @@ public partial class SettingsWindow
                 ("4096", "4096 采样点"),
                 ("8192", "8192 采样点（最平滑）"),
             ], (_, _) => ApplySpectrumSettings()),
-            CreateComboRow("spectrum.fft.buffer", "频谱分辨率（FFT）", "通过零填充提升频率分辨精度，数值越大低频柱体区分越细腻，推荐 8192。", [
+            CreateComboRow("spectrum.fft.buffer", "频谱分辨率（FFT）", "通过零填充提升频率分辨精度，推荐 8192；16384 及以上会增加每次 FFT 运算的 CPU 与内存开销。", [
                 ("2048", "2048"),
                 ("4096", "4096"),
                 ("8192", "8192"),
                 ("16384", "16384"),
                 ("32768", "32768"),
-            ], (_, _) => ApplySpectrumSettings()),
+            ], (_, _) => ApplySpectrumSettings(), perfHint: "高档耗 CPU/内存"),
             CreateTextRow("spectrum.freq.min", "最低频率（Hz）", "频谱最左侧对应的起始频率，默认约 29.135 Hz（覆盖深沉低音）。", (_, _) => ApplySpectrumSettings(), 140),
             CreateTextRow("spectrum.freq.max", "最高频率（Hz）", "频谱最右侧对应的最高频率，默认 18799 Hz；请勿超过音频设备采样率的一半。", (_, _) => ApplySpectrumSettings(), 140),
             CreateComboRow("spectrum.channel", "监听音频声道", "默认混合左右声道平均值，也可单独监听某一特定声道。", [
@@ -279,6 +281,8 @@ public partial class SettingsWindow
         SetToggle("spectrum.peakcap.enabled", settings.ShowPeakCaps);
         SetSlider("spectrum.peakcap.height", settings.PeakCapHeight, $"{settings.PeakCapHeight:0.##}px");
         SetCombo("spectrum.peakcap.fall", settings.PeakCapFallMs.ToString("0"));
+        SetToggle("spectrum.peakcap.customcolor", settings.PeakCapUseCustomColor);
+        SetText("spectrum.peakcap.color", settings.PeakCapColorHex);
         SetSlider("spectrum.sensitivity", settings.SensitivityDb, $"{settings.SensitivityDb:0} dB");
         SetCombo("spectrum.average", settings.AverageSize.ToString());
         SetCombo("spectrum.attack", settings.AttackMs.ToString("0.#"));
@@ -336,6 +340,8 @@ public partial class SettingsWindow
                 ShowPeakCaps = GetToggle("spectrum.peakcap.enabled"),
                 PeakCapHeight = GetSlider("spectrum.peakcap.height"),
                 PeakCapFallMs = ParseDouble(GetCombo("spectrum.peakcap.fall") ?? "800", current.PeakCapFallMs),
+                PeakCapUseCustomColor = GetToggle("spectrum.peakcap.customcolor"),
+                PeakCapColorHex = GetText("spectrum.peakcap.color"),
                 SensitivityDb = GetSlider("spectrum.sensitivity"),
                 AverageSize = ParseInt(GetCombo("spectrum.average") ?? "0", current.AverageSize),
                 AttackMs = ParseDouble(GetCombo("spectrum.attack") ?? "125", current.AttackMs),
@@ -415,6 +421,17 @@ public partial class SettingsWindow
         }
 
         Control<ComboBox>("spectrum.peakcap.fall").IsEnabled = peakCapsEnabled;
+        var peakCustomColorToggle = Control<CheckBox>("spectrum.peakcap.customcolor");
+        peakCustomColorToggle.IsEnabled = peakCapsEnabled;
+        var peakColorEnabled = peakCapsEnabled && GetToggle("spectrum.peakcap.customcolor");
+        var peakColorBox = Control<TextBox>("spectrum.peakcap.color");
+        peakColorBox.IsEnabled = peakColorEnabled;
+        if (peakColorBox.Parent is FrameworkElement peakColorHost)
+        {
+            peakColorHost.IsEnabled = peakColorEnabled;
+            peakColorHost.Opacity = peakColorEnabled ? 1.0 : 0.45;
+        }
+
         UpdateSpectrumOffsetEditingState();
     }
 }

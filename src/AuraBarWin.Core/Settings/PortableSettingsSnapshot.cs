@@ -80,6 +80,22 @@ public enum MonitorGraphType
     Scrolling = 1,
 }
 
+public enum MonitorFontWeight
+{
+    Light = 0,
+    Normal = 1,
+    Medium = 2,
+    SemiBold = 3,
+    Bold = 4,
+}
+
+public enum MonitorThemeFollowMode
+{
+    Disabled = 0,
+    FollowWindowsMode = 1,
+    FollowAppMode = 2,
+}
+
 public enum MonitorDoubleClickAction
 {
     None = 0,
@@ -217,6 +233,8 @@ public sealed record AudioSpectrumSettings
     public bool ShowPeakCaps { get; init; } = false;
     public double PeakCapHeight { get; init; } = 2.0;
     public double PeakCapFallMs { get; init; } = 800.0;
+    public bool PeakCapUseCustomColor { get; init; } = false;
+    public string PeakCapColorHex { get; init; } = "#FFFFFFFF";
     public double OpacityPercent { get; init; } = 80.0;
     public double Sensitivity { get; init; } = 1.1;
     public double SensitivityDb { get; init; } = 35.0;
@@ -249,6 +267,7 @@ public sealed record TaskbarMonitorBarSettings
     public bool HorizontalArrangement { get; init; } = false;
     public string FontFamily { get; init; } = "Microsoft YaHei UI";
     public double FontSize { get; init; } = 10.5;
+    public MonitorFontWeight FontWeight { get; init; } = MonitorFontWeight.Normal;
     public string TextColorHex { get; init; } = "#FFFFFF";
     public string LightTextColorHex { get; init; } = "#1F1F1F";
     public string BackgroundColorHex { get; init; } = "#000000";
@@ -256,7 +275,11 @@ public sealed record TaskbarMonitorBarSettings
     public bool BackgroundTransparent { get; init; } = true;
     public bool AutoSetBackgroundFromTaskbar { get; init; } = false;
     public bool AutoAdaptWindowsTheme { get; init; } = true;
+    public MonitorThemeFollowMode? ThemeFollowMode { get; init; }
     public bool SpecifyEachItemColor { get; init; } = false;
+
+    public MonitorThemeFollowMode ResolveThemeFollowMode() =>
+        ThemeFollowMode ?? (AutoAdaptWindowsTheme ? MonitorThemeFollowMode.FollowWindowsMode : MonitorThemeFollowMode.Disabled);
     public double ItemSpacing { get; init; } = 8.0;
     public double VerticalSpacing { get; init; } = 0.0;
     public double WindowOffsetLeft { get; init; } = 0.0;
@@ -276,6 +299,12 @@ public sealed record TaskbarMonitorBarSettings
     public int NetworkGraphMaxValue { get; init; } = 512;
     public bool NetworkGraphMaxValueInMb { get; init; } = false;
     public string GraphColorHex { get; init; } = "#665A5A5A";
+    public int GraphOpacityPercent { get; init; } = 40;
+    public bool GraphThresholdColorEnabled { get; init; } = false;
+    public double GraphWarningThreshold { get; init; } = 60.0;
+    public double GraphCriticalThreshold { get; init; } = 85.0;
+    public string GraphWarningColorHex { get; init; } = "#F59E0B";
+    public string GraphCriticalColorHex { get; init; } = "#EF4444";
     public bool GraphFollowSystemAccent { get; init; } = false;
     public MonitorGraphType GraphType { get; init; } = MonitorGraphType.Bar;
     public bool ShowMouseTooltip { get; init; } = true;

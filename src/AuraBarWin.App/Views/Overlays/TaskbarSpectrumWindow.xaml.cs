@@ -355,7 +355,10 @@ public partial class TaskbarSpectrumWindow : Window
 
         var count = Math.Clamp(overrideCount ?? EffectiveBarCount, 2, 480);
         var brush = CreateBarBrush();
-        var capBrush = new SolidColorBrush(TryParseColor(_settings.PrimaryColorHex, MediaColor.FromArgb(240, 255, 255, 255)));
+        var capColorHex = _settings.PeakCapUseCustomColor && !string.IsNullOrWhiteSpace(_settings.PeakCapColorHex)
+            ? _settings.PeakCapColorHex
+            : _settings.PrimaryColorHex;
+        var capBrush = new SolidColorBrush(TryParseColor(capColorHex, MediaColor.FromArgb(240, 255, 255, 255)));
         var step = Math.Max(1.0, _settings.BarWidth + _settings.BarGap);
         var idleHeight = _settings.ShowIdleBars ? Math.Max(0, _settings.MinHeight) : 0;
         var capHeight = Math.Clamp(_settings.PeakCapHeight, 1.0, 6.0);

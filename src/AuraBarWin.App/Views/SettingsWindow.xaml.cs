@@ -457,14 +457,46 @@ public partial class SettingsWindow : Window
         return new Border { Style = (Style)FindResource("SettingsCardStyle"), Child = stack };
     }
 
-    private static StackPanel CreateLabel(string title, string description)
+    private static StackPanel CreateLabel(string title, string description, string? perfHint = null)
     {
         var stack = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
             Background = System.Windows.Media.Brushes.Transparent,
         };
-        stack.Children.Add(new TextBlock { Text = title, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
+        if (string.IsNullOrWhiteSpace(perfHint))
+        {
+            stack.Children.Add(new TextBlock { Text = title, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
+        }
+        else
+        {
+            var titleRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            titleRow.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontSize = 13.5,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            titleRow.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(42, 245, 158, 11)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(140, 245, 158, 11)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(6, 1, 6, 1),
+                Margin = new Thickness(7, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = $"⚡ {perfHint}",
+                    FontSize = 10.5,
+                    Foreground = new SolidColorBrush(Color.FromRgb(245, 158, 11)),
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            });
+            stack.Children.Add(titleRow);
+        }
         if (!string.IsNullOrWhiteSpace(description))
         {
             stack.ToolTip = new ToolTip
@@ -502,14 +534,14 @@ public partial class SettingsWindow : Window
         return border;
     }
 
-    private Border CreateToggleRow(string key, string title, string description, RoutedEventHandler handler)
+    private Border CreateToggleRow(string key, string title, string description, RoutedEventHandler handler, string? perfHint = null)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var toggle = Register(key, new System.Windows.Controls.CheckBox { Style = (Style)FindResource("AppleToggleSwitchStyle"), VerticalAlignment = VerticalAlignment.Center });
         toggle.Click += handler;
         DockPanel.SetDock(toggle, Dock.Right);
         row.Children.Add(toggle);
-        row.Children.Add(CreateLabel(title, description));
+        row.Children.Add(CreateLabel(title, description, perfHint));
         return CreateSettingRow(row);
     }
 
@@ -519,7 +551,8 @@ public partial class SettingsWindow : Window
         string description,
         IEnumerable<(string Tag, string Text)> options,
         SelectionChangedEventHandler handler,
-        double width = 180)
+        double width = 180,
+        string? perfHint = null)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var combo = Register(key, new ComboBox { Width = width, VerticalAlignment = VerticalAlignment.Center });
@@ -530,7 +563,7 @@ public partial class SettingsWindow : Window
         combo.SelectionChanged += handler;
         DockPanel.SetDock(combo, Dock.Right);
         row.Children.Add(combo);
-        row.Children.Add(CreateLabel(title, description));
+        row.Children.Add(CreateLabel(title, description, perfHint));
         return CreateSettingRow(row);
     }
 
@@ -689,13 +722,14 @@ public partial class SettingsWindow : Window
         double maximum,
         double tick,
         RoutedPropertyChangedEventHandler<double> handler,
-        double width = 190)
+        double width = 190,
+        string? perfHint = null)
     {
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
         var host = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var valueText = Register($"{key}.text", new TextBlock
         {
-            Width = 48,
+            MinWidth = 62,
             TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = (System.Windows.Media.Brush)FindResource("SecondaryTextBrush"),
@@ -751,7 +785,7 @@ public partial class SettingsWindow : Window
         host.Children.Add(stepLabel);
         host.Children.Add(stepBox);
         row.Children.Add(host);
-        row.Children.Add(CreateLabel(title, description));
+        row.Children.Add(CreateLabel(title, description, perfHint));
         return CreateSettingRow(row);
     }
 

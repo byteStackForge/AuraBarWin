@@ -16,7 +16,11 @@ public enum MetricKind
     CpuFrequency,
     TodayTraffic,
     BatteryPercentage,
+    SystemVolume,
+    BluetoothBattery,
 }
+
+public sealed record BluetoothBatterySample(string DeviceId, string Name, int BatteryPercent);
 
 public enum ThresholdSeverity
 {
@@ -61,6 +65,7 @@ public sealed record MonitorCellConfig
     public string Label { get; init; } = string.Empty;
     public bool Visible { get; init; } = true;
     public string UnitOverride { get; init; } = string.Empty;
+    public string DeviceId { get; init; } = string.Empty;
     public string LabelColorHex { get; init; } = string.Empty;
     public string ValueColorHex { get; init; } = string.Empty;
     public bool? ShowGraph { get; init; }

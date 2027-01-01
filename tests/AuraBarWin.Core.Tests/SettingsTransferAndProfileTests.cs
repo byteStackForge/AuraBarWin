@@ -24,8 +24,20 @@ public sealed class SettingsTransferAndProfileTests
                 ShowPeakCaps = true,
                 PeakCapHeight = 3.0,
                 PeakCapFallMs = 1200,
+                PeakCapUseCustomColor = true,
+                PeakCapColorHex = "#FFFFAA00",
             },
-            MonitorBar = new TaskbarMonitorBarSettings { ShowNetworkGraph = true, SpeedDigits = 5 },
+            MonitorBar = new TaskbarMonitorBarSettings
+            {
+                ShowNetworkGraph = true,
+                SpeedDigits = 5,
+                FontWeight = MonitorFontWeight.SemiBold,
+                ThemeFollowMode = MonitorThemeFollowMode.FollowAppMode,
+                GraphOpacityPercent = 65,
+                GraphThresholdColorEnabled = true,
+                GraphWarningThreshold = 55,
+                GraphCriticalThreshold = 80,
+            },
         };
 
         var json = SettingsTransferDocument.CreateFrom(original, "0.1.0").ToJson();
@@ -42,12 +54,18 @@ public sealed class SettingsTransferAndProfileTests
         Assert.True(imported.Preferences.AudioSpectrum.ShowPeakCaps);
         Assert.Equal(3.0, imported.Preferences.AudioSpectrum.PeakCapHeight);
         Assert.Equal(1200, imported.Preferences.AudioSpectrum.PeakCapFallMs);
+        Assert.True(imported.Preferences.AudioSpectrum.PeakCapUseCustomColor);
+        Assert.Equal("#FFFFAA00", imported.Preferences.AudioSpectrum.PeakCapColorHex);
         Assert.True(imported.Preferences.TaskbarIcons.DynamicCentering);
         Assert.True(imported.Preferences.TaskbarIcons.KeepVisualCenter);
         Assert.Equal(220, imported.Preferences.TaskbarIcons.AnimationDurationMs);
         Assert.Equal(12, imported.Preferences.TaskbarIcons.HorizontalOffset);
         Assert.True(imported.Preferences.MonitorBar.ShowNetworkGraph);
         Assert.Equal(5, imported.Preferences.MonitorBar.SpeedDigits);
+        Assert.Equal(MonitorFontWeight.SemiBold, imported.Preferences.MonitorBar.FontWeight);
+        Assert.Equal(MonitorThemeFollowMode.FollowAppMode, imported.Preferences.MonitorBar.ResolveThemeFollowMode());
+        Assert.Equal(65, imported.Preferences.MonitorBar.GraphOpacityPercent);
+        Assert.True(imported.Preferences.MonitorBar.GraphThresholdColorEnabled);
         Assert.Equal(7, imported.Preferences.MonitorBar.Columns.Count);
     }
 

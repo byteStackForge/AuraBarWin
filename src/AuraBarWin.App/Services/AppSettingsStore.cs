@@ -164,14 +164,9 @@ public sealed class AppSettingsStore
             };
         }
 
-        var columns = snapshot.MonitorBar.Columns.ToList();
-        foreach (var defaultColumn in TaskbarMonitorBarSettings.CreateDefaultColumns())
-        {
-            if (columns.All(column => column.ColumnId != defaultColumn.ColumnId))
-            {
-                columns.Add(defaultColumn);
-            }
-        }
+        var columns = snapshot.MonitorBar.Columns.Count > 0
+            ? snapshot.MonitorBar.Columns.ToList()
+            : TaskbarMonitorBarSettings.CreateDefaultColumns().ToList();
 
         return snapshot with
         {
@@ -195,6 +190,9 @@ public sealed class AppSettingsStore
             MonitorBar = snapshot.MonitorBar with
             {
                 Columns = columns,
+                GraphOpacityPercent = Math.Clamp(snapshot.MonitorBar.GraphOpacityPercent, 0, 100),
+                GraphWarningThreshold = Math.Clamp(snapshot.MonitorBar.GraphWarningThreshold, 0, 100),
+                GraphCriticalThreshold = Math.Clamp(snapshot.MonitorBar.GraphCriticalThreshold, 0, 100),
                 ClickAction = MonitorBarClickAction.None,
                 DoubleClickAction = MonitorDoubleClickAction.None,
             },

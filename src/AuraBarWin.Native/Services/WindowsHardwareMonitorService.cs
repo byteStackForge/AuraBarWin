@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
 using LibreHardwareMonitor.Hardware;
+using NAudio.CoreAudioApi;
 
 namespace AuraBarWin.Native.Services;
 
@@ -31,6 +32,8 @@ public sealed class WindowsHardwareMonitorService : IDisposable
     private DateTime _trafficDay = DateTime.Today;
     private double _todayUploadBytes;
     private double _todayDownloadBytes;
+    private DateTimeOffset _lastBluetoothSampleUtc = DateTimeOffset.MinValue;
+    private IReadOnlyList<BluetoothBatterySample> _cachedBluetoothDevices = [];
 
     public void Configure(TaskbarMonitorBarSettings settings)
     {
@@ -106,6 +109,8 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         var cpuUsage = SampleCpuUsage(_monitorSettings.CpuUsageMethod);
         var (memoryUsage, totalMemory, usedMemory, availableMemory) = SampleMemoryUsage();
         var batteryPct = SampleBatteryPercent();
+        var (systemVolumePercent, systemVolumeMuted) = SampleSystemVolume();
+        var bluetoothDevices = SampleBluetoothDevices();
         var pdhCpuFrequency = _cpuFrequency.GetFrequencyGHz();
 
         double? gpuUsage = null;
@@ -194,6 +199,9 @@ public sealed class WindowsHardwareMonitorService : IDisposable
             DiskTemperatureC = diskTemp,
             CpuFrequencyGHz = cpuFreqGHz,
             BatteryPercent = batteryPct,
+            SystemVolumePercent = systemVolumePercent,
+            SystemVolumeMuted = systemVolumeMuted,
+            BluetoothDevices = bluetoothDevices,
             TodayUploadBytes = _todayUploadBytes,
             TodayDownloadBytes = _todayDownloadBytes,
             LocalIpAddress = localIp,
@@ -603,6 +611,34 @@ public sealed class WindowsHardwareMonitorService : IDisposable
 
     private static ulong FileTimeToUInt64(System.Runtime.InteropServices.ComTypes.FILETIME ft) =>
         ((ulong)(uint)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime;
+
+    private static (double? VolumePercent, bool Muted) SampleSystemVolume()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            var endpoint = device.AudioEndpointVolume;
+            return (Math.Round(Math.Clamp(endpoint.MasterVolumeLevelScalar * 100.0, 0.0, 100.0)), endpoint.Mute);
+        }
+        catch
+        {
+            return (null, false);
+        }
+    }
+
+    private IReadOnlyList<BluetoothBatterySample> SampleBluetoothDevices()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if ((now - _lastBluetoothSampleUtc).TotalSeconds < 5)
+        {
+            return _cachedBluetoothDevices;
+        }
+
+        _lastBluetoothSampleUtc = now;
+        _cachedBluetoothDevices = BluetoothBatteryReader.ReadPresentDevices();
+        return _cachedBluetoothDevices;
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
