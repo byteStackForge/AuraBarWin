@@ -1,0 +1,81 @@
+namespace AuraBarWin.Core.Settings;
+
+public static class DesktopModuleResetPolicy
+{
+    public static PortableSettingsSnapshot Reset(PortableSettingsSnapshot snapshot, string moduleId)
+    {
+        return moduleId switch
+        {
+            "Taskbar" => snapshot with
+            {
+                TaskbarAppearance = new TaskbarAppearanceSettings(),
+                SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "taskbar.", "rule."),
+            },
+            "Spectrum" => snapshot with
+            {
+                AudioSpectrum = new AudioSpectrumSettings(),
+                SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "spectrum."),
+            },
+            "Monitor" => snapshot with
+            {
+                MonitorBar = new TaskbarMonitorBarSettings(),
+                SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "monitor."),
+            },
+            "Theme" => snapshot with { ThemeSwitch = new ThemeSwitchSettings() },
+            _ => throw new ArgumentException($"Unsupported desktop module: {moduleId}", nameof(moduleId)),
+        };
+    }
+
+    public static PortableSettingsSnapshot RestoreModule(
+        PortableSettingsSnapshot snapshot,
+        PortableSettingsSnapshot profile,
+        string moduleId)
+    {
+        return moduleId switch
+        {
+            "Taskbar" => snapshot with
+            {
+                TaskbarAppearance = profile.TaskbarAppearance,
+                SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "taskbar.", "rule."),
+            },
+            "Spectrum" => snapshot with
+            {
+                AudioSpectrum = profile.AudioSpectrum,
+                SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "spectrum."),
+            },
+            "Monitor" => snapshot with
+            {
+                MonitorBar = profile.MonitorBar,
+                SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "monitor."),
+            },
+            "Theme" => snapshot with { ThemeSwitch = profile.ThemeSwitch },
+            _ => throw new ArgumentException($"Unsupported desktop module: {moduleId}", nameof(moduleId)),
+        };
+    }
+
+    private static Dictionary<string, double> MergeSliderSteps(
+        IEnumerable<KeyValuePair<string, double>> currentSteps,
+        IEnumerable<KeyValuePair<string, double>> profileSteps,
+        params string[] prefixes)
+    {
+        var merged = RemoveSliderSteps(currentSteps, prefixes);
+        foreach (var item in profileSteps)
+        {
+            if (prefixes.Any(prefix => item.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            {
+                merged[item.Key] = item.Value;
+            }
+        }
+
+        return merged;
+    }
+
+    private static Dictionary<string, double> RemoveSliderSteps(
+        IEnumerable<KeyValuePair<string, double>> sliderSteps,
+        params string[] prefixes)
+    {
+        return sliderSteps
+            .Where(item => !prefixes.Any(prefix => item.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            .ToDictionary(item => item.Key, item => item.Value, StringComparer.OrdinalIgnoreCase);
+    }
+}

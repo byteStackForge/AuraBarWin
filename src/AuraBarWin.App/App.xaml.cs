@@ -213,7 +213,14 @@ public partial class App : System.Windows.Application
 
         if (prevPortable is null || prevPortable.AudioSpectrum != nextPortable.AudioSpectrum)
         {
+            var showPeakHeightGuide = prevPortable is not null &&
+                                      Math.Abs(prevPortable.AudioSpectrum.MaxHeight - nextPortable.AudioSpectrum.MaxHeight) >= 0.01;
             _spectrumWindow?.ApplySettings(nextPortable.AudioSpectrum);
+            if (showPeakHeightGuide)
+            {
+                _spectrumWindow?.ShowPeakHeightGuide();
+            }
+
             _spectrumService?.Configure(nextPortable.AudioSpectrum);
         }
 

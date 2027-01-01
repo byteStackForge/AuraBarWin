@@ -87,6 +87,7 @@ public partial class SettingsWindow : Window
         AppSettingsPage.Visibility = pageId == "AppSettings" ? Visibility.Visible : Visibility.Collapsed;
         AboutPage.Visibility = pageId == "About" ? Visibility.Visible : Visibility.Collapsed;
         ModulePageHost.Visibility = pageId is "AppSettings" or "About" ? Visibility.Collapsed : Visibility.Visible;
+        UpdateModuleResetButtons();
 
         PageHeaderText.Text = pageId switch
         {
@@ -202,6 +203,78 @@ public partial class SettingsWindow : Window
         Height = 740;
     }
 
+    private void ResetModuleButton_Click(object sender, RoutedEventArgs e)
+    {
+        var moduleName = _currentPageId switch
+        {
+            "Taskbar" => "透明任务栏",
+            "Spectrum" => "音频频谱",
+            "Monitor" => "任务栏监控",
+            "Theme" => "自动暗模式",
+            _ => string.Empty,
+        };
+        if (string.IsNullOrEmpty(moduleName))
+        {
+            return;
+        }
+
+        var confirmed = MessageBox.Show(
+            this,
+            $"确定恢复“{moduleName}”的默认配置吗？其他模块和已保存的配置方案不受影响。",
+            "恢复默认配置",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirmed != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _store.UpdatePortable(current => DesktopModuleResetPolicy.Reset(current, _currentPageId));
+        SyncControlsFromStore();
+    }
+
+    private void ResetProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        var activeProfileId = _store.ProfileLibrary.ActiveProfileId;
+        var profile = _store.ProfileLibrary.Profiles.FirstOrDefault(item => item.Id == activeProfileId);
+        if (profile is null)
+        {
+            return;
+        }
+
+        var confirmed = MessageBox.Show(
+            this,
+            $"确定使用方案“{profile.Name}”恢复当前模块吗？其他模块不受影响。",
+            "恢复方案值",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirmed != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _store.UpdatePortable(current => DesktopModuleResetPolicy.RestoreModule(current, profile.Snapshot, _currentPageId));
+        SyncControlsFromStore();
+    }
+
+    private void UpdateModuleResetButtons()
+    {
+        var isDesktopModule = _currentPageId is "Taskbar" or "Spectrum" or "Monitor" or "Theme";
+        ResetModuleButton.Visibility = isDesktopModule ? Visibility.Visible : Visibility.Collapsed;
+        ResetProfileButton.Visibility = isDesktopModule ? Visibility.Visible : Visibility.Collapsed;
+        if (!isDesktopModule)
+        {
+            return;
+        }
+
+        var activeProfileId = _store.ProfileLibrary.ActiveProfileId;
+        var activeProfile = _store.ProfileLibrary.Profiles.FirstOrDefault(item => item.Id == activeProfileId);
+        ResetProfileButton.IsEnabled = activeProfile is not null;
+        ResetProfileButton.ToolTip = activeProfile is null
+            ? "当前没有正在使用的配置方案。"
+            : $"使用方案“{activeProfile.Name}”恢复当前模块。";
+    }
+
     private void ExitAppButton_Click(object sender, RoutedEventArgs e)
     {
         Application.Current.Shutdown();
@@ -274,6 +347,7 @@ public partial class SettingsWindow : Window
 
     private void RenderSavedProfiles()
     {
+        UpdateModuleResetButtons();
         SavedProfilesPanel.Children.Clear();
         if (_store.ProfileLibrary.Profiles.Count == 0)
         {

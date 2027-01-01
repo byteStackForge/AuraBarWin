@@ -52,7 +52,26 @@
       </Grid.RowDefinitions>
 
       <Border Grid.Row="0" Background="{DynamicResource HeaderBackgroundBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1">
-        <TextBlock x:Name="PageHeaderText" Text="通用设置" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <Grid>
+          <TextBlock x:Name="PageHeaderText" Text="通用设置" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0">
+            <Button x:Name="ResetProfileButton"
+                    Content="恢复方案值"
+                    Style="{StaticResource SecondaryPillButtonStyle}"
+                    FontSize="11"
+                    Padding="9,3"
+                    Margin="0,0,6,0"
+                    Visibility="Collapsed"
+                    Click="ResetProfileButton_Click"/>
+            <Button x:Name="ResetModuleButton"
+                    Content="恢复初始值"
+                    Style="{StaticResource SecondaryPillButtonStyle}"
+                    FontSize="11"
+                    Padding="9,3"
+                    Visibility="Collapsed"
+                    Click="ResetModuleButton_Click"/>
+          </StackPanel>
+        </Grid>
       </Border>
 
       <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,18">

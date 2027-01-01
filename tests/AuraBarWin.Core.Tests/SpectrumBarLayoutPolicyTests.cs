@@ -12,6 +12,18 @@ public sealed class SpectrumBarLayoutPolicyTests
         Assert.Equal(26, SpectrumBarLayoutPolicy.ResolveMaxHeight(40, 26));
     }
 
+    [Theory]
+    [InlineData(40, 28, 40)]
+    [InlineData(40, 120, 122)]
+    [InlineData(28, 12, 28)]
+    public void ResolveOverlayHeight_ExpandsUpwardsOnlyWhenNeeded(
+        double taskbarHeight,
+        double requestedMaxHeight,
+        double expectedHeight)
+    {
+        Assert.Equal(expectedHeight, SpectrumBarLayoutPolicy.ResolveOverlayHeight(taskbarHeight, requestedMaxHeight));
+    }
+
     [Fact]
     public void CalculateBarHeight_UsesMaximumOnlyAtFullScale()
     {

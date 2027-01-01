@@ -167,7 +167,7 @@ public partial class SettingsWindow
             CreateSliderRow("spectrum.gap", "柱体间距", "相邻频谱柱之间的空隙。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.idle.visible", "静音时显示底部基线（Idle）", "对应原插件的 Idle 显示设置；关闭后，无信号的能量柱高度为 0，不再显示一条线。", (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height.min", "底部基线高度", "开启 Idle 基线后生效，支持 0–8 像素。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.height", "峰值最大高度", "能量达到满量程时允许的最高柱体高度，并非所有柱子的固定高度；超过任务栏可用高度时会自动截断。调整后立即重绘当前频谱。", 12, 40, 1, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.height", "峰值最大高度", "能量达到满量程时允许的最高柱体高度，并非所有柱子的固定高度；支持 12–120 像素，超出任务栏的部分向上延伸。调节时频谱区域会显示虚线高度标尺。", 12, 120, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.sensitivity", "灵敏度（dB）", "与 AudioLevel 的 Sensitivity 一致，默认 35 dB。", 10, 60, 1, (_, _) => ApplySpectrumSettings()),
             CreateComboRow("spectrum.average", "Filters", "对当前值与延迟帧取平均，减少跳动。", [
                 ("0", "Real-time"),

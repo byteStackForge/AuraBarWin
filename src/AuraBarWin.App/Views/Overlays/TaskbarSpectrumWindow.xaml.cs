@@ -2,11 +2,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using AuraBarWin.Core.Settings;
 using AuraBarWin.Native.Win32;
 using MediaBrush = System.Windows.Media.Brush;
 using MediaColor = System.Windows.Media.Color;
 using MediaColorConverter = System.Windows.Media.ColorConverter;
+using MediaLine = System.Windows.Shapes.Line;
 using MediaRectangle = System.Windows.Shapes.Rectangle;
 
 namespace AuraBarWin.App.Views.Overlays;
@@ -15,11 +17,42 @@ public partial class TaskbarSpectrumWindow : Window
 {
     private AudioSpectrumSettings _settings = new();
     private readonly List<MediaRectangle> _bars = [];
+    private readonly MediaLine _peakHeightGuideLine = new()
+    {
+        Stroke = new SolidColorBrush(MediaColor.FromRgb(96, 165, 250)),
+        StrokeThickness = 1,
+        StrokeDashArray = [4, 3],
+        SnapsToDevicePixels = true,
+        Visibility = Visibility.Collapsed,
+    };
+    private readonly TextBlock _peakHeightGuideText = new()
+    {
+        Foreground = Brushes.White,
+        FontSize = 11,
+    };
+    private readonly Border _peakHeightGuideBadge;
+    private readonly DispatcherTimer _peakHeightGuideTimer = new()
+    {
+        Interval = TimeSpan.FromSeconds(1.5),
+    };
     private float[]? _latestBands;
+    private double _taskbarHeightDip = 40;
+    private bool _silenceSuspended;
 
     public TaskbarSpectrumWindow()
     {
         InitializeComponent();
+        _peakHeightGuideBadge = new Border
+        {
+            Background = new SolidColorBrush(MediaColor.FromArgb(235, 24, 24, 27)),
+            BorderBrush = new SolidColorBrush(MediaColor.FromRgb(96, 165, 250)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(6, 2, 6, 2),
+            Child = _peakHeightGuideText,
+            Visibility = Visibility.Collapsed,
+        };
+        _peakHeightGuideTimer.Tick += (_, _) => HidePeakHeightGuide();
         SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(this).Handle;
@@ -31,12 +64,14 @@ public partial class TaskbarSpectrumWindow : Window
     public void ApplySettings(AudioSpectrumSettings settings)
     {
         _settings = settings;
-        SpectrumCanvas.Opacity = Math.Clamp(settings.OpacityPercent / 100.0, 0.1, 1.0);
+        UpdateCanvasOpacity();
         RebuildBars();
         RepositionOnTaskbar();
 
         if (!settings.Enabled)
         {
+            _peakHeightGuideTimer.Stop();
+            HidePeakHeightGuide();
             Hide();
         }
         else
@@ -51,6 +86,28 @@ public partial class TaskbarSpectrumWindow : Window
                 RenderBands(_latestBands);
             }
         }
+    }
+
+    public void ShowPeakHeightGuide()
+    {
+        if (!_settings.Enabled)
+        {
+            return;
+        }
+
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        EnsurePeakHeightGuideElements();
+        _peakHeightGuideText.Text = $"峰值 {_settings.MaxHeight:0} px";
+        _peakHeightGuideLine.Visibility = Visibility.Visible;
+        _peakHeightGuideBadge.Visibility = Visibility.Visible;
+        UpdatePeakHeightGuideLayout();
+        UpdateCanvasOpacity();
+        _peakHeightGuideTimer.Stop();
+        _peakHeightGuideTimer.Start();
     }
 
     public void UpdateBands(float[] bands)
@@ -79,19 +136,19 @@ public partial class TaskbarSpectrumWindow : Window
             var barHeight = SpectrumBarLayoutPolicy.CalculateBarHeight(bands[i], minHeight, maxHeight);
             var rect = _bars[i];
             rect.Height = barHeight;
-            Canvas.SetTop(rect, _settings.InvertVertical ? 1 : Math.Max(0, baseBottom - barHeight));
+            Canvas.SetTop(rect, _settings.InvertVertical ? Math.Max(1, Height - _taskbarHeightDip + 1) : Math.Max(0, baseBottom - barHeight));
         }
     }
 
     public void SetSilenceSuspended(bool suspended)
     {
+        _silenceSuspended = suspended;
         if (!_settings.Enabled)
         {
             return;
         }
 
-        var activeOpacity = Math.Clamp(_settings.OpacityPercent / 100.0, 0.1, 1.0);
-        SpectrumCanvas.Opacity = suspended ? 0.0 : activeOpacity;
+        UpdateCanvasOpacity();
     }
 
     public void KeepOnTopOfTaskbar()
@@ -122,7 +179,8 @@ public partial class TaskbarSpectrumWindow : Window
         var taskbarLeftDip = taskbar.Left / dpiScale.X;
         var taskbarTopDip = taskbar.Top / dpiScale.Y;
         var taskbarWidthDip = taskbar.Width / dpiScale.X;
-        var taskbarHeightDip = Math.Max(28, taskbar.Height / dpiScale.Y);
+        _taskbarHeightDip = Math.Max(28, taskbar.Height / dpiScale.Y);
+        var targetHeight = SpectrumBarLayoutPolicy.ResolveOverlayHeight(_taskbarHeightDip, _settings.MaxHeight);
 
         var leftDip = _settings.Alignment switch
         {
@@ -137,7 +195,7 @@ public partial class TaskbarSpectrumWindow : Window
             Left = leftDip;
         }
 
-        var targetTop = taskbarTopDip + _settings.CustomOffsetY;
+        var targetTop = taskbarTopDip + _taskbarHeightDip - targetHeight + _settings.CustomOffsetY;
         if (Math.Abs(Top - targetTop) >= 1.0)
         {
             Top = targetTop;
@@ -148,10 +206,12 @@ public partial class TaskbarSpectrumWindow : Window
             Width = targetWidth;
         }
 
-        if (Math.Abs(Height - taskbarHeightDip) >= 1.0)
+        if (Math.Abs(Height - targetHeight) >= 1.0)
         {
-            Height = taskbarHeightDip;
+            Height = targetHeight;
         }
+
+        UpdatePeakHeightGuideLayout();
     }
 
     private void RebuildBars(int? overrideCount = null)
@@ -176,10 +236,71 @@ public partial class TaskbarSpectrumWindow : Window
                 SnapsToDevicePixels = true,
             };
             Canvas.SetLeft(rect, i * step);
-            Canvas.SetTop(rect, _settings.InvertVertical ? 1 : Math.Max(0, Height - 1 - idleHeight));
+            Canvas.SetTop(rect, _settings.InvertVertical ? Math.Max(1, Height - _taskbarHeightDip + 1) : Math.Max(0, Height - 1 - idleHeight));
             SpectrumCanvas.Children.Add(rect);
             _bars.Add(rect);
         }
+
+        if (_peakHeightGuideLine.Visibility == Visibility.Visible)
+        {
+            EnsurePeakHeightGuideElements();
+            UpdatePeakHeightGuideLayout();
+        }
+    }
+
+    private void EnsurePeakHeightGuideElements()
+    {
+        if (!SpectrumCanvas.Children.Contains(_peakHeightGuideLine))
+        {
+            SpectrumCanvas.Children.Add(_peakHeightGuideLine);
+        }
+
+        if (!SpectrumCanvas.Children.Contains(_peakHeightGuideBadge))
+        {
+            SpectrumCanvas.Children.Add(_peakHeightGuideBadge);
+        }
+    }
+
+    private void HidePeakHeightGuide()
+    {
+        _peakHeightGuideTimer.Stop();
+        _peakHeightGuideLine.Visibility = Visibility.Collapsed;
+        _peakHeightGuideBadge.Visibility = Visibility.Collapsed;
+        UpdateCanvasOpacity();
+    }
+
+    private void UpdateCanvasOpacity()
+    {
+        var activeOpacity = Math.Clamp(_settings.OpacityPercent / 100.0, 0.1, 1.0);
+        var guideVisible = _peakHeightGuideLine.Visibility == Visibility.Visible;
+        SpectrumCanvas.Opacity = _silenceSuspended && !guideVisible ? 0.0 : activeOpacity;
+    }
+
+    private void UpdatePeakHeightGuideLayout()
+    {
+        if (_peakHeightGuideLine.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        var maxHeight = SpectrumBarLayoutPolicy.ResolveMaxHeight(_settings.MaxHeight, Height - 2);
+        var taskbarTop = Math.Max(1, Height - _taskbarHeightDip + 1);
+        var guideY = _settings.InvertVertical
+            ? taskbarTop + maxHeight - 1
+            : Height - 1 - maxHeight;
+        guideY = Math.Clamp(guideY, 0, Math.Max(0, Height - 1));
+
+        _peakHeightGuideLine.X1 = 0;
+        _peakHeightGuideLine.X2 = Math.Max(0, Width);
+        _peakHeightGuideLine.Y1 = guideY;
+        _peakHeightGuideLine.Y2 = guideY;
+
+        _peakHeightGuideBadge.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var badgeWidth = _peakHeightGuideBadge.DesiredSize.Width;
+        var badgeHeight = _peakHeightGuideBadge.DesiredSize.Height;
+        var badgeTop = guideY - badgeHeight - 4 >= 0 ? guideY - badgeHeight - 4 : guideY + 4;
+        Canvas.SetLeft(_peakHeightGuideBadge, Math.Max(4, Width - badgeWidth - 6));
+        Canvas.SetTop(_peakHeightGuideBadge, Math.Clamp(badgeTop, 0, Math.Max(0, Height - badgeHeight)));
     }
 
     private MediaBrush CreateBarBrush()

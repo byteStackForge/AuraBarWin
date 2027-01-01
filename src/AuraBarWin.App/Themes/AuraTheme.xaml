@@ -129,6 +129,129 @@
     </Setter>
   </Style>
 
+  <Style TargetType="Slider">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Slider">
+          <Grid MinHeight="20" Background="Transparent">
+            <Track x:Name="PART_Track" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton Focusable="False" Command="{x:Static Slider.DecreaseLarge}">
+                  <RepeatButton.Template>
+                    <ControlTemplate TargetType="RepeatButton">
+                      <Border Height="4" VerticalAlignment="Center" Background="{DynamicResource AccentBlueBrush}" CornerRadius="2"/>
+                    </ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.DecreaseRepeatButton>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton Focusable="False" Command="{x:Static Slider.IncreaseLarge}">
+                  <RepeatButton.Template>
+                    <ControlTemplate TargetType="RepeatButton">
+                      <Border Height="4" VerticalAlignment="Center" Background="{DynamicResource ProgressTrackBrush}" CornerRadius="2"/>
+                    </ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.IncreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb Width="12" Height="12">
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Ellipse Fill="{DynamicResource PrimaryTextBrush}" Stroke="{DynamicResource InputBorderBrush}" StrokeThickness="1"/>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <ControlTemplate x:Key="VerticalScrollBarTemplate" TargetType="ScrollBar">
+    <Grid Width="6" Background="{DynamicResource ContentBackgroundBrush}">
+      <Track x:Name="PART_Track"
+             Orientation="Vertical"
+             Minimum="{TemplateBinding Minimum}"
+             Maximum="{TemplateBinding Maximum}"
+             Value="{TemplateBinding Value}"
+             ViewportSize="{TemplateBinding ViewportSize}">
+        <Track.DecreaseRepeatButton>
+          <RepeatButton Focusable="False" Command="{x:Static ScrollBar.PageUpCommand}">
+            <RepeatButton.Template>
+              <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+            </RepeatButton.Template>
+          </RepeatButton>
+        </Track.DecreaseRepeatButton>
+        <Track.IncreaseRepeatButton>
+          <RepeatButton Focusable="False" Command="{x:Static ScrollBar.PageDownCommand}">
+            <RepeatButton.Template>
+              <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+            </RepeatButton.Template>
+          </RepeatButton>
+        </Track.IncreaseRepeatButton>
+        <Track.Thumb>
+          <Thumb Width="4" MinHeight="18">
+            <Thumb.Template>
+              <ControlTemplate TargetType="Thumb">
+                <Border Background="{DynamicResource SecondaryTextBrush}" Opacity="0.65" CornerRadius="2"/>
+              </ControlTemplate>
+            </Thumb.Template>
+          </Thumb>
+        </Track.Thumb>
+      </Track>
+    </Grid>
+  </ControlTemplate>
+
+  <ControlTemplate x:Key="HorizontalScrollBarTemplate" TargetType="ScrollBar">
+    <Grid Height="6" Background="{DynamicResource ContentBackgroundBrush}">
+      <Track x:Name="PART_Track"
+             Orientation="Horizontal"
+             Minimum="{TemplateBinding Minimum}"
+             Maximum="{TemplateBinding Maximum}"
+             Value="{TemplateBinding Value}"
+             ViewportSize="{TemplateBinding ViewportSize}">
+        <Track.DecreaseRepeatButton>
+          <RepeatButton Focusable="False" Command="{x:Static ScrollBar.PageLeftCommand}">
+            <RepeatButton.Template>
+              <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+            </RepeatButton.Template>
+          </RepeatButton>
+        </Track.DecreaseRepeatButton>
+        <Track.IncreaseRepeatButton>
+          <RepeatButton Focusable="False" Command="{x:Static ScrollBar.PageRightCommand}">
+            <RepeatButton.Template>
+              <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+            </RepeatButton.Template>
+          </RepeatButton>
+        </Track.IncreaseRepeatButton>
+        <Track.Thumb>
+          <Thumb Height="4" MinWidth="18">
+            <Thumb.Template>
+              <ControlTemplate TargetType="Thumb">
+                <Border Background="{DynamicResource SecondaryTextBrush}" Opacity="0.65" CornerRadius="2"/>
+              </ControlTemplate>
+            </Thumb.Template>
+          </Thumb>
+        </Track.Thumb>
+      </Track>
+    </Grid>
+  </ControlTemplate>
+
+  <Style TargetType="ScrollBar">
+    <Setter Property="Width" Value="6"/>
+    <Setter Property="Background" Value="{DynamicResource ContentBackgroundBrush}"/>
+    <Setter Property="Template" Value="{StaticResource VerticalScrollBarTemplate}"/>
+    <Style.Triggers>
+      <Trigger Property="Orientation" Value="Horizontal">
+        <Setter Property="Width" Value="Auto"/>
+        <Setter Property="Height" Value="6"/>
+        <Setter Property="Template" Value="{StaticResource HorizontalScrollBarTemplate}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
   <Style TargetType="ComboBoxItem">
     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
     <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
