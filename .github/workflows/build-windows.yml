@@ -55,6 +55,10 @@ jobs:
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y
           }
+          $chineseLanguage = Join-Path (Split-Path $iscc) "Languages\ChineseSimplified.isl"
+          if (-not (Test-Path $chineseLanguage)) {
+            throw "Inno Setup Simplified Chinese language file is missing: $chineseLanguage"
+          }
           & $iscc "/DAppVersion=$ver" "/DPublishDir=..\artifacts\AuraBarWin-win-x64" "/DOutputDir=..\artifacts" "installer\AuraBarWin.iss"
           $setupHash = (Get-FileHash "artifacts/$setupName" -Algorithm SHA256).Hash.ToLower()
           "$setupHash  $setupName" | Out-File -FilePath "artifacts/$setupName.sha256" -Encoding ascii -NoNewline
