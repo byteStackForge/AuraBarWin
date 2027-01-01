@@ -214,6 +214,9 @@ public sealed record AudioSpectrumSettings
     public double MinHeight { get; init; } = 1.0;
     public bool ShowIdleBars { get; init; } = true;
     public double MaxHeight { get; init; } = 28.0;
+    public bool ShowPeakCaps { get; init; } = false;
+    public double PeakCapHeight { get; init; } = 2.0;
+    public double PeakCapFallMs { get; init; } = 800.0;
     public double OpacityPercent { get; init; } = 80.0;
     public double Sensitivity { get; init; } = 1.1;
     public double SensitivityDb { get; init; } = 35.0;

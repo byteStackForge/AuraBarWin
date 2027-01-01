@@ -176,6 +176,14 @@ public sealed class AppSettingsStore
         return snapshot with
         {
             SliderSteps = new Dictionary<string, double>(snapshot.SliderSteps ?? [], StringComparer.OrdinalIgnoreCase),
+            AudioSpectrum = snapshot.AudioSpectrum with
+            {
+                Alignment = snapshot.TaskbarIcons.DynamicCentering && snapshot.TaskbarIcons.KeepVisualCenter
+                    ? SpectrumAlignment.TaskbarLeftIdleArea
+                    : snapshot.AudioSpectrum.Alignment,
+                PeakCapHeight = Math.Clamp(snapshot.AudioSpectrum.PeakCapHeight, 1.0, 6.0),
+                PeakCapFallMs = Math.Clamp(snapshot.AudioSpectrum.PeakCapFallMs, 100.0, 5000.0),
+            },
             TaskbarIcons = snapshot.TaskbarIcons with
             {
                 AnimationDurationMs = Math.Clamp(snapshot.TaskbarIcons.AnimationDurationMs, 80, 400),
@@ -187,9 +195,8 @@ public sealed class AppSettingsStore
             MonitorBar = snapshot.MonitorBar with
             {
                 Columns = columns,
-                ClickAction = snapshot.MonitorBar.ClickAction == MonitorBarClickAction.OpenBrightnessPopup
-                    ? MonitorBarClickAction.None
-                    : snapshot.MonitorBar.ClickAction,
+                ClickAction = MonitorBarClickAction.None,
+                DoubleClickAction = MonitorDoubleClickAction.None,
             },
         };
     }

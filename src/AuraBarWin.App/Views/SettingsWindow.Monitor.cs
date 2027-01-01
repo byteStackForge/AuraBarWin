@@ -121,7 +121,7 @@ public partial class SettingsWindow
             CreateToggleRow("monitor.storage", "监控硬盘", "硬盘活动和温度。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.motherboard", "监控主板", "主板和超级 IO 温度。", (_, _) => ApplyMonitorSettings()),
             CreateComboRow("monitor.disk", "选择监控的硬盘", "传感器列表在采样后自动刷新。", [("", "自动选择")], (_, _) => ApplyMonitorSettings(), 250),
-            CreateComboRow("monitor.cputemp", "选择 CPU 温度", "支持 Core Average、Package 和独立核心。", [("Core Average", "自动 / Core Average")], (_, _) => ApplyMonitorSettings(), 250),
+            CreateComboRow("monitor.cputemp", "选择 CPU 温度", "支持核心平均温度、封装温度和独立核心传感器。", [("Core Average", "自动（核心平均）")], (_, _) => ApplyMonitorSettings(), 250),
             CreateComboRow("monitor.cpumethod", "CPU 使用率获取方式", "性能计数器不可用时自动回退到 CPU 时间。", [
                 ("PerformanceCounter", "使用性能计数器"),
                 ("SystemTimes", "基于 CPU 使用时间"),
@@ -159,20 +159,6 @@ public partial class SettingsWindow
         columnsStack.Children.Add(resetButton);
         columnsStack.Children.Add(Register("monitor.columns.host", new StackPanel()));
         page.Children.Insert(1, columnsCard);
-        page.Children.Add(CreateCard(
-            CreateNote("交互行为：数据区域没有右键菜单，只保留这里配置的单击和双击动作。"),
-            CreateComboRow("monitor.click", "单击监控条动作", "默认不执行操作，避免误触。", [
-                ("None", "不执行任何操作"),
-                ("OpenSettings", "打开设置中心"),
-            ], (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.doubleclick", "双击动作", "与原版任务栏窗口双击动作对应。", [
-                ("None", "不执行任何操作"),
-                ("OpenNetworkConnections", "打开网络连接"),
-                ("OpenSettings", "打开设置中心"),
-                ("OpenTaskManager", "打开任务管理器"),
-                ("OpenCustomApplication", "打开指定程序"),
-            ], (_, _) => ApplyMonitorSettings()),
-            CreateProgramPathRow("monitor.doubleclick.path", "指定程序路径", "仅双击动作选择“打开指定程序”时使用，可点击浏览选择程序。", (_, _) => ApplyMonitorSettings())));
         return page;
     }
 
@@ -180,9 +166,6 @@ public partial class SettingsWindow
     {
         var settings = _store.Portable.MonitorBar;
         SetToggle("monitor.enabled", settings.Enabled);
-        SetCombo("monitor.click", settings.ClickAction == MonitorBarClickAction.OpenSettings ? "OpenSettings" : "None");
-        SetCombo("monitor.doubleclick", settings.DoubleClickAction.ToString());
-        SetText("monitor.doubleclick.path", settings.DoubleClickCustomPath);
         SetToggle("monitor.alignleft", settings.AlignLeft);
         SetCombo("monitor.targetdisplay", settings.TargetMonitorDeviceName);
         SetToggle("monitor.horizontal", settings.HorizontalArrangement);
@@ -261,9 +244,8 @@ public partial class SettingsWindow
             MonitorBar = current with
             {
                 Enabled = GetToggle("monitor.enabled"),
-                ClickAction = GetCombo("monitor.click") == "OpenSettings" ? MonitorBarClickAction.OpenSettings : MonitorBarClickAction.None,
-                DoubleClickAction = Enum.Parse<MonitorDoubleClickAction>(GetCombo("monitor.doubleclick") ?? current.DoubleClickAction.ToString()),
-                DoubleClickCustomPath = GetText("monitor.doubleclick.path"),
+                ClickAction = MonitorBarClickAction.None,
+                DoubleClickAction = MonitorDoubleClickAction.None,
                 AlignLeft = GetToggle("monitor.alignleft"),
                 TargetMonitorDeviceName = GetCombo("monitor.targetdisplay") ?? string.Empty,
                 HorizontalArrangement = GetToggle("monitor.horizontal"),
@@ -341,7 +323,7 @@ public partial class SettingsWindow
 
             if (cpuSignature != _cpuSensorChoicesSignature)
             {
-                RefreshSensorCombo(Control<ComboBox>("monitor.cputemp"), snapshot.AvailableCpuTempSensors, settings.PreferredCpuTempSensor, "自动 / Core Average");
+                RefreshSensorCombo(Control<ComboBox>("monitor.cputemp"), snapshot.AvailableCpuTempSensors, settings.PreferredCpuTempSensor, "自动（核心平均）");
                 _cpuSensorChoicesSignature = cpuSignature;
             }
         }

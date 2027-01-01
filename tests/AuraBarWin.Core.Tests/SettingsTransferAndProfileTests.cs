@@ -14,7 +14,17 @@ public sealed class SettingsTransferAndProfileTests
             Language = AppLanguage.English,
             AutoCheckForUpdates = false,
             SliderSteps = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { ["spectrum.width"] = 0.25 },
-            AudioSpectrum = new AudioSpectrumSettings { BarCount = 96, UseGradient = true, SensitivityDb = 42, FftBufferSize = 16384 },
+            TaskbarIcons = new TaskbarIconSettings { DynamicCentering = true, KeepVisualCenter = true, AnimationDurationMs = 220, HorizontalOffset = 12 },
+            AudioSpectrum = new AudioSpectrumSettings
+            {
+                BarCount = 96,
+                UseGradient = true,
+                SensitivityDb = 42,
+                FftBufferSize = 16384,
+                ShowPeakCaps = true,
+                PeakCapHeight = 3.0,
+                PeakCapFallMs = 1200,
+            },
             MonitorBar = new TaskbarMonitorBarSettings { ShowNetworkGraph = true, SpeedDigits = 5 },
         };
 
@@ -29,6 +39,13 @@ public sealed class SettingsTransferAndProfileTests
         Assert.True(imported.Preferences.AudioSpectrum.UseGradient);
         Assert.Equal(42, imported.Preferences.AudioSpectrum.SensitivityDb);
         Assert.Equal(16384, imported.Preferences.AudioSpectrum.FftBufferSize);
+        Assert.True(imported.Preferences.AudioSpectrum.ShowPeakCaps);
+        Assert.Equal(3.0, imported.Preferences.AudioSpectrum.PeakCapHeight);
+        Assert.Equal(1200, imported.Preferences.AudioSpectrum.PeakCapFallMs);
+        Assert.True(imported.Preferences.TaskbarIcons.DynamicCentering);
+        Assert.True(imported.Preferences.TaskbarIcons.KeepVisualCenter);
+        Assert.Equal(220, imported.Preferences.TaskbarIcons.AnimationDurationMs);
+        Assert.Equal(12, imported.Preferences.TaskbarIcons.HorizontalOffset);
         Assert.True(imported.Preferences.MonitorBar.ShowNetworkGraph);
         Assert.Equal(5, imported.Preferences.MonitorBar.SpeedDigits);
         Assert.Equal(7, imported.Preferences.MonitorBar.Columns.Count);

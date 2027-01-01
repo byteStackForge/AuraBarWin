@@ -7,11 +7,8 @@
         ShowInTaskbar="False"
         Topmost="True"
         ResizeMode="NoResize"
-        Cursor="Hand"
         UseLayoutRounding="True"
-        SnapsToDevicePixels="True"
-        MouseLeftButtonUp="Window_MouseLeftButtonUp"
-        MouseDoubleClick="Window_MouseDoubleClick">
+        SnapsToDevicePixels="True">
   <Border x:Name="RootBorder" Background="Transparent" VerticalAlignment="Center">
     <StackPanel x:Name="ColumnsPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
   </Border>

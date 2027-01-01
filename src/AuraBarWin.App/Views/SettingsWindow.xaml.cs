@@ -35,6 +35,7 @@ public partial class SettingsWindow : Window
     private readonly Win10SystemOptimizerService _optimizerService;
     private readonly WindowsThemeSwitchService _themeSwitchService;
     private readonly Func<HardwareSnapshot> _snapshotProvider;
+    private readonly Func<int?> _spectrumLiveBarCountProvider;
     private readonly Dictionary<string, UIElement> _modulePages = [];
     private readonly Dictionary<string, FrameworkElement> _controls = [];
     private readonly Dictionary<string, DynamicRuleEditor> _ruleEditors = [];
@@ -49,7 +50,8 @@ public partial class SettingsWindow : Window
         GitHubGiteeReleaseChecker releaseChecker,
         Win10SystemOptimizerService optimizerService,
         WindowsThemeSwitchService themeSwitchService,
-        Func<HardwareSnapshot> snapshotProvider)
+        Func<HardwareSnapshot> snapshotProvider,
+        Func<int?> spectrumLiveBarCountProvider)
     {
         _store = store;
         _fullscreenDetector = fullscreenDetector;
@@ -57,6 +59,7 @@ public partial class SettingsWindow : Window
         _optimizerService = optimizerService;
         _themeSwitchService = themeSwitchService;
         _snapshotProvider = snapshotProvider;
+        _spectrumLiveBarCountProvider = spectrumLiveBarCountProvider;
 
         InitializeComponent();
         UiThemeManager.ApplyWindowTheme(this, UiThemeManager.CurrentUseLightTheme);
@@ -112,6 +115,10 @@ public partial class SettingsWindow : Window
         if (pageId == "Monitor")
         {
             RefreshSensorChoices();
+        }
+        else if (pageId == "Spectrum")
+        {
+            UpdateSpectrumVisualCenterLockState();
         }
         else if (pageId == "Optimization")
         {

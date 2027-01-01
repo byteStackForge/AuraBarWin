@@ -47,12 +47,12 @@ public partial class SettingsWindow
             ], (_, _) => ApplyLocationPreset(), 180),
             CreateTextRow("theme.latitude", "地理纬度", "仅日出日落模式使用，例如北京 39.9042。", (_, _) => ApplyThemeSettings(), 130),
             CreateTextRow("theme.longitude", "地理经度", "仅日出日落模式使用，例如北京 116.4074。", (_, _) => ApplyThemeSettings(), 130),
-            CreateTextRow("theme.sunrise.offset", "日出偏移（分钟）", "支持正负数，与 Auto Dark Mode 的 Sunrise offset 一致。", (_, _) => ApplyThemeSettings(), 130),
-            CreateTextRow("theme.sunset.offset", "日落偏移（分钟）", "支持正负数，与 Auto Dark Mode 的 Sunset offset 一致。", (_, _) => ApplyThemeSettings(), 130)));
+            CreateTextRow("theme.sunrise.offset", "日出偏移（分钟）", "支持正负数，正数延后、负数提前切换至浅色模式。", (_, _) => ApplyThemeSettings(), 130),
+            CreateTextRow("theme.sunset.offset", "日落偏移（分钟）", "支持正负数，正数延后、负数提前切换至深色模式。", (_, _) => ApplyThemeSettings(), 130)));
 
         page.Children.Add(CreateCard(
-            CreateNote("应用程序外观：与 Auto Dark Mode 的标题栏、任务栏和颜色滤镜开关保持一致。"),
-            CreateToggleRow("theme.accent.title", "在标题栏和窗口边框上显示强调色", "同步 Windows DWM ColorPrevalence。", (_, _) => ApplyThemeSettings()),
+            CreateNote("应用程序外观：控制窗口标题栏、任务栏强调色和系统颜色滤镜。"),
+            CreateToggleRow("theme.accent.title", "在标题栏和窗口边框上显示强调色", "控制 Windows 窗口标题栏与边框是否跟随系统强调色。", (_, _) => ApplyThemeSettings()),
             CreateToggleRow("theme.accent.taskbar", "深色模式下在任务栏显示强调色", "浅色模式自动关闭任务栏强调色。", (_, _) => ApplyThemeSettings()),
             CreateToggleRow("theme.colorfilter", "颜色滤镜（Win + Ctrl + C）", "切换 Windows 辅助功能颜色滤镜。", (_, _) => ApplyThemeSettings())));
 
@@ -115,7 +115,7 @@ public partial class SettingsWindow
             CreateComboRow("theme.cursor.dark", "深色模式光标方案", string.Empty, BuildCursorOptions(_store.Portable.ThemeSwitch.DarkCursorScheme), (_, _) => ApplyThemeSettings(), 260)));
 
         page.Children.Add(CreateCard(
-            CreateNote("让 Windows 管理我的主题：通过 IThemeManager2 静默应用 .theme 文件，无需打开控制面板。"),
+            CreateNote("使用 Windows 主题文件：切换时静默应用指定的 .theme 主题包，无需弹出控制面板。"),
             CreateToggleRow("theme.files.enabled", "使用 Windows 主题文件", "启用后每次深浅切换会应用对应 .theme 文件。", (_, _) => ApplyThemeSettings()),
             CreateThemeFileRow("theme.files.light", "浅色模式 .theme 文件", isLight: true),
             CreateThemeFileRow("theme.files.dark", "深色模式 .theme 文件", isLight: false)));

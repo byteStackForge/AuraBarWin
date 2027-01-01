@@ -42,8 +42,6 @@ public partial class TaskbarMonitorBarWindow : Window
     private long _glideStartedTimestamp;
     private bool _isPositionedOnRightSide;
 
-    public event Action? Clicked;
-    public event Action? DoubleClicked;
     public Func<TaskbarOverlayBounds?>? LeftNeighborBoundsProvider { get; set; }
 
     public TaskbarMonitorBarWindow()
@@ -598,10 +596,6 @@ public partial class TaskbarMonitorBarWindow : Window
             ? new System.Windows.Point(source.CompositionTarget.TransformToDevice.M11, source.CompositionTarget.TransformToDevice.M22)
             : new System.Windows.Point(1.0, 1.0);
     }
-
-    private void Window_MouseLeftButtonUp(object sender, MouseButtonEventArgs args) => Clicked?.Invoke();
-
-    private void Window_MouseDoubleClick(object sender, MouseButtonEventArgs args) => DoubleClicked?.Invoke();
 
     private sealed record CellMeasurement(double LabelWidth, double TotalWidth);
 }

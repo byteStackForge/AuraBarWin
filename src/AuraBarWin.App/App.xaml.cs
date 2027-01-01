@@ -90,8 +90,6 @@ public partial class App : System.Windows.Application
             _monitorBarWindow = new TaskbarMonitorBarWindow();
 
             _monitorBarWindow.LeftNeighborBoundsProvider = () => _spectrumWindow?.GetLeftTaskbarOccupiedBounds();
-            _monitorBarWindow.Clicked += HandleMonitorBarClicked;
-            _monitorBarWindow.DoubleClicked += HandleMonitorBarDoubleClicked;
             _themeSwitchService.ThemeSwitched += isLight =>
                 Dispatcher.BeginInvoke(() => ShowBalloon("自动暗模式", isLight ? "已自动切换至浅色主题。" : "已自动切换至深色主题。"));
 
@@ -329,54 +327,6 @@ public partial class App : System.Windows.Application
 
         _spectrumWindow.SetDynamicBarCount(balancedBarCount);
         _spectrumService.SetDynamicBarCount(balancedBarCount);
-    }
-
-    private void HandleMonitorBarClicked()
-    {
-        if (_settingsStore is null)
-        {
-            return;
-        }
-
-        switch (_settingsStore.Portable.MonitorBar.ClickAction)
-        {
-            case MonitorBarClickAction.OpenSettings:
-                ShowSettingsWindow();
-                break;
-            case MonitorBarClickAction.None:
-                break;
-        }
-    }
-
-    private void HandleMonitorBarDoubleClicked()
-    {
-        if (_settingsStore is null)
-        {
-            return;
-        }
-
-        var settings = _settingsStore.Portable.MonitorBar;
-        try
-        {
-            switch (settings.DoubleClickAction)
-            {
-                case MonitorDoubleClickAction.OpenSettings:
-                    ShowSettingsWindow();
-                    break;
-                case MonitorDoubleClickAction.OpenNetworkConnections:
-                    Process.Start(new ProcessStartInfo("ncpa.cpl") { UseShellExecute = true });
-                    break;
-                case MonitorDoubleClickAction.OpenTaskManager:
-                    Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
-                    break;
-                case MonitorDoubleClickAction.OpenCustomApplication when !string.IsNullOrWhiteSpace(settings.DoubleClickCustomPath):
-                    Process.Start(new ProcessStartInfo(settings.DoubleClickCustomPath) { UseShellExecute = true });
-                    break;
-            }
-        }
-        catch
-        {
-        }
     }
 
     private void StartSamplingLoop()
@@ -852,7 +802,8 @@ public partial class App : System.Windows.Application
                 _releaseChecker,
                 _optimizerService,
                 _themeSwitchService,
-                () => _latestSnapshot);
+                () => _latestSnapshot,
+                () => _spectrumWindow?.DynamicBarCountOverride);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.ExplorerRestarted += HandleExplorerRestarted;
             _settingsWindow.Show();
