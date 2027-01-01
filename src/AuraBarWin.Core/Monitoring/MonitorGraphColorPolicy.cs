@@ -7,11 +7,17 @@ public static class MonitorGraphColorPolicy
     public static string ResolveColorHex(
         double? percent,
         TaskbarMonitorBarSettings settings,
-        string? systemAccentRgbHex = null)
+        string? systemAccentRgbHex = null,
+        bool? followModeIsLight = null)
     {
-        var baseHex = settings.GraphFollowSystemAccent && !string.IsNullOrWhiteSpace(systemAccentRgbHex)
-            ? systemAccentRgbHex
-            : settings.GraphColorHex;
+        var followMode = settings.ResolveGraphThemeFollowMode();
+        var darkAccent = !string.IsNullOrWhiteSpace(systemAccentRgbHex) ? systemAccentRgbHex : "#60A5FA";
+        var baseHex = followMode switch
+        {
+            MonitorThemeFollowMode.FollowWindowsMode => followModeIsLight == true ? "#0067C0" : darkAccent,
+            MonitorThemeFollowMode.FollowAppMode => followModeIsLight == true ? "#0067C0" : darkAccent,
+            _ => settings.GraphColorHex,
+        };
 
         if (settings.GraphThresholdColorEnabled && percent.HasValue)
         {
@@ -27,6 +33,20 @@ public static class MonitorGraphColorPolicy
         }
 
         return ApplyOpacity(baseHex, settings.GraphOpacityPercent);
+    }
+
+    public static string ResolveBorderColorHex(
+        TaskbarMonitorBarSettings settings,
+        string? systemAccentRgbHex = null,
+        bool? followModeIsLight = null)
+    {
+        if (settings.GraphBorderUseCustomColor)
+        {
+            return ApplyOpacity(settings.GraphBorderColorHex, settings.GraphBorderOpacityPercent);
+        }
+
+        var followHex = ResolveColorHex(null, settings, systemAccentRgbHex, followModeIsLight);
+        return ApplyOpacity(followHex, settings.GraphBorderOpacityPercent);
     }
 
     public static string ApplyOpacity(string hex, int opacityPercent)

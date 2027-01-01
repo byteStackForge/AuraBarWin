@@ -16,12 +16,17 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
     private int? _dynamicBarCountOverride;
     private bool _analyzerInitialized;
     private WasapiCapture? _capture;
+    private MMDevice? _captureDevice;
+    private AudioEndpointVolume? _endpointVolume;
     private Timer? _renderTimer;
     private int _ringWritePos;
     private int _processingTick;
     private int _captureSampleRate = 48000;
     private bool _running;
     private bool _fullscreenPaused;
+    private volatile bool _endpointMuted;
+    private volatile float _endpointVolumeScalar = 1.0f;
+    private DateTimeOffset _lastVolumePollUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastProcessUtc = DateTimeOffset.MinValue;
 
     public bool IsSuspendedForSilence => _analyzer.IsSilentSuspended;
@@ -100,8 +105,8 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
 
             try
             {
-                StartCaptureLocked(new LowLatencyWasapiLoopbackCapture(
-                    WasapiLoopbackCapture.GetDefaultLoopbackCaptureDevice()));
+                var device = WasapiLoopbackCapture.GetDefaultLoopbackCaptureDevice();
+                StartCaptureLocked(new LowLatencyWasapiLoopbackCapture(device), device);
             }
             catch
             {
@@ -109,7 +114,8 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
                 StopRenderTimerLocked();
                 try
                 {
-                    StartCaptureLocked(new WasapiLoopbackCapture());
+                    var device = WasapiLoopbackCapture.GetDefaultLoopbackCaptureDevice();
+                    StartCaptureLocked(new WasapiLoopbackCapture(device), device);
                 }
                 catch
                 {
@@ -120,10 +126,12 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
         }
     }
 
-    private void StartCaptureLocked(WasapiCapture capture)
+    private void StartCaptureLocked(WasapiCapture capture, MMDevice? device)
     {
         _capture = capture;
+        _captureDevice = device;
         _captureSampleRate = capture.WaveFormat.SampleRate;
+        AttachEndpointVolumeLocked(device);
         capture.DataAvailable += OnAudioDataAvailable;
         capture.RecordingStopped += OnRecordingStopped;
         capture.StartRecording();
@@ -231,9 +239,20 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
                 else
                 {
                     _fullscreenPaused = false;
+                    if (settings.LinkWithSystemVolume &&
+                        (now - _lastVolumePollUtc).TotalMilliseconds >= 500)
+                    {
+                        _lastVolumePollUtc = now;
+                        RefreshEndpointVolumeSnapshotLocked();
+                    }
+
+                    var volumeGain = SpectrumVolumeGainPolicy.ResolveGain(
+                        settings.LinkWithSystemVolume,
+                        _endpointMuted,
+                        _endpointVolumeScalar);
                     for (var index = 0; index < _orderedSamples.Length; index++)
                     {
-                        _orderedSamples[index] = _ringBuffer[(_ringWritePos + index) % _ringBuffer.Length];
+                        _orderedSamples[index] = _ringBuffer[(_ringWritePos + index) % _ringBuffer.Length] * volumeGain;
                     }
 
                     var elapsedMs = _lastProcessUtc == DateTimeOffset.MinValue
@@ -296,8 +315,11 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
 
     private void CleanupCaptureLocked()
     {
+        DetachEndpointVolumeLocked();
         if (_capture is null)
         {
+            _captureDevice?.Dispose();
+            _captureDevice = null;
             return;
         }
 
@@ -314,6 +336,84 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
         finally
         {
             _capture = null;
+            try
+            {
+                _captureDevice?.Dispose();
+            }
+            catch
+            {
+            }
+            finally
+            {
+                _captureDevice = null;
+            }
+        }
+    }
+
+    private void AttachEndpointVolumeLocked(MMDevice? device)
+    {
+        DetachEndpointVolumeLocked();
+        if (device is null)
+        {
+            _endpointMuted = false;
+            _endpointVolumeScalar = 1.0f;
+            return;
+        }
+
+        try
+        {
+            var volume = device.AudioEndpointVolume;
+            _endpointVolume = volume;
+            _endpointMuted = volume.Mute;
+            _endpointVolumeScalar = volume.MasterVolumeLevelScalar;
+            volume.OnVolumeNotification += OnEndpointVolumeNotification;
+        }
+        catch
+        {
+            _endpointVolume = null;
+            _endpointMuted = false;
+            _endpointVolumeScalar = 1.0f;
+        }
+    }
+
+    private void RefreshEndpointVolumeSnapshotLocked()
+    {
+        if (_endpointVolume is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _endpointMuted = _endpointVolume.Mute;
+            _endpointVolumeScalar = _endpointVolume.MasterVolumeLevelScalar;
+        }
+        catch
+        {
+        }
+    }
+
+    private void OnEndpointVolumeNotification(AudioVolumeNotificationData data)
+    {
+        _endpointMuted = data.Muted;
+        _endpointVolumeScalar = data.MasterVolume;
+    }
+
+    private void DetachEndpointVolumeLocked()
+    {
+        if (_endpointVolume is not null)
+        {
+            try
+            {
+                _endpointVolume.OnVolumeNotification -= OnEndpointVolumeNotification;
+            }
+            catch
+            {
+            }
+            finally
+            {
+                _endpointVolume = null;
+            }
         }
     }
 

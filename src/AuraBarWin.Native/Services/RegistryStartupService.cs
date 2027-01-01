@@ -6,6 +6,7 @@ namespace AuraBarWin.Native.Services;
 public sealed class RegistryStartupService(string appName, string executablePath) : IStartupRegistrationService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    public const string AutostartArgument = "--autostart";
 
     public bool IsEnabled()
     {
@@ -25,11 +26,29 @@ public sealed class RegistryStartupService(string appName, string executablePath
 
         if (enabled)
         {
-            key.SetValue(appName, $"\"{executablePath}\"");
+            key.SetValue(appName, BuildCommandLine(executablePath));
         }
         else
         {
             key.DeleteValue(appName, throwOnMissingValue: false);
         }
     }
+
+    public void EnsureAutostartArgument()
+    {
+        if (string.IsNullOrWhiteSpace(executablePath))
+        {
+            return;
+        }
+
+        using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
+        if (key?.GetValue(appName) is string currentValue &&
+            !string.IsNullOrWhiteSpace(currentValue) &&
+            !currentValue.Contains(AutostartArgument, StringComparison.OrdinalIgnoreCase))
+        {
+            key.SetValue(appName, BuildCommandLine(executablePath));
+        }
+    }
+
+    public static string BuildCommandLine(string path) => $"\"{path}\" {AutostartArgument}";
 }

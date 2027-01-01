@@ -95,8 +95,19 @@
                 </DockPanel>
                 <Separator Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
                 <DockPanel Margin="0,0,0,14">
+                  <ComboBox x:Name="UiThemeFollowCombo" DockPanel.Dock="Right" Width="170" SelectionChanged="UiThemeFollowCombo_SelectionChanged">
+                    <ComboBoxItem Tag="Disabled" Content="关闭（固定深色）"/>
+                    <ComboBoxItem Tag="FollowWindowsMode" Content="跟随 Windows 模式"/>
+                    <ComboBoxItem Tag="FollowAppMode" Content="跟随应用模式"/>
+                  </ComboBox>
+                  <StackPanel ToolTip="控制设置窗口与更新窗口的深浅配色：可固定深色、跟随 Windows 模式或跟随应用模式。">
+                    <TextBlock Text="设置窗口主题跟随" FontSize="13.5" FontWeight="SemiBold"/>
+                  </StackPanel>
+                </DockPanel>
+                <Separator Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
+                <DockPanel Margin="0,0,0,14">
                   <CheckBox x:Name="LaunchAtLoginToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="LaunchAtLoginToggle_Click"/>
-                  <StackPanel ToolTip="登录 Windows 后自动启动 AuraBarWin。">
+                  <StackPanel ToolTip="登录 Windows 后自动在后台静默启动 AuraBarWin，不弹出设置窗口。">
                     <TextBlock Text="开机时启动" FontSize="13.5" FontWeight="SemiBold"/>
                   </StackPanel>
                 </DockPanel>

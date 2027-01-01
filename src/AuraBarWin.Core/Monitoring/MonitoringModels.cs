@@ -76,6 +76,7 @@ public sealed record MonitorCellConfig
 public sealed record MonitorColumnConfig
 {
     public string ColumnId { get; init; } = string.Empty;
+    public double? CustomWidth { get; init; }
     public MonitorCellConfig TopRow { get; init; } = new();
     public MonitorCellConfig BottomRow { get; init; } = new();
 }

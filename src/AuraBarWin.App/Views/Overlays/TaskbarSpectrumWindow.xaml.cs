@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using AuraBarWin.Core.Audio;
 using AuraBarWin.Core.Settings;
 using AuraBarWin.Native.Win32;
+using Microsoft.Win32;
 using MediaBrush = System.Windows.Media.Brush;
 using MediaColor = System.Windows.Media.Color;
 using MediaColorConverter = System.Windows.Media.ColorConverter;
@@ -44,6 +45,9 @@ public partial class TaskbarSpectrumWindow : Window
     private long _lastRenderTimestamp;
     private double _taskbarHeightDip = 40;
     private bool _silenceSuspended;
+    private bool _isLightTheme;
+    private MediaBrush _activeBarBrush = Brushes.White;
+    private MediaBrush _idleBarBrush = Brushes.White;
 
     private int EffectiveBarCount => Math.Clamp(_dynamicBarCountOverride ?? _settings.BarCount, 2, 480);
     public int? DynamicBarCountOverride => _dynamicBarCountOverride;
@@ -73,6 +77,7 @@ public partial class TaskbarSpectrumWindow : Window
     public void ApplySettings(AudioSpectrumSettings settings)
     {
         _settings = settings;
+        _isLightTheme = ResolveIsLightTheme(settings.ThemeFollowMode);
         UpdateCanvasOpacity();
         RebuildBars();
         RepositionOnTaskbar();
@@ -94,6 +99,22 @@ public partial class TaskbarSpectrumWindow : Window
             {
                 RenderBands(_latestBands);
             }
+        }
+    }
+
+    public void RefreshTheme()
+    {
+        var nextLight = ResolveIsLightTheme(_settings.ThemeFollowMode);
+        if (nextLight == _isLightTheme)
+        {
+            return;
+        }
+
+        _isLightTheme = nextLight;
+        RebuildBars();
+        if (_latestBands is not null && _latestBands.Length == _bars.Count)
+        {
+            RenderBands(_latestBands);
         }
     }
 
@@ -247,6 +268,12 @@ public partial class TaskbarSpectrumWindow : Window
             var barHeight = SpectrumBarLayoutPolicy.CalculateBarHeight(bands[i], minHeight, maxHeight);
             var rect = _bars[i];
             rect.Height = barHeight;
+            var desiredBrush = _settings.ShowIdleBars && bands[i] <= 0.002f ? _idleBarBrush : _activeBarBrush;
+            if (!ReferenceEquals(rect.Fill, desiredBrush))
+            {
+                rect.Fill = desiredBrush;
+            }
+
             Canvas.SetTop(rect, _settings.InvertVertical ? invertedTop : Math.Max(0, baseBottom - barHeight));
 
             if (showCaps && peakLevels is not null)
@@ -354,11 +381,9 @@ public partial class TaskbarSpectrumWindow : Window
         _lastRenderTimestamp = 0;
 
         var count = Math.Clamp(overrideCount ?? EffectiveBarCount, 2, 480);
-        var brush = CreateBarBrush();
-        var capColorHex = _settings.PeakCapUseCustomColor && !string.IsNullOrWhiteSpace(_settings.PeakCapColorHex)
-            ? _settings.PeakCapColorHex
-            : _settings.PrimaryColorHex;
-        var capBrush = new SolidColorBrush(TryParseColor(capColorHex, MediaColor.FromArgb(240, 255, 255, 255)));
+        _activeBarBrush = CreateBarBrush();
+        _idleBarBrush = CreateIdleBarBrush();
+        var capBrush = CreatePeakCapBrush();
         var step = Math.Max(1.0, _settings.BarWidth + _settings.BarGap);
         var idleHeight = _settings.ShowIdleBars ? Math.Max(0, _settings.MinHeight) : 0;
         var capHeight = Math.Clamp(_settings.PeakCapHeight, 1.0, 6.0);
@@ -374,7 +399,7 @@ public partial class TaskbarSpectrumWindow : Window
                 Height = idleHeight,
                 RadiusX = _settings.BarCornerRadius,
                 RadiusY = _settings.BarCornerRadius,
-                Fill = brush,
+                Fill = _settings.ShowIdleBars ? _idleBarBrush : _activeBarBrush,
                 SnapsToDevicePixels = true,
             };
             Canvas.SetLeft(rect, i * step);
@@ -462,14 +487,84 @@ public partial class TaskbarSpectrumWindow : Window
 
     private MediaBrush CreateBarBrush()
     {
-        var primary = TryParseColor(_settings.PrimaryColorHex, MediaColor.FromArgb(230, 255, 255, 255));
+        var (primaryHex, secondaryHex) = ResolveThemedBarHexes();
+        var primary = ApplyOpacity(TryParseColor(primaryHex, MediaColor.FromArgb(230, 255, 255, 255)), _settings.PrimaryOpacityPercent);
         if (!_settings.UseGradient)
         {
             return new SolidColorBrush(primary);
         }
 
-        var secondary = TryParseColor(_settings.SecondaryColorHex, MediaColor.FromArgb(180, 102, 217, 255));
+        var secondary = ApplyOpacity(TryParseColor(secondaryHex, MediaColor.FromArgb(180, 102, 217, 255)), _settings.SecondaryOpacityPercent);
         return new LinearGradientBrush(secondary, primary, 90);
+    }
+
+    private MediaBrush CreateIdleBarBrush()
+    {
+        var (primaryHex, _) = ResolveThemedBarHexes();
+        if (_settings.IdleBarUseCustomColor && !string.IsNullOrWhiteSpace(_settings.IdleBarColorHex))
+        {
+            var customColor = ApplyOpacity(TryParseColor(_settings.IdleBarColorHex, MediaColor.FromArgb(200, 255, 255, 255)), _settings.IdleBarOpacityPercent);
+            return new SolidColorBrush(customColor);
+        }
+
+        if (_settings.IdleBarOpacityPercent < 100)
+        {
+            var baseColor = ApplyOpacity(TryParseColor(primaryHex, MediaColor.FromArgb(230, 255, 255, 255)), _settings.IdleBarOpacityPercent);
+            return new SolidColorBrush(baseColor);
+        }
+
+        return _activeBarBrush;
+    }
+
+    private MediaBrush CreatePeakCapBrush()
+    {
+        var (primaryHex, _) = ResolveThemedBarHexes();
+        var capColorHex = _settings.PeakCapUseCustomColor && !string.IsNullOrWhiteSpace(_settings.PeakCapColorHex)
+            ? _settings.PeakCapColorHex
+            : primaryHex;
+        var capColor = ApplyOpacity(TryParseColor(capColorHex, MediaColor.FromArgb(240, 255, 255, 255)), _settings.PeakCapOpacityPercent);
+        return new SolidColorBrush(capColor);
+    }
+
+    private (string PrimaryHex, string SecondaryHex) ResolveThemedBarHexes()
+    {
+        if (_settings.ThemeFollowMode == MonitorThemeFollowMode.Disabled)
+        {
+            return (_settings.PrimaryColorHex, _settings.SecondaryColorHex);
+        }
+
+        return _isLightTheme
+            ? ("#FF1F2937", "#FF0067C0")
+            : ("#FFFFFFFF", "#FF66D9FF");
+    }
+
+    private static MediaColor ApplyOpacity(MediaColor color, int opacityPercent)
+    {
+        var alpha = (byte)Math.Round(Math.Clamp(opacityPercent, 0, 100) * 255.0 / 100.0);
+        return MediaColor.FromArgb(alpha, color.R, color.G, color.B);
+    }
+
+    private static bool ResolveIsLightTheme(MonitorThemeFollowMode mode)
+    {
+        return mode switch
+        {
+            MonitorThemeFollowMode.FollowWindowsMode => ReadPersonalizeLightFlag("SystemUsesLightTheme"),
+            MonitorThemeFollowMode.FollowAppMode => ReadPersonalizeLightFlag("AppsUseLightTheme"),
+            _ => false,
+        };
+    }
+
+    private static bool ReadPersonalizeLightFlag(string valueName)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue(valueName) is int value && value != 0;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static MediaColor TryParseColor(string hex, MediaColor fallback)

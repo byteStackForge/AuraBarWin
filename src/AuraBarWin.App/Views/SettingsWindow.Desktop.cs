@@ -152,6 +152,7 @@ public partial class SettingsWindow
             CreateToggleRow("spectrum.enabled", "启用音频频谱", "实时采集系统播放音频并以 60fps 在任务栏绘制频谱柱，默认 120 根。持续运行会占用一定 CPU，建议保持开启「静音时淡出并休眠」。", (_, _) => ApplySpectrumSettings(), perfHint: "60fps 绘制"),
             CreateDivider(),
             CreateSliderRow("spectrum.opacity", "整体不透明度", "控制频谱柱和峰值帽的整体不透明度，范围 20%–100%。", 20, 100, 5, (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.volume.link", "能量柱与系统音量联动", "开启后频谱幅度随 Windows 主音量同步缩放，系统静音时能量柱完全静止并进入休眠；关闭后始终按原始播放电平显示。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.pause.fullscreen", "全屏游戏时自动暂停", "避免频谱覆盖游戏画面。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.fade.idle", "静音时淡出并休眠", "强烈建议开启：静音持续 1.5 秒后自动停止频谱 FFT 计算与 60fps 绘制；关闭后即使无声音也会持续消耗 CPU。", (_, _) => ApplySpectrumSettings())));
 
@@ -180,6 +181,9 @@ public partial class SettingsWindow
             CreateSliderRow("spectrum.gap", "柱体间距", "相邻频谱柱之间的空隙。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.idle.visible", "静音时显示底部基线", "无声音时在每根能量柱底部保留一条细线（对应原插件 Idle 显示）；关闭后无信号柱体高度为 0。", (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height.min", "底部基线高度", "开启底部基线后生效，支持 0–8 像素。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.idle.customcolor", "底部基线使用自定义颜色", "关闭时自动跟随频谱主颜色；开启后可为静音底部基线单独设置颜色。", (_, _) => ApplySpectrumSettings()),
+            CreateColorRow("spectrum.idle.color", "底部基线颜色", "点击选择底部基线颜色；不透明度由下方滑块控制。", (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.idle.opacity", "底部基线不透明度", "控制静音底部基线的独立不透明度（0%–100%）。", 0, 100, 5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height", "峰值最大高度", "能量达到满量程时允许的最高柱体高度，并非所有柱子的固定高度；支持 12–120 像素，超出任务栏的部分向上延伸。调节时频谱区域会显示虚线高度标尺。", 12, 120, 1, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.peakcap.enabled", "显示峰值帽（峰值下落线）", "能量柱冲高回落后，在顶部保留一条短横线（经典频谱分析仪的峰值保持帽），短暂停留后按设定速度缓慢下落。会额外绘制一倍峰值线元素，略微增加绘制开销。", (_, _) => ApplySpectrumSettings(), perfHint: "略增绘制"),
             CreateSliderRow("spectrum.peakcap.height", "峰值帽厚度", "顶部峰值保持线的高度，支持 1–6 像素，默认 2 像素。", 1, 6, 0.5, (_, _) => ApplySpectrumSettings()),
@@ -193,6 +197,7 @@ public partial class SettingsWindow
             ], (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.peakcap.customcolor", "峰值帽使用自定义颜色", "关闭时自动跟随频谱主颜色；开启后可为顶部峰值帽单独设置高亮颜色。", (_, _) => ApplySpectrumSettings()),
             CreateColorRow("spectrum.peakcap.color", "峰值帽颜色", "点击选择颜色，也支持输入 RGB 或 ARGB 十六进制代码。", (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.peakcap.opacity", "峰值帽不透明度", "控制峰值帽的独立不透明度（0%–100%，默认 100%）。", 0, 100, 5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.mirror", "左右镜像", "反转频段从左到右的排列顺序，让低频和高频位置互换。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.invert", "上下翻转", "让频谱柱和峰值帽从任务栏顶部向下生长。", (_, _) => ApplySpectrumSettings())));
 
@@ -255,8 +260,11 @@ public partial class SettingsWindow
 
         page.Children.Add(CreateCard(
             CreateNote("颜色与渐变"),
-            CreateColorRow("spectrum.color.primary", "主颜色", "点击选择颜色；已有 ARGB 颜色会保留透明度。", (_, _) => ApplySpectrumSettings()),
-            CreateColorRow("spectrum.color.secondary", "渐变第二颜色", "启用渐变时生效；已有 ARGB 颜色会保留透明度。", (_, _) => ApplySpectrumSettings()),
+            CreateComboRow("spectrum.themefollow", "颜色主题跟随方式", "与「自动暗模式」保持对应：可选择关闭（使用下方自定义颜色）、跟随 Windows 模式或跟随应用模式自动在深浅任务栏切换高对比度配色。", ThemeFollowOptions, (_, _) => ApplySpectrumSettings(), 200),
+            CreateColorRow("spectrum.color.primary", "主颜色", "点击选择颜色；不透明度由下方滑块控制。", (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.color.primary.opacity", "主颜色不透明度", "控制频谱柱主颜色的不透明度（0%–100%，默认 100%）。", 0, 100, 5, (_, _) => ApplySpectrumSettings()),
+            CreateColorRow("spectrum.color.secondary", "渐变第二颜色", "启用渐变时生效；不透明度由下方滑块控制。", (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.color.secondary.opacity", "第二颜色不透明度", "启用双色渐变后生效，控制渐变第二颜色的不透明度（0%–100%）。", 0, 100, 5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.gradient", "启用双色渐变", "使用主颜色与第二颜色绘制纵向渐变。", (_, _) => ApplySpectrumSettings())));
         return page;
     }
@@ -270,9 +278,13 @@ public partial class SettingsWindow
         SetSlider("spectrum.offset", settings.CustomOffsetX, $"{settings.CustomOffsetX:0}");
         SetSlider("spectrum.offset.y", settings.CustomOffsetY, $"{settings.CustomOffsetY:0}");
         SetSlider("spectrum.opacity", settings.OpacityPercent, $"{settings.OpacityPercent:0}%");
+        SetToggle("spectrum.volume.link", settings.LinkWithSystemVolume);
         SetToggle("spectrum.pause.fullscreen", settings.PauseInFullscreen);
         SetToggle("spectrum.fade.idle", settings.FadeOutOnIdle);
         SetToggle("spectrum.idle.visible", settings.ShowIdleBars);
+        SetToggle("spectrum.idle.customcolor", settings.IdleBarUseCustomColor);
+        SetText("spectrum.idle.color", settings.IdleBarColorHex);
+        SetSlider("spectrum.idle.opacity", settings.IdleBarOpacityPercent, $"{settings.IdleBarOpacityPercent}%");
         SetSlider("spectrum.count", settings.BarCount, settings.BarCount.ToString());
         SetSlider("spectrum.width", settings.BarWidth, $"{settings.BarWidth:0.##}");
         SetSlider("spectrum.gap", settings.BarGap, $"{settings.BarGap:0.##}");
@@ -283,6 +295,7 @@ public partial class SettingsWindow
         SetCombo("spectrum.peakcap.fall", settings.PeakCapFallMs.ToString("0"));
         SetToggle("spectrum.peakcap.customcolor", settings.PeakCapUseCustomColor);
         SetText("spectrum.peakcap.color", settings.PeakCapColorHex);
+        SetSlider("spectrum.peakcap.opacity", settings.PeakCapOpacityPercent, $"{settings.PeakCapOpacityPercent}%");
         SetSlider("spectrum.sensitivity", settings.SensitivityDb, $"{settings.SensitivityDb:0} dB");
         SetCombo("spectrum.average", settings.AverageSize.ToString());
         SetCombo("spectrum.attack", settings.AttackMs.ToString("0.#"));
@@ -292,8 +305,11 @@ public partial class SettingsWindow
         SetText("spectrum.freq.min", settings.MinFrequency.ToString("0.###"));
         SetText("spectrum.freq.max", settings.MaxFrequency.ToString("0.###"));
         SetCombo("spectrum.channel", settings.Channel.ToString());
+        SetCombo("spectrum.themefollow", settings.ThemeFollowMode.ToString());
         SetText("spectrum.color.primary", settings.PrimaryColorHex);
+        SetSlider("spectrum.color.primary.opacity", settings.PrimaryOpacityPercent, $"{settings.PrimaryOpacityPercent}%");
         SetText("spectrum.color.secondary", settings.SecondaryColorHex);
+        SetSlider("spectrum.color.secondary.opacity", settings.SecondaryOpacityPercent, $"{settings.SecondaryOpacityPercent}%");
         SetToggle("spectrum.gradient", settings.UseGradient);
         SetToggle("spectrum.mirror", settings.Mirror);
         SetToggle("spectrum.invert", settings.InvertVertical);
@@ -312,13 +328,17 @@ public partial class SettingsWindow
         Control<TextBlock>("spectrum.offset.text").Text = $"{GetSlider("spectrum.offset"):0}";
         Control<TextBlock>("spectrum.offset.y.text").Text = $"{GetSlider("spectrum.offset.y"):0}";
         Control<TextBlock>("spectrum.opacity.text").Text = $"{GetSlider("spectrum.opacity"):0}%";
+        Control<TextBlock>("spectrum.idle.opacity.text").Text = $"{(int)GetSlider("spectrum.idle.opacity")}%";
         Control<TextBlock>("spectrum.count.text").Text = $"{(int)GetSlider("spectrum.count")}";
         Control<TextBlock>("spectrum.width.text").Text = $"{GetSlider("spectrum.width"):0.##}";
         Control<TextBlock>("spectrum.gap.text").Text = $"{GetSlider("spectrum.gap"):0.##}";
         Control<TextBlock>("spectrum.height.min.text").Text = $"{GetSlider("spectrum.height.min"):0.##}px";
         Control<TextBlock>("spectrum.height.text").Text = $"{GetSlider("spectrum.height"):0}px";
         Control<TextBlock>("spectrum.peakcap.height.text").Text = $"{GetSlider("spectrum.peakcap.height"):0.##}px";
+        Control<TextBlock>("spectrum.peakcap.opacity.text").Text = $"{(int)GetSlider("spectrum.peakcap.opacity")}%";
         Control<TextBlock>("spectrum.sensitivity.text").Text = $"{GetSlider("spectrum.sensitivity"):0} dB";
+        Control<TextBlock>("spectrum.color.primary.opacity.text").Text = $"{(int)GetSlider("spectrum.color.primary.opacity")}%";
+        Control<TextBlock>("spectrum.color.secondary.opacity.text").Text = $"{(int)GetSlider("spectrum.color.secondary.opacity")}%";
 
         _store.UpdatePortable(snapshot => snapshot with
         {
@@ -329,9 +349,13 @@ public partial class SettingsWindow
                 CustomOffsetX = GetSlider("spectrum.offset"),
                 CustomOffsetY = GetSlider("spectrum.offset.y"),
                 OpacityPercent = GetSlider("spectrum.opacity"),
+                LinkWithSystemVolume = GetToggle("spectrum.volume.link"),
                 PauseInFullscreen = GetToggle("spectrum.pause.fullscreen"),
                 FadeOutOnIdle = GetToggle("spectrum.fade.idle"),
                 ShowIdleBars = GetToggle("spectrum.idle.visible"),
+                IdleBarUseCustomColor = GetToggle("spectrum.idle.customcolor"),
+                IdleBarColorHex = GetText("spectrum.idle.color"),
+                IdleBarOpacityPercent = (int)GetSlider("spectrum.idle.opacity"),
                 BarCount = (int)GetSlider("spectrum.count"),
                 BarWidth = GetSlider("spectrum.width"),
                 BarGap = GetSlider("spectrum.gap"),
@@ -342,6 +366,7 @@ public partial class SettingsWindow
                 PeakCapFallMs = ParseDouble(GetCombo("spectrum.peakcap.fall") ?? "800", current.PeakCapFallMs),
                 PeakCapUseCustomColor = GetToggle("spectrum.peakcap.customcolor"),
                 PeakCapColorHex = GetText("spectrum.peakcap.color"),
+                PeakCapOpacityPercent = (int)GetSlider("spectrum.peakcap.opacity"),
                 SensitivityDb = GetSlider("spectrum.sensitivity"),
                 AverageSize = ParseInt(GetCombo("spectrum.average") ?? "0", current.AverageSize),
                 AttackMs = ParseDouble(GetCombo("spectrum.attack") ?? "125", current.AttackMs),
@@ -351,8 +376,11 @@ public partial class SettingsWindow
                 MinFrequency = ParseDouble(GetText("spectrum.freq.min"), current.MinFrequency),
                 MaxFrequency = ParseDouble(GetText("spectrum.freq.max"), current.MaxFrequency),
                 Channel = Enum.Parse<SpectrumChannel>(GetCombo("spectrum.channel") ?? current.Channel.ToString()),
+                ThemeFollowMode = Enum.Parse<MonitorThemeFollowMode>(GetCombo("spectrum.themefollow") ?? current.ThemeFollowMode.ToString()),
                 PrimaryColorHex = GetText("spectrum.color.primary"),
+                PrimaryOpacityPercent = (int)GetSlider("spectrum.color.primary.opacity"),
                 SecondaryColorHex = GetText("spectrum.color.secondary"),
+                SecondaryOpacityPercent = (int)GetSlider("spectrum.color.secondary.opacity"),
                 UseGradient = GetToggle("spectrum.gradient"),
                 Mirror = GetToggle("spectrum.mirror"),
                 InvertVertical = GetToggle("spectrum.invert"),
@@ -412,25 +440,25 @@ public partial class SettingsWindow
             countStep.ToolTip = locked ? lockReason : "自定义方向键和滚轮每次调节的数值；按 Enter 或移开焦点生效。";
         }
 
-        var peakCapsEnabled = GetToggle("spectrum.peakcap.enabled");
-        Control<Slider>("spectrum.peakcap.height").IsEnabled = peakCapsEnabled;
-        Control<TextBlock>("spectrum.peakcap.height.text").IsEnabled = peakCapsEnabled;
-        if (_controls.TryGetValue("spectrum.peakcap.height.step", out var capStep))
-        {
-            capStep.IsEnabled = peakCapsEnabled;
-        }
+        var idleBarsEnabled = GetToggle("spectrum.idle.visible");
+        SetSliderRowEnabled("spectrum.height.min", idleBarsEnabled);
+        Control<CheckBox>("spectrum.idle.customcolor").IsEnabled = idleBarsEnabled;
+        SetColorRowEnabled("spectrum.idle.color", idleBarsEnabled && GetToggle("spectrum.idle.customcolor"));
+        SetSliderRowEnabled("spectrum.idle.opacity", idleBarsEnabled);
 
+        var peakCapsEnabled = GetToggle("spectrum.peakcap.enabled");
+        SetSliderRowEnabled("spectrum.peakcap.height", peakCapsEnabled);
         Control<ComboBox>("spectrum.peakcap.fall").IsEnabled = peakCapsEnabled;
         var peakCustomColorToggle = Control<CheckBox>("spectrum.peakcap.customcolor");
         peakCustomColorToggle.IsEnabled = peakCapsEnabled;
-        var peakColorEnabled = peakCapsEnabled && GetToggle("spectrum.peakcap.customcolor");
-        var peakColorBox = Control<TextBox>("spectrum.peakcap.color");
-        peakColorBox.IsEnabled = peakColorEnabled;
-        if (peakColorBox.Parent is FrameworkElement peakColorHost)
-        {
-            peakColorHost.IsEnabled = peakColorEnabled;
-            peakColorHost.Opacity = peakColorEnabled ? 1.0 : 0.45;
-        }
+        SetColorRowEnabled("spectrum.peakcap.color", peakCapsEnabled && GetToggle("spectrum.peakcap.customcolor"));
+        SetSliderRowEnabled("spectrum.peakcap.opacity", peakCapsEnabled);
+
+        var customSpectrumColors = GetCombo("spectrum.themefollow") == MonitorThemeFollowMode.Disabled.ToString();
+        var useGradient = GetToggle("spectrum.gradient");
+        SetColorRowEnabled("spectrum.color.primary", customSpectrumColors);
+        SetColorRowEnabled("spectrum.color.secondary", customSpectrumColors && useGradient);
+        SetSliderRowEnabled("spectrum.color.secondary.opacity", useGradient);
 
         UpdateSpectrumOffsetEditingState();
     }

@@ -1,3 +1,4 @@
+using AuraBarWin.Core.Audio;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
 using Xunit;
@@ -38,6 +39,46 @@ public sealed class MonitorGraphAndDeviceMetricsTests
         };
 
         Assert.Equal("#CC5A5A5A", MonitorGraphColorPolicy.ResolveColorHex(95, settings));
+    }
+
+    [Fact]
+    public void MonitorGraphColorPolicy_SupportsThreeThemeModesAndCustomBorder()
+    {
+        var windowsMode = new TaskbarMonitorBarSettings
+        {
+            GraphColorHex = "#336699",
+            GraphOpacityPercent = 50,
+            GraphThemeFollowMode = MonitorThemeFollowMode.FollowWindowsMode,
+            GraphBorderUseCustomColor = false,
+            GraphBorderOpacityPercent = 60,
+        };
+
+        Assert.Equal("#80112233", MonitorGraphColorPolicy.ResolveColorHex(30, windowsMode, "#112233", followModeIsLight: false));
+        Assert.Equal("#800067C0", MonitorGraphColorPolicy.ResolveColorHex(30, windowsMode, "#112233", followModeIsLight: true));
+        Assert.Equal("#99112233", MonitorGraphColorPolicy.ResolveBorderColorHex(windowsMode, "#112233", followModeIsLight: false));
+
+        var customBorder = windowsMode with
+        {
+            GraphBorderUseCustomColor = true,
+            GraphBorderColorHex = "#AABBCC",
+            GraphBorderOpacityPercent = 80,
+        };
+        Assert.Equal("#CCAABBCC", MonitorGraphColorPolicy.ResolveBorderColorHex(customBorder, "#112233", followModeIsLight: false));
+
+        var appMode = windowsMode with { GraphThemeFollowMode = MonitorThemeFollowMode.FollowAppMode };
+        Assert.Equal("#800067C0", MonitorGraphColorPolicy.ResolveColorHex(20, appMode, "#112233", followModeIsLight: true));
+        Assert.Equal("#80112233", MonitorGraphColorPolicy.ResolveColorHex(20, appMode, "#112233", followModeIsLight: false));
+    }
+
+    [Fact]
+    public void SpectrumVolumeGainPolicy_ResolvesMuteAndVolumeScaling()
+    {
+        Assert.Equal(1.0f, SpectrumVolumeGainPolicy.ResolveGain(false, true, 0.0f));
+        Assert.Equal(1.0f, SpectrumVolumeGainPolicy.ResolveGain(false, false, 0.25f));
+        Assert.Equal(0.0f, SpectrumVolumeGainPolicy.ResolveGain(true, true, 0.8f));
+        Assert.Equal(0.35f, SpectrumVolumeGainPolicy.ResolveGain(true, false, 0.35f), precision: 3);
+        Assert.Equal(1.0f, SpectrumVolumeGainPolicy.ResolveGain(true, false, 1.5f));
+        Assert.Equal(0.0f, SpectrumVolumeGainPolicy.ResolveGain(true, false, -0.2f));
     }
 
     [Fact]

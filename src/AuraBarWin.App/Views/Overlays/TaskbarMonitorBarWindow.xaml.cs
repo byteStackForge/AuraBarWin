@@ -34,6 +34,8 @@ public partial class TaskbarMonitorBarWindow : Window
     private readonly List<CellBinding> _cellBindings = [];
     private TaskbarMonitorBarSettings _settings = new();
     private bool _isLightTheme;
+    private bool _isBackgroundLightTheme;
+    private bool _isGraphLightTheme;
     private bool _hasTargetLeft;
     private double _targetLeftDip;
     private bool _isGliding;
@@ -58,7 +60,7 @@ public partial class TaskbarMonitorBarWindow : Window
     public void ApplySettings(TaskbarMonitorBarSettings settings)
     {
         _settings = settings;
-        _isLightTheme = ResolveIsLightTheme(settings);
+        UpdateResolvedThemeFlags(settings);
         RebuildGrid();
         if (!settings.Enabled)
         {
@@ -76,12 +78,18 @@ public partial class TaskbarMonitorBarWindow : Window
         RepositionOnTaskbar();
     }
 
+    public void RefreshTheme()
+    {
+        if (UpdateResolvedThemeFlags(_settings))
+        {
+            RebuildGrid();
+        }
+    }
+
     public void UpdateSnapshot(HardwareSnapshot snapshot)
     {
-        var nextLightTheme = ResolveIsLightTheme(_settings);
-        if (nextLightTheme != _isLightTheme)
+        if (UpdateResolvedThemeFlags(_settings))
         {
-            _isLightTheme = nextLightTheme;
             RebuildGrid();
         }
 
@@ -299,6 +307,7 @@ public partial class TaskbarMonitorBarWindow : Window
         _cellBindings.Clear();
         RootBorder.Background = ResolveBackgroundBrush();
         var graphBrush = ResolveGraphBrush(null);
+        var borderBrush = ResolveGraphBorderBrush();
         var fontFamily = new System.Windows.Media.FontFamily(string.IsNullOrWhiteSpace(_settings.FontFamily) ? "Microsoft YaHei UI" : _settings.FontFamily);
         var fontSize = Math.Clamp(_settings.FontSize, 6, 32);
         var fontWeight = ResolveFontWeight(_settings.FontWeight);
@@ -320,12 +329,12 @@ public partial class TaskbarMonitorBarWindow : Window
             {
                 foreach (var cell in cells)
                 {
-                    totalWidth += AddColumn([cell], fontFamily, fontSize, fontWeight, itemGap, verticalGap, taskbarHeight, true, graphBrush);
+                    totalWidth += AddColumn([cell], column.CustomWidth, fontFamily, fontSize, fontWeight, itemGap, verticalGap, taskbarHeight, true, graphBrush, borderBrush);
                 }
             }
             else
             {
-                totalWidth += AddColumn(cells, fontFamily, fontSize, fontWeight, itemGap, verticalGap, taskbarHeight, false, graphBrush);
+                totalWidth += AddColumn(cells, column.CustomWidth, fontFamily, fontSize, fontWeight, itemGap, verticalGap, taskbarHeight, false, graphBrush, borderBrush);
             }
         }
 
@@ -336,6 +345,7 @@ public partial class TaskbarMonitorBarWindow : Window
 
     private double AddColumn(
         IReadOnlyList<MonitorCellConfig> cells,
+        double? customWidth,
         System.Windows.Media.FontFamily fontFamily,
         double fontSize,
         FontWeight fontWeight,
@@ -343,21 +353,46 @@ public partial class TaskbarMonitorBarWindow : Window
         double verticalGap,
         double taskbarHeight,
         bool singleRow,
-        MediaBrush graphBrush)
+        MediaBrush graphBrush,
+        MediaBrush borderBrush)
     {
         var measurements = cells.Select(cell => MeasureCell(cell, fontFamily, fontSize, fontWeight)).ToList();
-        var columnWidth = measurements.Max(measurement => measurement.TotalWidth);
+        var wrapSingle = !singleRow &&
+                         cells.Count == 1 &&
+                         _settings.WrapSingleItemInColumn &&
+                         !string.IsNullOrEmpty(cells[0].Label);
+        var autoWidth = wrapSingle
+            ? Math.Max(measurements[0].LabelWidth, measurements[0].ValueWidth)
+            : measurements.Max(measurement => measurement.TotalWidth);
+        var desiredWidth = customWidth is > 0
+            ? customWidth.Value
+            : autoWidth + _settings.ColumnWidthAdjustment;
+        var columnWidth = Math.Max(16, Math.Round(desiredWidth));
         var stack = new StackPanel
         {
             Width = columnWidth,
             Margin = new Thickness(itemGap, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var rowHeight = singleRow ? taskbarHeight : Math.Max(fontSize + 4, (taskbarHeight - verticalGap) / 2.0);
+        var rowHeight = singleRow || wrapSingle
+            ? taskbarHeight
+            : Math.Max(fontSize + 4, (taskbarHeight - verticalGap) / 2.0);
         for (var index = 0; index < cells.Count; index++)
         {
-            var margin = !singleRow && index == 0 ? new Thickness(0, 0, 0, verticalGap) : new Thickness(0);
-            stack.Children.Add(CreateCell(cells[index], measurements[index], columnWidth, rowHeight, margin, fontFamily, fontSize, fontWeight, graphBrush));
+            var margin = !singleRow && !wrapSingle && index == 0 ? new Thickness(0, 0, 0, verticalGap) : new Thickness(0);
+            stack.Children.Add(CreateCell(
+                cells[index],
+                measurements[index],
+                columnWidth,
+                rowHeight,
+                verticalGap,
+                margin,
+                fontFamily,
+                fontSize,
+                fontWeight,
+                graphBrush,
+                borderBrush,
+                wrapSingle));
         }
 
         ColumnsPanel.Children.Add(stack);
@@ -369,11 +404,14 @@ public partial class TaskbarMonitorBarWindow : Window
         CellMeasurement measurement,
         double columnWidth,
         double rowHeight,
+        double verticalGap,
         Thickness margin,
         System.Windows.Media.FontFamily fontFamily,
         double fontSize,
         FontWeight fontWeight,
-        MediaBrush graphBrush)
+        MediaBrush graphBrush,
+        MediaBrush borderBrush,
+        bool wrapped)
     {
         var grid = new Grid
         {
@@ -412,7 +450,7 @@ public partial class TaskbarMonitorBarWindow : Window
                 {
                     Width = Math.Max(1, columnWidth - 1),
                     Height = Math.Max(1, rowHeight - 1),
-                    Stroke = graphBrush,
+                    Stroke = borderBrush,
                     StrokeThickness = 1,
                     StrokeDashArray = [2, 2],
                     IsHitTestVisible = false,
@@ -421,12 +459,9 @@ public partial class TaskbarMonitorBarWindow : Window
         }
 
         var textGrid = new Grid { Width = columnWidth, Height = rowHeight };
-        textGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(measurement.LabelWidth) });
-        textGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1, columnWidth - measurement.LabelWidth)) });
         var label = new TextBlock
         {
             Text = config.Label,
-            Width = measurement.LabelWidth,
             FontFamily = fontFamily,
             FontSize = fontSize,
             FontWeight = fontWeight,
@@ -444,9 +479,28 @@ public partial class TaskbarMonitorBarWindow : Window
             Foreground = ResolveValueBrush(config, null),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        textGrid.Children.Add(label);
-        Grid.SetColumn(value, 1);
-        textGrid.Children.Add(value);
+        if (wrapped)
+        {
+            var splitRowHeight = Math.Max(fontSize + 4, (rowHeight - verticalGap) / 2.0);
+            textGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(splitRowHeight) });
+            textGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(verticalGap) });
+            textGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            Grid.SetRow(label, 0);
+            Grid.SetRow(value, 2);
+            textGrid.Children.Add(label);
+            textGrid.Children.Add(value);
+        }
+        else
+        {
+            var effectiveLabelWidth = Math.Min(measurement.LabelWidth, Math.Max(0, columnWidth - 8));
+            label.Width = effectiveLabelWidth;
+            textGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(effectiveLabelWidth) });
+            textGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            textGrid.Children.Add(label);
+            Grid.SetColumn(value, 1);
+            textGrid.Children.Add(value);
+        }
+
         grid.Children.Add(textGrid);
         _cellBindings.Add(new CellBinding
         {
@@ -466,7 +520,7 @@ public partial class TaskbarMonitorBarWindow : Window
         var labelWidth = string.IsNullOrEmpty(config.Label) ? 0 : MeasureText(config.Label, fontFamily, fontSize, fontWeight);
         var sample = new HardwareSnapshot { TotalMemoryBytes = 16.0 * 1024 * 1024 * 1024 }.GetMetricSampleText(config.Kind, _settings);
         var valueWidth = MeasureText(sample, fontFamily, fontSize, fontWeight);
-        return new CellMeasurement(labelWidth, labelWidth + valueWidth);
+        return new CellMeasurement(labelWidth, valueWidth, labelWidth + valueWidth);
     }
 
     private double MeasureText(string text, System.Windows.Media.FontFamily fontFamily, double fontSize, FontWeight fontWeight)
@@ -501,26 +555,34 @@ public partial class TaskbarMonitorBarWindow : Window
 
     private MediaBrush ResolveBackgroundBrush()
     {
-        if (_settings.AutoSetBackgroundFromTaskbar)
-        {
-            var accent = SystemParameters.WindowGlassColor;
-            return new SolidColorBrush(MediaColor.FromArgb(255, accent.R, accent.G, accent.B));
-        }
-
         if (_settings.BackgroundTransparent)
         {
             return MediaBrushes.Transparent;
         }
 
-        return ParseBrush(_isLightTheme ? _settings.LightBackgroundColorHex : _settings.BackgroundColorHex, Colors.Black);
+        var backgroundMode = _settings.ResolveBackgroundThemeFollowMode();
+        var useLightBackground = backgroundMode == MonitorThemeFollowMode.Disabled
+            ? _isLightTheme
+            : _isBackgroundLightTheme;
+        var baseHex = useLightBackground ? _settings.LightBackgroundColorHex : _settings.BackgroundColorHex;
+        var withOpacity = MonitorGraphColorPolicy.ApplyOpacity(baseHex, _settings.BackgroundOpacityPercent);
+        return ParseBrush(withOpacity, Colors.Black);
     }
 
     private MediaBrush ResolveGraphBrush(double? percent)
     {
         var accent = SystemParameters.WindowGlassColor;
         var accentHex = $"#{accent.R:X2}{accent.G:X2}{accent.B:X2}";
-        var resolvedHex = MonitorGraphColorPolicy.ResolveColorHex(percent, _settings, accentHex);
+        var resolvedHex = MonitorGraphColorPolicy.ResolveColorHex(percent, _settings, accentHex, _isGraphLightTheme);
         return ParseBrush(resolvedHex, MediaColor.FromArgb(102, 90, 90, 90));
+    }
+
+    private MediaBrush ResolveGraphBorderBrush()
+    {
+        var accent = SystemParameters.WindowGlassColor;
+        var accentHex = $"#{accent.R:X2}{accent.G:X2}{accent.B:X2}";
+        var resolvedHex = MonitorGraphColorPolicy.ResolveBorderColorHex(_settings, accentHex, _isGraphLightTheme);
+        return ParseBrush(resolvedHex, MediaColor.FromArgb(115, 255, 255, 255));
     }
 
     private static FontWeight ResolveFontWeight(MonitorFontWeight weight) => weight switch
@@ -536,7 +598,8 @@ public partial class TaskbarMonitorBarWindow : Window
     {
         var defaultHex = _isLightTheme ? _settings.LightTextColorHex : _settings.TextColorHex;
         var custom = _settings.SpecifyEachItemColor ? config.LabelColorHex : string.Empty;
-        return ParseBrush(string.IsNullOrWhiteSpace(custom) ? defaultHex : custom, _isLightTheme ? Colors.Black : Colors.White);
+        var resolved = ApplyTextOpacity(string.IsNullOrWhiteSpace(custom) ? defaultHex : custom);
+        return ParseBrush(resolved, _isLightTheme ? Colors.Black : Colors.White);
     }
 
     private MediaBrush ResolveValueBrush(MonitorCellConfig config, double? numeric)
@@ -554,7 +617,13 @@ public partial class TaskbarMonitorBarWindow : Window
             };
         }
 
-        return ParseBrush(colorHex, _isLightTheme ? Colors.Black : Colors.White);
+        return ParseBrush(ApplyTextOpacity(colorHex), _isLightTheme ? Colors.Black : Colors.White);
+    }
+
+    private string ApplyTextOpacity(string colorHex)
+    {
+        var opacity = Math.Clamp(_settings.TextOpacityPercent, 10, 100);
+        return opacity >= 100 ? colorHex : MonitorGraphColorPolicy.ApplyOpacity(colorHex, opacity);
     }
 
     private static SolidColorBrush ParseBrush(string hex, MediaColor fallback)
@@ -588,9 +657,23 @@ public partial class TaskbarMonitorBarWindow : Window
         MetricKind.DiskUsage or MetricKind.CpuTemperature or MetricKind.GpuTemperature or MetricKind.MotherboardTemperature or
         MetricKind.DiskTemperature or MetricKind.BatteryPercentage or MetricKind.SystemVolume or MetricKind.BluetoothBattery;
 
-    private static bool ResolveIsLightTheme(TaskbarMonitorBarSettings settings)
+    private bool UpdateResolvedThemeFlags(TaskbarMonitorBarSettings settings)
     {
-        return settings.ResolveThemeFollowMode() switch
+        var nextTextLight = ResolveIsLightForMode(settings.ResolveThemeFollowMode());
+        var nextBgLight = ResolveIsLightForMode(settings.ResolveBackgroundThemeFollowMode());
+        var nextGraphLight = ResolveIsLightForMode(settings.ResolveGraphThemeFollowMode());
+        var changed = nextTextLight != _isLightTheme ||
+                      nextBgLight != _isBackgroundLightTheme ||
+                      nextGraphLight != _isGraphLightTheme;
+        _isLightTheme = nextTextLight;
+        _isBackgroundLightTheme = nextBgLight;
+        _isGraphLightTheme = nextGraphLight;
+        return changed;
+    }
+
+    private static bool ResolveIsLightForMode(MonitorThemeFollowMode mode)
+    {
+        return mode switch
         {
             MonitorThemeFollowMode.FollowWindowsMode => ReadPersonalizeLightFlag("SystemUsesLightTheme"),
             MonitorThemeFollowMode.FollowAppMode => ReadPersonalizeLightFlag("AppsUseLightTheme"),
@@ -619,5 +702,5 @@ public partial class TaskbarMonitorBarWindow : Window
             : new System.Windows.Point(1.0, 1.0);
     }
 
-    private sealed record CellMeasurement(double LabelWidth, double TotalWidth);
+    private sealed record CellMeasurement(double LabelWidth, double ValueWidth, double TotalWidth);
 }

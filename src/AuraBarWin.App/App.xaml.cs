@@ -68,6 +68,7 @@ public partial class App : System.Windows.Application
         {
             var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
             var startupService = new RegistryStartupService(AppMetadata.AppName, exePath);
+            startupService.EnsureAutostartArgument();
             _settingsStore = new AppSettingsStore(startupService);
             _fullscreenDetector = new Win32FullscreenDetector();
             _taskbarService = new Win10TaskbarAppearanceService();
@@ -104,7 +105,11 @@ public partial class App : System.Windows.Application
 
             _settingsStore.SettingsChanged += OnSettingsChanged;
             InitializeTrayIcon();
-            ShowSettingsWindow();
+            if (!IsSilentAutostart(e.Args))
+            {
+                ShowSettingsWindow();
+            }
+
             Dispatcher.BeginInvoke(() =>
             {
                 _appliedPortable = null;
@@ -145,7 +150,14 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var isLight = _themeSwitchService.ReadCurrentSystemState().AppsUseLightTheme;
+        var systemState = _themeSwitchService.ReadCurrentSystemState();
+        var followMode = _settingsStore?.Portable.UiThemeFollowMode ?? MonitorThemeFollowMode.FollowAppMode;
+        var isLight = followMode switch
+        {
+            MonitorThemeFollowMode.FollowWindowsMode => systemState.SystemUsesLightTheme,
+            MonitorThemeFollowMode.FollowAppMode => systemState.AppsUseLightTheme,
+            _ => false,
+        };
         if (_isLightUiTheme == isLight)
         {
             return;
@@ -157,8 +169,19 @@ public partial class App : System.Windows.Application
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        _ = Dispatcher.BeginInvoke(new Action(ApplyCurrentUiTheme));
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            ApplyCurrentUiTheme();
+            _monitorBarWindow?.RefreshTheme();
+            _spectrumWindow?.RefreshTheme();
+        }));
     }
+
+    private static bool IsSilentAutostart(string[]? args) =>
+        args is not null && args.Any(arg =>
+            string.Equals(arg, RegistryStartupService.AutostartArgument, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(arg, "--silent", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(arg, "/autostart", StringComparison.OrdinalIgnoreCase));
 
     private void QueueSpectrumBands(float[] bands)
     {
@@ -197,6 +220,11 @@ public partial class App : System.Windows.Application
         if (prevPortable is null || prevPortable.Language != nextPortable.Language)
         {
             ApplyLanguage(nextPortable.Language);
+        }
+
+        if (prevPortable is null || prevPortable.UiThemeFollowMode != nextPortable.UiThemeFollowMode)
+        {
+            ApplyCurrentUiTheme();
         }
 
         if (prevPortable is null || prevPortable.TaskbarAppearance != nextPortable.TaskbarAppearance)

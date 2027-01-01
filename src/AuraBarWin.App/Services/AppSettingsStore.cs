@@ -178,6 +178,10 @@ public sealed class AppSettingsStore
                     : snapshot.AudioSpectrum.Alignment,
                 PeakCapHeight = Math.Clamp(snapshot.AudioSpectrum.PeakCapHeight, 1.0, 6.0),
                 PeakCapFallMs = Math.Clamp(snapshot.AudioSpectrum.PeakCapFallMs, 100.0, 5000.0),
+                PeakCapOpacityPercent = Math.Clamp(snapshot.AudioSpectrum.PeakCapOpacityPercent, 0, 100),
+                IdleBarOpacityPercent = Math.Clamp(snapshot.AudioSpectrum.IdleBarOpacityPercent, 0, 100),
+                PrimaryOpacityPercent = Math.Clamp(snapshot.AudioSpectrum.PrimaryOpacityPercent, 0, 100),
+                SecondaryOpacityPercent = Math.Clamp(snapshot.AudioSpectrum.SecondaryOpacityPercent, 0, 100),
             },
             TaskbarIcons = snapshot.TaskbarIcons with
             {
@@ -190,7 +194,11 @@ public sealed class AppSettingsStore
             MonitorBar = snapshot.MonitorBar with
             {
                 Columns = columns,
+                ColumnWidthAdjustment = Math.Clamp(snapshot.MonitorBar.ColumnWidthAdjustment, -30, 80),
+                TextOpacityPercent = Math.Clamp(snapshot.MonitorBar.TextOpacityPercent, 10, 100),
+                BackgroundOpacityPercent = Math.Clamp(snapshot.MonitorBar.BackgroundOpacityPercent, 0, 100),
                 GraphOpacityPercent = Math.Clamp(snapshot.MonitorBar.GraphOpacityPercent, 0, 100),
+                GraphBorderOpacityPercent = Math.Clamp(snapshot.MonitorBar.GraphBorderOpacityPercent, 0, 100),
                 GraphWarningThreshold = Math.Clamp(snapshot.MonitorBar.GraphWarningThreshold, 0, 100),
                 GraphCriticalThreshold = Math.Clamp(snapshot.MonitorBar.GraphCriticalThreshold, 0, 100),
                 ClickAction = MonitorBarClickAction.None,

@@ -36,6 +36,13 @@ public partial class SettingsWindow
         ("false", "隐藏"),
     ];
 
+    private static readonly (string Tag, string Text)[] ThemeFollowOptions =
+    [
+        ("Disabled", "关闭（使用自定义）"),
+        ("FollowWindowsMode", "跟随 Windows 模式"),
+        ("FollowAppMode", "跟随应用模式"),
+    ];
+
     private string? _diskSensorChoicesSignature;
     private string? _cpuSensorChoicesSignature;
     private string? _networkChoicesSignature;
@@ -54,6 +61,8 @@ public partial class SettingsWindow
             CreateSliderRow("monitor.offset.left", "窗口左侧偏移", "相对自动位置的 DIP 偏移。", -300, 300, 1, (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.offset.top", "窗口顶部偏移", "相对任务栏顶部的 DIP 偏移。", -20, 20, 1, (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.horizontal", "水平排列", "开启后每项单行横排；关闭后按列双行排列。", (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.wrap.single", "单项目列自动换行显示", "双行模式下，当某列仅显示 1 个项目时，标签显示在第一行、数值换行显示在第二行（与原版一致，适合最后一列单独展示如 CPU 频率）。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.colwidth.adjust", "全局列宽微调", "对所有未设置固定宽度的列统一增减像素宽度（-30 至 +80px），负数可让列更紧凑，也可在下方显示项目中单独设置每一列的宽度。", -30, 80, 1, (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.interval", "监控时间间隔", "200–30000 毫秒，默认 1000 毫秒。低于 500 毫秒会高频轮询底层硬件传感器，显著增加 CPU 占用。", 200, 30000, 100, (_, _) => ApplyMonitorSettings(), perfHint: "过短耗 CPU")));
 
         page.Children.Add(CreateCard(
@@ -69,15 +78,13 @@ public partial class SettingsWindow
             ], (_, _) => ApplyMonitorSettings()),
             CreateColorRow("monitor.textcolor", "深色主题文本颜色", "点击选择颜色，左侧色块显示当前预览。", (_, _) => ApplyMonitorSettings()),
             CreateColorRow("monitor.textcolor.light", "浅色主题文本颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.text.opacity", "文本不透明度", "控制监控条文字的整体不透明度（10%–100%，默认 100%）。", 10, 100, 5, (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.themefollow", "文本主题跟随方式", "与「自动暗模式」保持对应：可选择关闭（固定使用深色配色）、跟随 Windows 模式（任务栏/开始菜单）或跟随应用模式（应用窗口）。", ThemeFollowOptions, (_, _) => ApplyMonitorSettings(), 200),
+            CreateToggleRow("monitor.background.transparent", "背景透明", "推荐在透明任务栏上开启；关闭后可配置背景颜色、不透明度与主题跟随。", (_, _) => ApplyMonitorSettings()),
             CreateColorRow("monitor.background", "深色主题背景颜色", "关闭背景透明时生效。", (_, _) => ApplyMonitorSettings()),
             CreateColorRow("monitor.background.light", "浅色主题背景颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.background.transparent", "背景透明", "推荐在透明任务栏上开启。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.background.taskbar", "根据任务栏颜色自动设置背景色", "优先于手动背景颜色。", (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.themefollow", "深浅主题跟随方式", "与「自动暗模式」保持对应：可选择关闭（固定使用深色主题配色）、跟随 Windows 模式（任务栏/开始菜单）或跟随应用模式（应用窗口）。", [
-                ("Disabled", "关闭（固定深色配色）"),
-                ("FollowWindowsMode", "跟随 Windows 模式"),
-                ("FollowAppMode", "跟随应用模式"),
-            ], (_, _) => ApplyMonitorSettings(), 200),
+            CreateSliderRow("monitor.background.opacity", "背景不透明度", "关闭背景透明后生效，控制背景填充的不透明度（0%–100%）。", 0, 100, 5, (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.background.themefollow", "背景主题跟随方式", "关闭背景透明后生效：可关闭（跟随文本深浅主题）或独立跟随 Windows 模式 / 应用模式切换深浅背景。", ThemeFollowOptions, (_, _) => ApplyMonitorSettings(), 200),
             CreateToggleRow("monitor.itemcolors", "指定每个项目的颜色", "在下方显示项目中分别设置标签和数值颜色。", (_, _) => { ApplyMonitorSettings(); RenderMonitorColumns(); }),
             CreateSliderRow("monitor.itemspacing", "项目间距", "列与列之间的像素间距。", 0, 100, 1, (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.verticalspacing", "垂直间距", "双行之间的额外像素间距。", 0, 30, 0.5, (_, _) => ApplyMonitorSettings()),
@@ -111,6 +118,9 @@ public partial class SettingsWindow
             CreateToggleRow("monitor.graph", "显示资源占用图", "用于占用率和温度项目。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.graph.network", "显示网速占用图", "用于上传、下载和总网速。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.graph.border", "显示虚线框", "可在每个显示项目中单独覆盖。", (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.graph.border.customcolor", "虚线框使用自定义颜色", "关闭时自动跟随占用图颜色；开启后可单独设置虚线框颜色。", (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.graph.border.color", "虚线框颜色", "点击选择虚线框颜色；不透明度由下方滑块控制。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.graph.border.opacity", "虚线框不透明度", "控制虚线框的不透明度（0%–100%，默认 45%）。", 0, 100, 5, (_, _) => ApplyMonitorSettings()),
             CreateTextRow("monitor.graph.network.max", "网速占用图最大值", "默认 512 KB。", (_, _) => ApplyMonitorSettings(), 100),
             CreateComboRow("monitor.graph.network.unit", "网速量程单位", string.Empty, [
                 ("false", "KB"),
@@ -118,7 +128,7 @@ public partial class SettingsWindow
             ], (_, _) => ApplyMonitorSettings(), 100),
             CreateColorRow("monitor.graph.color", "占用图默认颜色", "常规负载下的柱状或曲线填充颜色；透明度由下方「占用图不透明度」统一控制。", (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.graph.opacity", "占用图不透明度", "控制资源占用图填充颜色的不透明度（0%–100%，默认 40%）。", 0, 100, 5, (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.graph.accent", "跟随 Windows 主题颜色", "使用系统强调色绘制占用图。", (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.graph.themefollow", "占用图主题跟随方式", "可选择关闭（使用上方默认颜色）、跟随 Windows 模式或跟随应用模式自动适配深浅主题强调色。", ThemeFollowOptions, (_, _) => ApplyMonitorSettings(), 200),
             CreateToggleRow("monitor.graph.threshold.enabled", "启用占用图阈值变色", "开启后，当某项占用百分比达到警告或高负载阈值时，该项占用图自动切换对应颜色。", (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.graph.threshold.warning", "警告阈值（%）", "达到此占比时占用图切换为警告颜色，默认 60%。", 10, 99, 5, (_, _) => ApplyMonitorSettings()),
             CreateColorRow("monitor.graph.threshold.warningcolor", "警告区间颜色", "占比介于警告阈值与高负载阈值之间时使用的填充颜色。", (_, _) => ApplyMonitorSettings()),
@@ -195,16 +205,20 @@ public partial class SettingsWindow
         SetToggle("monitor.alignleft", settings.AlignLeft);
         SetCombo("monitor.targetdisplay", settings.TargetMonitorDeviceName);
         SetToggle("monitor.horizontal", settings.HorizontalArrangement);
+        SetToggle("monitor.wrap.single", settings.WrapSingleItemInColumn);
+        SetSlider("monitor.colwidth.adjust", settings.ColumnWidthAdjustment, $"{settings.ColumnWidthAdjustment:+0;-0;0}px");
         SetSlider("monitor.interval", settings.SamplingIntervalMs, $"{settings.SamplingIntervalMs}ms");
         SetText("monitor.fontfamily", settings.FontFamily);
         SetSlider("monitor.fontsize", settings.FontSize, $"{settings.FontSize:0.##}");
         SetCombo("monitor.fontweight", settings.FontWeight.ToString());
         SetText("monitor.textcolor", settings.TextColorHex);
         SetText("monitor.textcolor.light", settings.LightTextColorHex);
+        SetSlider("monitor.text.opacity", settings.TextOpacityPercent, $"{settings.TextOpacityPercent}%");
         SetText("monitor.background", settings.BackgroundColorHex);
         SetText("monitor.background.light", settings.LightBackgroundColorHex);
+        SetSlider("monitor.background.opacity", settings.BackgroundOpacityPercent, $"{settings.BackgroundOpacityPercent}%");
         SetToggle("monitor.background.transparent", settings.BackgroundTransparent);
-        SetToggle("monitor.background.taskbar", settings.AutoSetBackgroundFromTaskbar);
+        SetCombo("monitor.background.themefollow", settings.ResolveBackgroundThemeFollowMode().ToString());
         SetCombo("monitor.themefollow", settings.ResolveThemeFollowMode().ToString());
         SetToggle("monitor.itemcolors", settings.SpecifyEachItemColor);
         SetSlider("monitor.itemspacing", settings.ItemSpacing, $"{settings.ItemSpacing:0}px");
@@ -224,11 +238,14 @@ public partial class SettingsWindow
         SetToggle("monitor.graph", settings.ShowUsageGraph);
         SetToggle("monitor.graph.network", settings.ShowNetworkGraph);
         SetToggle("monitor.graph.border", settings.ShowGraphBorder);
+        SetToggle("monitor.graph.border.customcolor", settings.GraphBorderUseCustomColor);
+        SetText("monitor.graph.border.color", settings.GraphBorderColorHex);
+        SetSlider("monitor.graph.border.opacity", settings.GraphBorderOpacityPercent, $"{settings.GraphBorderOpacityPercent}%");
         SetText("monitor.graph.network.max", settings.NetworkGraphMaxValue.ToString());
         SetCombo("monitor.graph.network.unit", settings.NetworkGraphMaxValueInMb.ToString().ToLowerInvariant());
         SetText("monitor.graph.color", settings.GraphColorHex);
         SetSlider("monitor.graph.opacity", settings.GraphOpacityPercent, $"{settings.GraphOpacityPercent}%");
-        SetToggle("monitor.graph.accent", settings.GraphFollowSystemAccent);
+        SetCombo("monitor.graph.themefollow", settings.ResolveGraphThemeFollowMode().ToString());
         SetToggle("monitor.graph.threshold.enabled", settings.GraphThresholdColorEnabled);
         SetSlider("monitor.graph.threshold.warning", settings.GraphWarningThreshold, $"{settings.GraphWarningThreshold:0}%");
         SetText("monitor.graph.threshold.warningcolor", settings.GraphWarningColorHex);
@@ -266,9 +283,16 @@ public partial class SettingsWindow
 
         var current = _store.Portable.MonitorBar;
         var themeFollowMode = Enum.Parse<MonitorThemeFollowMode>(GetCombo("monitor.themefollow") ?? current.ResolveThemeFollowMode().ToString());
+        var backgroundThemeFollowMode = Enum.Parse<MonitorThemeFollowMode>(GetCombo("monitor.background.themefollow") ?? current.ResolveBackgroundThemeFollowMode().ToString());
+        var graphThemeFollowMode = Enum.Parse<MonitorThemeFollowMode>(GetCombo("monitor.graph.themefollow") ?? current.ResolveGraphThemeFollowMode().ToString());
+        var colWidthAdj = GetSlider("monitor.colwidth.adjust");
+        Control<TextBlock>("monitor.colwidth.adjust.text").Text = $"{colWidthAdj:+0;-0;0}px";
         Control<TextBlock>("monitor.interval.text").Text = $"{(int)GetSlider("monitor.interval")}ms";
         Control<TextBlock>("monitor.fontsize.text").Text = $"{GetSlider("monitor.fontsize"):0.##}";
+        Control<TextBlock>("monitor.text.opacity.text").Text = $"{(int)GetSlider("monitor.text.opacity")}%";
+        Control<TextBlock>("monitor.background.opacity.text").Text = $"{(int)GetSlider("monitor.background.opacity")}%";
         Control<TextBlock>("monitor.graph.opacity.text").Text = $"{(int)GetSlider("monitor.graph.opacity")}%";
+        Control<TextBlock>("monitor.graph.border.opacity.text").Text = $"{(int)GetSlider("monitor.graph.border.opacity")}%";
         Control<TextBlock>("monitor.graph.threshold.warning.text").Text = $"{GetSlider("monitor.graph.threshold.warning"):0}%";
         Control<TextBlock>("monitor.graph.threshold.critical.text").Text = $"{GetSlider("monitor.graph.threshold.critical"):0}%";
         Control<TextBlock>("monitor.itemspacing.text").Text = $"{GetSlider("monitor.itemspacing"):0}px";
@@ -287,16 +311,21 @@ public partial class SettingsWindow
                 AlignLeft = GetToggle("monitor.alignleft"),
                 TargetMonitorDeviceName = GetCombo("monitor.targetdisplay") ?? string.Empty,
                 HorizontalArrangement = GetToggle("monitor.horizontal"),
+                WrapSingleItemInColumn = GetToggle("monitor.wrap.single"),
+                ColumnWidthAdjustment = colWidthAdj,
                 SamplingIntervalMs = (int)GetSlider("monitor.interval"),
                 FontFamily = GetText("monitor.fontfamily"),
                 FontSize = GetSlider("monitor.fontsize"),
                 FontWeight = Enum.Parse<MonitorFontWeight>(GetCombo("monitor.fontweight") ?? current.FontWeight.ToString()),
                 TextColorHex = GetText("monitor.textcolor"),
                 LightTextColorHex = GetText("monitor.textcolor.light"),
+                TextOpacityPercent = (int)GetSlider("monitor.text.opacity"),
                 BackgroundColorHex = GetText("monitor.background"),
                 LightBackgroundColorHex = GetText("monitor.background.light"),
+                BackgroundOpacityPercent = (int)GetSlider("monitor.background.opacity"),
                 BackgroundTransparent = GetToggle("monitor.background.transparent"),
-                AutoSetBackgroundFromTaskbar = GetToggle("monitor.background.taskbar"),
+                AutoSetBackgroundFromTaskbar = backgroundThemeFollowMode != MonitorThemeFollowMode.Disabled,
+                BackgroundThemeFollowMode = backgroundThemeFollowMode,
                 AutoAdaptWindowsTheme = themeFollowMode != MonitorThemeFollowMode.Disabled,
                 ThemeFollowMode = themeFollowMode,
                 SpecifyEachItemColor = GetToggle("monitor.itemcolors"),
@@ -317,11 +346,15 @@ public partial class SettingsWindow
                 ShowUsageGraph = GetToggle("monitor.graph"),
                 ShowNetworkGraph = GetToggle("monitor.graph.network"),
                 ShowGraphBorder = GetToggle("monitor.graph.border"),
+                GraphBorderUseCustomColor = GetToggle("monitor.graph.border.customcolor"),
+                GraphBorderColorHex = GetText("monitor.graph.border.color"),
+                GraphBorderOpacityPercent = (int)GetSlider("monitor.graph.border.opacity"),
                 NetworkGraphMaxValue = Math.Max(1, ParseInt(GetText("monitor.graph.network.max"), current.NetworkGraphMaxValue)),
                 NetworkGraphMaxValueInMb = GetCombo("monitor.graph.network.unit") == "true",
                 GraphColorHex = GetText("monitor.graph.color"),
                 GraphOpacityPercent = (int)GetSlider("monitor.graph.opacity"),
-                GraphFollowSystemAccent = GetToggle("monitor.graph.accent"),
+                GraphFollowSystemAccent = graphThemeFollowMode != MonitorThemeFollowMode.Disabled,
+                GraphThemeFollowMode = graphThemeFollowMode,
                 GraphThresholdColorEnabled = GetToggle("monitor.graph.threshold.enabled"),
                 GraphWarningThreshold = GetSlider("monitor.graph.threshold.warning"),
                 GraphWarningColorHex = GetText("monitor.graph.threshold.warningcolor"),
@@ -355,26 +388,53 @@ public partial class SettingsWindow
 
     private void UpdateMonitorGraphThresholdState()
     {
+        var horizontal = GetToggle("monitor.horizontal");
+        Control<CheckBox>("monitor.wrap.single").IsEnabled = !horizontal;
+
+        var bgEditable = !GetToggle("monitor.background.transparent");
+        SetColorRowEnabled("monitor.background", bgEditable);
+        SetColorRowEnabled("monitor.background.light", bgEditable);
+        SetSliderRowEnabled("monitor.background.opacity", bgEditable);
+        Control<ComboBox>("monitor.background.themefollow").IsEnabled = bgEditable;
+
+        var graphFollowDisabled = GetCombo("monitor.graph.themefollow") == MonitorThemeFollowMode.Disabled.ToString();
+        SetColorRowEnabled("monitor.graph.color", graphFollowDisabled);
+
+        var borderEnabled = GetToggle("monitor.graph.border");
+        Control<CheckBox>("monitor.graph.border.customcolor").IsEnabled = borderEnabled;
+        SetColorRowEnabled("monitor.graph.border.color", borderEnabled && GetToggle("monitor.graph.border.customcolor"));
+        SetSliderRowEnabled("monitor.graph.border.opacity", borderEnabled);
+
         var enabled = GetToggle("monitor.graph.threshold.enabled");
         foreach (var sliderKey in new[] { "monitor.graph.threshold.warning", "monitor.graph.threshold.critical" })
         {
-            Control<Slider>(sliderKey).IsEnabled = enabled;
-            Control<TextBlock>($"{sliderKey}.text").IsEnabled = enabled;
-            if (_controls.TryGetValue($"{sliderKey}.step", out var stepBox))
-            {
-                stepBox.IsEnabled = enabled;
-            }
+            SetSliderRowEnabled(sliderKey, enabled);
         }
 
         foreach (var colorKey in new[] { "monitor.graph.threshold.warningcolor", "monitor.graph.threshold.criticalcolor" })
         {
-            var colorBox = Control<TextBox>(colorKey);
-            colorBox.IsEnabled = enabled;
-            if (colorBox.Parent is FrameworkElement colorHost)
-            {
-                colorHost.IsEnabled = enabled;
-                colorHost.Opacity = enabled ? 1.0 : 0.45;
-            }
+            SetColorRowEnabled(colorKey, enabled);
+        }
+    }
+
+    private void SetSliderRowEnabled(string sliderKey, bool enabled)
+    {
+        Control<Slider>(sliderKey).IsEnabled = enabled;
+        Control<TextBlock>($"{sliderKey}.text").IsEnabled = enabled;
+        if (_controls.TryGetValue($"{sliderKey}.step", out var stepBox))
+        {
+            stepBox.IsEnabled = enabled;
+        }
+    }
+
+    private void SetColorRowEnabled(string colorKey, bool enabled)
+    {
+        var colorBox = Control<TextBox>(colorKey);
+        colorBox.IsEnabled = enabled;
+        if (colorBox.Parent is FrameworkElement colorHost)
+        {
+            colorHost.IsEnabled = enabled;
+            colorHost.Opacity = enabled ? 1.0 : 0.45;
         }
     }
 
@@ -536,11 +596,12 @@ public partial class SettingsWindow
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+            var widthTag = column.CustomWidth is > 0 ? $"（宽 {column.CustomWidth:0}px）" : string.Empty;
             var selector = new RadioButton
             {
                 Style = (Style)FindResource("SidebarNavButtonStyle"),
                 GroupName = "MonitorColumnSelection",
-                Content = $"第 {columnIndex + 1} 列：{GetMetricName(column.TopRow.Kind)} / {GetMetricName(column.BottomRow.Kind)}",
+                Content = $"第 {columnIndex + 1} 列：{GetMetricName(column.TopRow.Kind)} / {GetMetricName(column.BottomRow.Kind)}{widthTag}",
                 IsChecked = column.ColumnId == _selectedMonitorColumnId,
             };
             selector.Click += (_, _) =>
@@ -608,11 +669,75 @@ public partial class SettingsWindow
             VerticalAlignment = VerticalAlignment.Center,
         });
         editorPanel.Children.Add(editorHeader);
+        editorPanel.Children.Add(CreateColumnWidthEditor(selectedColumn));
         editorPanel.Children.Add(_selectedMonitorCellTopRow
             ? CreateMonitorCellEditor(selectedColumn.ColumnId, true, selectedColumn.TopRow)
             : CreateMonitorCellEditor(selectedColumn.ColumnId, false, selectedColumn.BottomRow));
         editorHost.Child = editorPanel;
         host.Children.Add(editorHost);
+    }
+
+    private UIElement CreateColumnWidthEditor(MonitorColumnConfig column)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var controls = new StackPanel { Orientation = Orientation.Horizontal };
+        var box = new TextBox
+        {
+            Width = 76,
+            Text = column.CustomWidth is > 0 ? $"{column.CustomWidth:0}" : string.Empty,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "留空或填 0 表示自动测量宽度；可输入 20–300 固定本列像素宽度。",
+        };
+        void CommitWidth()
+        {
+            var raw = box.Text.Trim();
+            double? parsed = string.IsNullOrEmpty(raw)
+                ? null
+                : double.TryParse(raw, out var value) && value > 0
+                    ? Math.Clamp(value, 20, 300)
+                    : null;
+            if (column.CustomWidth != parsed)
+            {
+                UpdateMonitorColumn(column.ColumnId, col => col with { CustomWidth = parsed });
+            }
+        }
+
+        box.LostFocus += (_, _) => CommitWidth();
+        box.KeyDown += (_, args) =>
+        {
+            if (args.Key == System.Windows.Input.Key.Enter)
+            {
+                CommitWidth();
+                args.Handled = true;
+            }
+        };
+        var autoButton = CreateButton("自动", (_, _) => UpdateMonitorColumn(column.ColumnId, col => col with { CustomWidth = null }));
+        autoButton.Padding = new Thickness(8, 3, 8, 3);
+        autoButton.Margin = new Thickness(6, 0, 0, 0);
+        autoButton.ToolTip = "清除本列固定宽度，恢复自动测量（受「全局列宽微调」影响）。";
+        controls.Children.Add(box);
+        controls.Children.Add(autoButton);
+        DockPanel.SetDock(controls, Dock.Right);
+        row.Children.Add(controls);
+        row.Children.Add(new TextBlock
+        {
+            Text = "本列固定宽度（px，留空自动）",
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "单独控制当前列的像素宽度（20–300px），留空或填 0 自动按文字测量。",
+        });
+        return row;
+    }
+
+    private void UpdateMonitorColumn(string columnId, Func<MonitorColumnConfig, MonitorColumnConfig> mutator)
+    {
+        _store.UpdatePortable(current =>
+        {
+            var columns = current.MonitorBar.Columns
+                .Select(col => col.ColumnId == columnId ? mutator(col) : col)
+                .ToList();
+            return current with { MonitorBar = current.MonitorBar with { Columns = columns } };
+        });
+        RenderMonitorColumns();
     }
 
     private RadioButton CreateMonitorCellTab(string title, bool topRow)

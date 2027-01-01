@@ -140,6 +140,7 @@ public partial class SettingsWindow : Window
         try
         {
             SelectComboByTag(LanguageComboBox, _store.Portable.Language.ToString());
+            SelectComboByTag(UiThemeFollowCombo, _store.Portable.UiThemeFollowMode.ToString());
             SelectComboByTag(TrayRightClickCombo, _store.Portable.TrayRightClickAction.ToString());
             LaunchAtLoginToggle.IsChecked = _store.Local.LaunchAtLogin;
             AutoUpdateToggle.IsChecked = _store.Portable.AutoCheckForUpdates;
@@ -181,6 +182,16 @@ public partial class SettingsWindow : Window
         }
 
         _store.UpdatePortable(current => current with { Language = language });
+    }
+
+    private void UiThemeFollowCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing || !Enum.TryParse<MonitorThemeFollowMode>(SelectedTag(UiThemeFollowCombo), out var mode))
+        {
+            return;
+        }
+
+        _store.UpdatePortable(current => current with { UiThemeFollowMode = mode });
     }
 
     private void LaunchAtLoginToggle_Click(object sender, RoutedEventArgs e)
