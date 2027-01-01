@@ -34,6 +34,7 @@ public partial class SettingsWindow : Window
     private readonly Dictionary<string, FrameworkElement> _controls = [];
     private readonly Dictionary<string, DynamicRuleEditor> _ruleEditors = [];
     private bool _isInitializing = true;
+    private string _currentPageId = "AppSettings";
 
     public SettingsWindow(
         AppSettingsStore store,
@@ -76,6 +77,7 @@ public partial class SettingsWindow : Window
 
     private void NavigateTo(string pageId)
     {
+        _currentPageId = pageId;
         AppSettingsPage.Visibility = pageId == "AppSettings" ? Visibility.Visible : Visibility.Collapsed;
         AboutPage.Visibility = pageId == "About" ? Visibility.Visible : Visibility.Collapsed;
         ModulePageHost.Visibility = pageId is "AppSettings" or "About" ? Visibility.Collapsed : Visibility.Visible;
@@ -103,6 +105,14 @@ public partial class SettingsWindow : Window
         else if (pageId == "Optimization")
         {
             RenderSystemTweaks();
+        }
+    }
+
+    public void UpdateHardwareSnapshot(HardwareSnapshot snapshot)
+    {
+        if (_currentPageId == "Monitor")
+        {
+            RefreshSensorChoices(snapshot);
         }
     }
 

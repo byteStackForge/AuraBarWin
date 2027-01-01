@@ -190,11 +190,11 @@ public sealed record TaskbarAppearanceSettings
     public string NormalColorHex { get; init; } = "#000000";
     public int NormalOpacity { get; init; } = 0;
 
-    public DynamicTaskbarRule MaximizedWindow { get; init; } = new() { Enabled = true, Mode = TaskbarAccentMode.Blur, ColorHex = "#000000", Opacity = 170 };
+    public DynamicTaskbarRule MaximizedWindow { get; init; } = new() { Enabled = true, Mode = TaskbarAccentMode.Clear, ColorHex = "#000000", Opacity = 0 };
     public bool RegularOnAeroPeek { get; init; } = true;
-    public DynamicTaskbarRule StartMenuOpen { get; init; } = new() { Enabled = true, Mode = TaskbarAccentMode.Normal, ColorHex = "#000000", Opacity = 0 };
-    public DynamicTaskbarRule SearchOpen { get; init; } = new() { Enabled = true, Mode = TaskbarAccentMode.Normal, ColorHex = "#000000", Opacity = 0 };
-    public DynamicTaskbarRule TaskViewOpen { get; init; } = new() { Enabled = true, Mode = TaskbarAccentMode.Normal, ColorHex = "#000000", Opacity = 0 };
+    public DynamicTaskbarRule StartMenuOpen { get; init; } = new() { Enabled = true, Mode = TaskbarAccentMode.Clear, ColorHex = "#000000", Opacity = 0 };
+    public DynamicTaskbarRule SearchOpen { get; init; } = new() { Enabled = true, Mode = TaskbarAccentMode.Clear, ColorHex = "#000000", Opacity = 0 };
+    public DynamicTaskbarRule TaskViewOpen { get; init; } = new() { Enabled = true, Mode = TaskbarAccentMode.Clear, ColorHex = "#000000", Opacity = 0 };
 
     public AeroPeekButtonMode PeekButtonMode { get; init; } = AeroPeekButtonMode.Always;
     public bool PeekOnlyMainMonitor { get; init; } = true;
@@ -216,13 +216,13 @@ public sealed record AudioSpectrumSettings
     public double OpacityPercent { get; init; } = 80.0;
     public double Sensitivity { get; init; } = 1.1;
     public double SensitivityDb { get; init; } = 35.0;
-    public int FftSize { get; init; } = 4096;
+    public int FftSize { get; init; } = 2048;
     public int FftBufferSize { get; init; } = 8192;
     public double MinFrequency { get; init; } = 29.135235;
     public double MaxFrequency { get; init; } = 18799.0;
-    public int AverageSize { get; init; } = 6;
-    public double AttackMs { get; init; } = 125.0;
-    public double DecayMs { get; init; } = 125.0;
+    public int AverageSize { get; init; } = 0;
+    public double AttackMs { get; init; } = 0.0;
+    public double DecayMs { get; init; } = 62.5;
     public SpectrumChannel Channel { get; init; } = SpectrumChannel.Sum;
     public string PrimaryColorHex { get; init; } = "#FFFFFFFF";
     public string SecondaryColorHex { get; init; } = "#9966D9FF";
@@ -349,6 +349,7 @@ public sealed record TaskbarMonitorBarSettings
 
 public sealed record PortableSettingsSnapshot
 {
+    public int CompatibilityRevision { get; init; }
     public AppLanguage Language { get; init; } = AppLanguage.FollowSystem;
     public bool AutoCheckForUpdates { get; init; } = true;
     public bool DeferUpdatesDuringFullscreen { get; init; } = true;
@@ -358,5 +359,5 @@ public sealed record PortableSettingsSnapshot
     public AudioSpectrumSettings AudioSpectrum { get; init; } = new();
     public TaskbarMonitorBarSettings MonitorBar { get; init; } = new();
 
-    public static PortableSettingsSnapshot CreateDefault() => new();
+    public static PortableSettingsSnapshot CreateDefault() => new() { CompatibilityRevision = 2 };
 }

@@ -71,7 +71,7 @@ public sealed class AppSettingsStore
     public void ApplyProfile(Guid profileId)
     {
         var profile = ProfileLibrary.ActivateProfile(profileId);
-        Portable = profile.Snapshot;
+        Portable = NormalizePortableSettings(profile.Snapshot);
         SaveJson(_portableFilePath, Portable);
         SaveProfiles();
         SettingsChanged?.Invoke();
@@ -95,7 +95,7 @@ public sealed class AppSettingsStore
         var json = File.ReadAllText(filePath);
         var document = SettingsTransferDocument.FromJson(json);
         var profile = ProfileLibrary.ImportDocumentAsProfile(profileName, document);
-        Portable = profile.Snapshot;
+        Portable = NormalizePortableSettings(profile.Snapshot);
         SaveJson(_portableFilePath, Portable);
         SaveProfiles();
         SettingsChanged?.Invoke();
@@ -144,6 +144,26 @@ public sealed class AppSettingsStore
 
     private static PortableSettingsSnapshot NormalizePortableSettings(PortableSettingsSnapshot snapshot)
     {
+        if (snapshot.CompatibilityRevision < 2)
+        {
+            var taskbar = snapshot.TaskbarAppearance;
+            var spectrum = snapshot.AudioSpectrum;
+            snapshot = snapshot with
+            {
+                TaskbarAppearance = taskbar with
+                {
+                    MaximizedWindow = MigrateDynamicRule(taskbar.MaximizedWindow, taskbar, TaskbarAccentMode.Blur, 170),
+                    StartMenuOpen = MigrateDynamicRule(taskbar.StartMenuOpen, taskbar, TaskbarAccentMode.Normal, 0),
+                    SearchOpen = MigrateDynamicRule(taskbar.SearchOpen, taskbar, TaskbarAccentMode.Normal, 0),
+                    TaskViewOpen = MigrateDynamicRule(taskbar.TaskViewOpen, taskbar, TaskbarAccentMode.Normal, 0),
+                },
+                AudioSpectrum = spectrum.FftSize == 4096 && spectrum.AverageSize == 6 && spectrum.AttackMs == 125 && spectrum.DecayMs == 125
+                    ? spectrum with { FftSize = 2048, AverageSize = 0, AttackMs = 0, DecayMs = 62.5 }
+                    : spectrum,
+                CompatibilityRevision = 2,
+            };
+        }
+
         var columns = snapshot.MonitorBar.Columns.ToList();
         foreach (var defaultColumn in TaskbarMonitorBarSettings.CreateDefaultColumns())
         {
@@ -162,6 +182,25 @@ public sealed class AppSettingsStore
                     ? MonitorBarClickAction.None
                     : snapshot.MonitorBar.ClickAction,
             },
+        };
+    }
+
+    private static DynamicTaskbarRule MigrateDynamicRule(
+        DynamicTaskbarRule rule,
+        TaskbarAppearanceSettings settings,
+        TaskbarAccentMode legacyMode,
+        int legacyOpacity)
+    {
+        if (rule.Mode != legacyMode || rule.Opacity != legacyOpacity || rule.ColorHex != "#000000")
+        {
+            return rule;
+        }
+
+        return rule with
+        {
+            Mode = settings.NormalState,
+            ColorHex = settings.NormalColorHex,
+            Opacity = settings.NormalOpacity,
         };
     }
 

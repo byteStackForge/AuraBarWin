@@ -118,4 +118,31 @@ public sealed class SpectrumAndHardwareTests
         Assert.Equal("1.00 GB", first.FormatMetric(MetricKind.TodayTraffic, settings).Text);
         Assert.Equal("1.00", ByteRateFormatter.Format(1024, scale: SpeedUnitScale.FixedKB, hideUnit: true));
     }
+
+    [Fact]
+    public void PortableDefaults_KeepDynamicTaskbarClearAndSpectrumLowLatency()
+    {
+        var defaults = PortableSettingsSnapshot.CreateDefault();
+
+        Assert.Equal(2, defaults.CompatibilityRevision);
+        Assert.Equal(TaskbarAccentMode.Clear, defaults.TaskbarAppearance.MaximizedWindow.Mode);
+        Assert.Equal(TaskbarAccentMode.Clear, defaults.TaskbarAppearance.StartMenuOpen.Mode);
+        Assert.Equal(TaskbarAccentMode.Clear, defaults.TaskbarAppearance.SearchOpen.Mode);
+        Assert.Equal(TaskbarAccentMode.Clear, defaults.TaskbarAppearance.TaskViewOpen.Mode);
+        Assert.Equal(2048, defaults.AudioSpectrum.FftSize);
+        Assert.Equal(0, defaults.AudioSpectrum.AverageSize);
+        Assert.Equal(0, defaults.AudioSpectrum.AttackMs);
+        Assert.Equal(62.5, defaults.AudioSpectrum.DecayMs);
+    }
+
+    [Fact]
+    public void LegacyPortableSnapshotWithoutRevision_IsDetectedForMigration()
+    {
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<PortableSettingsSnapshot>(
+            "{}",
+            SettingsTransferDocument.SerializerOptions);
+
+        Assert.NotNull(legacy);
+        Assert.Equal(0, legacy.CompatibilityRevision);
+    }
 }

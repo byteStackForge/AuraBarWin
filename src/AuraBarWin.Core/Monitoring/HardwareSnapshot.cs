@@ -25,6 +25,7 @@ public sealed record HardwareSnapshot
     public double TodayDownloadBytes { get; init; }
     public string LocalIpAddress { get; init; } = "--";
     public bool SensorDriverActive { get; init; }
+    public string SensorStatusMessage { get; init; } = string.Empty;
     public IReadOnlyList<TopProcessSample> TopProcesses { get; init; } = [];
     public IReadOnlyList<string> AvailableDisks { get; init; } = [];
     public IReadOnlyList<string> AvailableCpuTempSensors { get; init; } = [];

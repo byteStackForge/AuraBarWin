@@ -308,6 +308,7 @@ public partial class App : System.Windows.Application
             _latestSnapshot = await Task.Run(() => _hardwareService.Sample(includePanelDetails: false));
             _hasHardwareSample = true;
             _monitorBarWindow?.UpdateSnapshot(_latestSnapshot);
+            _settingsWindow?.UpdateHardwareSnapshot(_latestSnapshot);
             CheckThresholdAlerts(_latestSnapshot);
             PersistTodayTraffic();
             if (!_fullscreenDetector.IsFullscreenAppActive())

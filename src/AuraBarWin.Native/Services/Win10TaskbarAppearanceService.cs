@@ -11,6 +11,7 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
     private TaskbarAppearanceSettings _settings = new();
     private Timer? _reapplyTimer;
     private bool? _peekVisible;
+    private IntPtr _lastForegroundWindow;
     private bool _disposed;
 
     public void Apply(TaskbarAppearanceSettings settings)
@@ -20,6 +21,7 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
             _settings = settings;
             _appliedStates.Clear();
             _peekVisible = null;
+            _lastForegroundWindow = IntPtr.Zero;
         }
 
         if (!settings.Enabled)
@@ -82,6 +84,12 @@ public sealed class Win10TaskbarAppearanceService : ITaskbarAppearanceService
             }
 
             var fg = TaskbarInterop.GetForegroundWindow();
+            if (fg != _lastForegroundWindow)
+            {
+                _lastForegroundWindow = fg;
+                _appliedStates.Clear();
+            }
+
             var cls = TaskbarInterop.GetWindowClassName(fg);
             var proc = TaskbarInterop.GetWindowProcessName(fg);
             var isMaximized = fg != IntPtr.Zero && TaskbarInterop.IsZoomed(fg);

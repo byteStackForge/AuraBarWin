@@ -33,6 +33,10 @@ public partial class SettingsWindow
         ("false", "隐藏"),
     ];
 
+    private string? _diskSensorChoicesSignature;
+    private string? _cpuSensorChoicesSignature;
+    private string? _networkChoicesSignature;
+
     private UIElement BuildMonitorPage()
     {
         var page = CreatePage();
@@ -114,8 +118,13 @@ public partial class SettingsWindow
                 ("Scrolling", "横向滚动图"),
             ], (_, _) => ApplyMonitorSettings())));
 
+        var sensorRestartButton = CreateButton("以管理员权限重启并读取温度", (_, _) => RestartAsAdministrator(), primary: true);
+        sensorRestartButton.HorizontalAlignment = HorizontalAlignment.Left;
+        sensorRestartButton.Margin = new Thickness(0, 0, 0, 12);
         page.Children.Add(CreateCard(
             CreateNote("硬件监控自动启动。温度来源取决于主板和传感器驱动；部分设备需要管理员权限。"),
+            Register("monitor.sensor.status", CreateNote("正在等待硬件传感器采样...")),
+            Register("monitor.sensor.restart", sensorRestartButton),
             CreateToggleRow("monitor.cpu", "监控 CPU", "CPU 占用、温度和频率。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.gpu", "监控显卡", "显卡占用和温度。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.storage", "监控硬盘", "硬盘活动和温度。", (_, _) => ApplyMonitorSettings()),
@@ -310,22 +319,68 @@ public partial class SettingsWindow
         });
     }
 
-    private void RefreshSensorChoices()
+    private void RefreshSensorChoices(HardwareSnapshot? snapshot = null)
     {
-        var snapshot = _snapshotProvider();
+        snapshot ??= _snapshotProvider();
+        var settings = _store.Portable.MonitorBar;
+        var diskSignature = CreateSensorChoicesSignature(settings.PreferredDiskName, snapshot.AvailableDisks);
+        var cpuSignature = CreateSensorChoicesSignature(settings.PreferredCpuTempSensor, snapshot.AvailableCpuTempSensors);
         _isInitializing = true;
         try
         {
-            RefreshSensorCombo(Control<ComboBox>("monitor.disk"), snapshot.AvailableDisks, _store.Portable.MonitorBar.PreferredDiskName, "自动选择");
-            RefreshSensorCombo(Control<ComboBox>("monitor.cputemp"), snapshot.AvailableCpuTempSensors, _store.Portable.MonitorBar.PreferredCpuTempSensor, "自动 / Core Average");
+            if (diskSignature != _diskSensorChoicesSignature)
+            {
+                RefreshSensorCombo(Control<ComboBox>("monitor.disk"), snapshot.AvailableDisks, settings.PreferredDiskName, "自动选择");
+                _diskSensorChoicesSignature = diskSignature;
+            }
+
+            if (cpuSignature != _cpuSensorChoicesSignature)
+            {
+                RefreshSensorCombo(Control<ComboBox>("monitor.cputemp"), snapshot.AvailableCpuTempSensors, settings.PreferredCpuTempSensor, "自动 / Core Average");
+                _cpuSensorChoicesSignature = cpuSignature;
+            }
         }
         finally
         {
             _isInitializing = false;
         }
 
-        RenderNetworkChoices(snapshot.AvailableNetworkInterfaces);
+        UpdateSensorStatus(snapshot);
+        var networkSignature = string.Join("\n", snapshot.AvailableNetworkInterfaces.OrderBy(item => item, StringComparer.OrdinalIgnoreCase));
+        if (networkSignature != _networkChoicesSignature)
+        {
+            RenderNetworkChoices(snapshot.AvailableNetworkInterfaces);
+            _networkChoicesSignature = networkSignature;
+        }
     }
+
+    private void UpdateSensorStatus(HardwareSnapshot snapshot)
+    {
+        var settings = _store.Portable.MonitorBar;
+        var isAdministrator = _optimizerService.IsAdministrator();
+        var missingTemperature =
+            (settings.MonitorCpu && !snapshot.CpuTemperatureC.HasValue) ||
+            (settings.MonitorGpu && !snapshot.GpuTemperatureC.HasValue) ||
+            (settings.MonitorStorage && !snapshot.DiskTemperatureC.HasValue) ||
+            (settings.MonitorMotherboard && !snapshot.MotherboardTemperatureC.HasValue);
+        var status = !settings.Enabled
+            ? "任务栏监控已停用，硬件传感器不会启动。"
+            : string.IsNullOrWhiteSpace(snapshot.SensorStatusMessage)
+                ? "正在初始化硬件传感器，首次采样可能需要几秒钟。"
+                : snapshot.SensorStatusMessage;
+        if (settings.Enabled && !isAdministrator && (!snapshot.SensorDriverActive || missingTemperature))
+        {
+            status += " 当前为标准用户权限，CPU、主板和硬盘温度通常需要管理员权限。";
+        }
+
+        Control<TextBlock>("monitor.sensor.status").Text = status;
+        Control<Button>("monitor.sensor.restart").Visibility = settings.Enabled && !isAdministrator && (!snapshot.SensorDriverActive || missingTemperature)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private static string CreateSensorChoicesSignature(string preferred, IReadOnlyList<string> values) =>
+        preferred + "\n" + string.Join("\n", values.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(item => item, StringComparer.OrdinalIgnoreCase));
 
     private static void RefreshSensorCombo(ComboBox combo, IReadOnlyList<string> values, string preferred, string automaticLabel)
     {

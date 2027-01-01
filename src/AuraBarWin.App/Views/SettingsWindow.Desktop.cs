@@ -47,10 +47,10 @@ public partial class SettingsWindow
             CreateToggleRow("taskbar.peek.onlymain", "仅考虑主显示器", "动态显示桌面预览按钮时仅参考主屏状态。", (_, _) => ApplyTaskbarSettings()),
             CreateToggleRow("taskbar.secondary", "同步副显示器任务栏", "将当前样式同步到所有副屏任务栏。", (_, _) => ApplyTaskbarSettings())));
 
-        var maximizedCard = CreateDynamicRuleCard("maximized", "窗口最大化", "窗口最大化时切换样式；支持 Aero Peek 时恢复常规。", "dynamic-ws");
+        var maximizedCard = CreateDynamicRuleCard("maximized", "窗口最大化", "窗口最大化时切换样式；默认保持透明，并支持 Aero Peek 时恢复常规。", "dynamic-ws");
         ((StackPanel)maximizedCard.Child).Children.Add(CreateToggleRow("taskbar.maximized.regularpeek", "Aero Peek 时恢复常规样式", "鼠标停留在显示桌面预览按钮时，临时按常规状态渲染。", (_, _) => ApplyTaskbarSettings()));
         page.Children.Add(maximizedCard);
-        page.Children.Add(CreateDynamicRuleCard("start", "打开开始菜单", "开始菜单打开时应用独立样式。", "dynamic-start"));
+        page.Children.Add(CreateDynamicRuleCard("start", "打开开始菜单", "开始菜单打开时应用独立样式，默认保持透明。", "dynamic-start"));
         page.Children.Add(CreateDynamicRuleCard("search", "打开小娜 / 搜索", "Windows 搜索界面打开时应用独立样式。", "dynamic-cortana"));
         page.Children.Add(CreateDynamicRuleCard("taskview", "打开时间轴 / 任务视图", "任务视图打开时应用独立样式。", "dynamic-timeline"));
         return page;
@@ -186,7 +186,7 @@ public partial class SettingsWindow
                 ("500", "Slow · 500ms"),
                 ("1000", "Very slow · 1000ms"),
             ], (_, _) => ApplySpectrumSettings()),
-            CreateComboRow("spectrum.fft.window", "采样窗口", "对应原插件 1/N 秒采样；4096 约等于 1/12 秒。", [
+            CreateComboRow("spectrum.fft.window", "采样窗口", "默认 2048 降低延迟；更大的窗口会保留更多历史声音。", [
                 ("1024", "1024 samples"),
                 ("2048", "2048 samples"),
                 ("3000", "3000 samples"),

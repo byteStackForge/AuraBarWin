@@ -8,10 +8,11 @@ namespace AuraBarWin.Native.Services;
 public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreenDetector) : IAudioSpectrumService
 {
     private readonly object _sync = new();
-    private SpectrumAnalyzer _analyzer = new(8192, 120, 4096);
-    private float[] _ringBuffer = new float[4096];
-    private float[] _orderedSamples = new float[4096];
+    private SpectrumAnalyzer _analyzer = new(8192, 120, 2048);
+    private float[] _ringBuffer = new float[2048];
+    private float[] _orderedSamples = new float[2048];
     private AudioSpectrumSettings _settings = new();
+    private bool _analyzerInitialized;
     private WasapiLoopbackCapture? _capture;
     private Timer? _renderTimer;
     private int _ringWritePos;
@@ -31,7 +32,8 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
         var normalized = NormalizeSettings(settings);
         lock (_sync)
         {
-            var rebuildAnalyzer = _settings.FftSize != normalized.FftSize ||
+            var rebuildAnalyzer = !_analyzerInitialized ||
+                                  _settings.FftSize != normalized.FftSize ||
                                   _settings.FftBufferSize != normalized.FftBufferSize ||
                                   _settings.BarCount != normalized.BarCount;
             _settings = normalized;
@@ -41,6 +43,7 @@ public sealed class WasapiLoopbackSpectrumService(IFullscreenDetector fullscreen
                 _ringBuffer = new float[normalized.FftSize];
                 _orderedSamples = new float[normalized.FftSize];
                 _ringWritePos = 0;
+                _analyzerInitialized = true;
             }
             else
             {

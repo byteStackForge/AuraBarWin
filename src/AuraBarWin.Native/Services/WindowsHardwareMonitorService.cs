@@ -14,6 +14,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
     private Computer? _computer;
     private bool _sensorDriverRequested;
     private bool _sensorDriverActive;
+    private string _sensorStatusMessage = "硬件传感器尚未初始化。";
     private TaskbarMonitorBarSettings _monitorSettings = new();
     private ulong _prevIdleTime;
     private ulong _prevKernelTime;
@@ -57,6 +58,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
             if (!enabled)
             {
                 CloseComputerLocked();
+                _sensorStatusMessage = "硬件传感器已停用。";
                 return;
             }
 
@@ -71,6 +73,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
 
     private void OpenComputerLocked()
     {
+        _sensorStatusMessage = "正在初始化硬件传感器...";
         try
         {
             var computer = new Computer
@@ -83,13 +86,15 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                 IsNetworkEnabled = false,
                 IsControllerEnabled = _monitorSettings.MonitorMotherboard,
             };
-            computer.Open();
             _computer = computer;
+            computer.Open();
             _sensorDriverActive = true;
+            _sensorStatusMessage = "硬件传感器已连接，正在等待首次采样。";
         }
-        catch
+        catch (Exception ex)
         {
             CloseComputerLocked();
+            _sensorStatusMessage = $"硬件传感器初始化失败：{ex.Message}";
         }
     }
 
@@ -110,8 +115,10 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         double? diskTemp = null;
         double? cpuFreqGHz = pdhCpuFrequency;
         bool driverActive;
+        string sensorStatus;
         var availableDisks = new List<string>();
         var availableCpuSensors = new List<string>();
+        var sensorReadErrors = new List<string>();
         var availableNetworkInterfaces = NetworkInterface.GetAllNetworkInterfaces()
             .Select(item => item.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -136,8 +143,17 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                     ref diskUsage,
                     ref motherboardTemp,
                     ref diskTemp,
-                    ref cpuFreqGHz);
+                    ref cpuFreqGHz,
+                    sensorReadErrors);
+
+                _sensorStatusMessage = sensorReadErrors.Count > 0
+                    ? $"部分传感器读取失败：{string.Join("；", sensorReadErrors.Distinct().Take(2))}"
+                    : availableCpuSensors.Count == 0 && availableDisks.Count == 0
+                        ? "传感器服务已启动，但尚未发现 CPU 温度或硬盘传感器。"
+                        : $"传感器读取正常：{availableCpuSensors.Distinct().Count()} 项 CPU 温度，{availableDisks.Distinct().Count()} 个硬盘。";
             }
+
+            sensorStatus = _sensorStatusMessage;
         }
 
         if (_monitorSettings.CpuUsageMethod == CpuUsageAcquireMethod.HardwareMonitor && hardwareCpuUsage.HasValue)
@@ -175,6 +191,7 @@ public sealed class WindowsHardwareMonitorService : IDisposable
             TodayDownloadBytes = _todayDownloadBytes,
             LocalIpAddress = localIp,
             SensorDriverActive = driverActive,
+            SensorStatusMessage = sensorStatus,
             TopProcesses = topProcesses,
             AvailableDisks = availableDisks,
             AvailableCpuTempSensors = availableCpuSensors,
@@ -204,7 +221,8 @@ public sealed class WindowsHardwareMonitorService : IDisposable
         ref double? diskUsage,
         ref double? motherboardTemp,
         ref double? diskTemp,
-        ref double? cpuFreqGHz)
+        ref double? cpuFreqGHz,
+        List<string> readErrors)
     {
         var cpuClockSumMHz = 0.0;
         var cpuClockCount = 0;
@@ -214,9 +232,15 @@ public sealed class WindowsHardwareMonitorService : IDisposable
             !string.IsNullOrWhiteSpace(preferredDiskName) &&
             hardware.Name.Contains(preferredDiskName, StringComparison.OrdinalIgnoreCase));
 
-        try
+        foreach (var hardware in computer.Hardware)
         {
-            foreach (var hardware in computer.Hardware)
+            if (hardware.HardwareType == HardwareType.Storage &&
+                !availableDisks.Contains(hardware.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                availableDisks.Add(hardware.Name);
+            }
+
+            try
             {
                 hardware.Update();
                 foreach (var sub in hardware.SubHardware)
@@ -229,17 +253,23 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                     case HardwareType.Cpu:
                         foreach (var sensor in hardware.Sensors)
                         {
+                            if (sensor.SensorType == SensorType.Temperature)
+                            {
+                                availableCpuSensors.Add(sensor.Name);
+                                if (sensor.Value.HasValue && sensor.Value.Value > 0 && sensor.Value.Value < 120)
+                                {
+                                    cpuTempCandidates.Add((sensor.Name, sensor.Value.Value));
+                                }
+
+                                continue;
+                            }
+
                             if (!sensor.Value.HasValue)
                             {
                                 continue;
                             }
 
-                            if (sensor.SensorType == SensorType.Temperature)
-                            {
-                                availableCpuSensors.Add(sensor.Name);
-                                cpuTempCandidates.Add((sensor.Name, sensor.Value.Value));
-                            }
-                            else if (sensor.SensorType == SensorType.Load &&
+                            if (sensor.SensorType == SensorType.Load &&
                                      (cpuUsage is null || sensor.Name.Contains("Total", StringComparison.OrdinalIgnoreCase)))
                             {
                                 cpuUsage = sensor.Value.Value;
@@ -328,8 +358,8 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                         break;
 
                     case HardwareType.Storage:
-                        availableDisks.Add(hardware.Name);
-                        var isFirstDisk = availableDisks.Count == 1;
+                        var isFirstDisk = availableDisks.Count > 0 &&
+                                          hardware.Name.Equals(availableDisks[0], StringComparison.OrdinalIgnoreCase);
                         var isPreferredDisk = !string.IsNullOrWhiteSpace(preferredDiskName) &&
                                               hardware.Name.Contains(preferredDiskName, StringComparison.OrdinalIgnoreCase);
                         var useDisk = isPreferredDisk || (!hasPreferredDisk && isFirstDisk);
@@ -355,14 +385,15 @@ public sealed class WindowsHardwareMonitorService : IDisposable
                         break;
                 }
             }
-
-            if (!cpuFreqGHz.HasValue && cpuClockCount > 0)
+            catch (Exception ex)
             {
-                cpuFreqGHz = (cpuClockSumMHz / cpuClockCount) / 1000.0;
+                readErrors.Add($"{hardware.Name}: {ex.Message}");
             }
         }
-        catch
+
+        if (!cpuFreqGHz.HasValue && cpuClockCount > 0)
         {
+            cpuFreqGHz = (cpuClockSumMHz / cpuClockCount) / 1000.0;
         }
     }
 
