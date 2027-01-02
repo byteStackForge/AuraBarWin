@@ -39,15 +39,24 @@
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
             <Button x:Name="PlainTextToggleBtn"
-                    Content="纯"
-                    ToolTip="纯文本粘贴：已关闭（保留原格式，点击开启纯文本模式）"
+                    ToolTip="纯文本模式：已关闭（点击开启）&#x0a;开启后，粘贴/复制将自动去除网页、文档的富文本格式，&#x0a;仅保留纯文字（文件条目将转为路径文本）。"
                     Width="26" Height="26"
-                    FontSize="12"
-                    FontWeight="SemiBold"
                     Padding="0"
                     Margin="0,0,4,0"
                     Style="{StaticResource SecondaryPillButtonStyle}"
-                    Click="PlainTextToggleBtn_Click"/>
+                    Click="PlainTextToggleBtn_Click">
+              <Viewbox Width="13" Height="13">
+                <Canvas Width="24" Height="24">
+                  <Path x:Name="PlainTextIconPath"
+                        Data="M4,5.5 H17 M10.5,5.5 V19 M7.5,19 H13.5 M15.5,13.5 L20.5,18.5 M20.5,13.5 L15.5,18.5"
+                        Stroke="{DynamicResource PrimaryTextBrush}"
+                        StrokeThickness="1.9"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"/>
+                </Canvas>
+              </Viewbox>
+            </Button>
             <Button x:Name="PinPanelBtn"
                     ToolTip="固定窗口：未固定（点击固定，失焦或操作后不自动关闭）"
                     Width="26" Height="26"

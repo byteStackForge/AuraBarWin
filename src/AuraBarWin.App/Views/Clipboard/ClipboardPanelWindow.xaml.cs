@@ -234,10 +234,10 @@ public partial class ClipboardPanelWindow : Window
 
         PlainTextToggleBtn.Background = cfg.PasteAsPlainTextByDefault ? accentBlue : pillBg;
         PlainTextToggleBtn.BorderBrush = cfg.PasteAsPlainTextByDefault ? accentBlue : cardBorder;
-        PlainTextToggleBtn.Foreground = cfg.PasteAsPlainTextByDefault ? Brushes.White : primaryText;
+        PlainTextIconPath.Stroke = cfg.PasteAsPlainTextByDefault ? Brushes.White : primaryText;
         PlainTextToggleBtn.ToolTip = cfg.PasteAsPlainTextByDefault
-            ? "纯文本粘贴：已开启（粘贴时自动去除字体/颜色格式，点击关闭）"
-            : "纯文本粘贴：已关闭（保留原富文本格式，点击开启纯文本模式）";
+            ? "纯文本模式：已开启（点击关闭）\n粘贴或复制时自动去除字体/颜色/背景等富文本格式，\n仅保留纯文字；文件条目将转为路径文本。"
+            : "纯文本模式：已关闭（点击开启）\n开启后，粘贴/复制将自动去除网页、文档的富文本格式，\n仅保留纯文字；文件条目将转为路径文本。";
 
         PinPanelBtn.Background = _isPinned ? accentBlue : pillBg;
         PinPanelBtn.BorderBrush = _isPinned ? accentBlue : cardBorder;
