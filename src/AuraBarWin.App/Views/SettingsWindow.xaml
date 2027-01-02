@@ -22,7 +22,18 @@
           </Border>
           <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
             <TextBlock Text="AuraBarWin" FontSize="15" FontWeight="SemiBold"/>
-            <TextBlock x:Name="SidebarVersionText" FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" Margin="0,2,0,0"/>
+            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+              <TextBlock x:Name="SidebarVersionText" FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+              <Border x:Name="SidebarPrivilegeBadge"
+                      CornerRadius="4"
+                      Padding="5,1"
+                      Margin="6,0,0,0"
+                      VerticalAlignment="Center"
+                      Cursor="Hand"
+                      MouseLeftButtonUp="SidebarPrivilegeBadge_MouseLeftButtonUp">
+                <TextBlock x:Name="SidebarPrivilegeText" FontSize="9.5" FontWeight="SemiBold"/>
+              </Border>
+            </StackPanel>
           </StackPanel>
         </StackPanel>
 
@@ -50,6 +61,7 @@
     <Grid Grid.Column="1">
       <Grid.RowDefinitions>
         <RowDefinition Height="56"/>
+        <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
 
@@ -76,7 +88,48 @@
         </Grid>
       </Border>
 
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,18">
+      <Border x:Name="GlobalAdminBanner"
+              Grid.Row="1"
+              Visibility="Collapsed"
+              Background="{DynamicResource EditionBadgeBgBrush}"
+              BorderBrush="{DynamicResource CardBorderBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="20,9">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+            <Button Content="以管理员权限重启"
+                    Style="{StaticResource PrimaryPillButtonStyle}"
+                    FontSize="11.5"
+                    Padding="11,4"
+                    Click="GlobalRestartAsAdminButton_Click"/>
+            <Button Content="×"
+                    ToolTip="本次会话暂时隐藏此提示（左侧版本号旁仍会保留权限标识）"
+                    Style="{StaticResource SecondaryPillButtonStyle}"
+                    FontSize="11.5"
+                    Padding="7,3"
+                    Margin="6,0,0,0"
+                    Click="DismissGlobalAdminBannerButton_Click"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Background="{DynamicResource CardBackgroundBrush}"
+                    BorderBrush="{DynamicResource EditionBadgeFgBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="6,1"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center">
+              <TextBlock Text="非管理员" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource EditionBadgeFgBrush}"/>
+            </Border>
+            <TextBlock Text="当前未以管理员身份启动，CPU/主板/硬盘温度读取及部分装机优化功能将无法生效。"
+                       FontSize="12"
+                       Foreground="{DynamicResource PrimaryTextBrush}"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="24,18">
         <Grid>
           <ContentControl x:Name="ModulePageHost" Visibility="Collapsed"/>
 
@@ -110,6 +163,13 @@
                   <CheckBox x:Name="LaunchAtLoginToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="LaunchAtLoginToggle_Click"/>
                   <StackPanel ToolTip="登录 Windows 后自动在后台静默启动 AuraBarWin，不弹出设置窗口。">
                     <TextBlock Text="开机时启动" FontSize="13.5" FontWeight="SemiBold"/>
+                  </StackPanel>
+                </DockPanel>
+                <Separator Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
+                <DockPanel Margin="0,0,0,14">
+                  <CheckBox x:Name="RunAsAdminToggle" DockPanel.Dock="Right" Style="{StaticResource AppleToggleSwitchStyle}" Click="RunAsAdminToggle_Click"/>
+                  <StackPanel ToolTip="开启后每次启动、应用内更新及开机自启都会默认保持管理员权限（开机自启通过系统计划任务静默提权，无 UAC 弹窗），用于读取硬件温度及全部装机优化。">
+                    <TextBlock Text="默认以管理员身份运行" FontSize="13.5" FontWeight="SemiBold"/>
                   </StackPanel>
                 </DockPanel>
                 <Separator Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>

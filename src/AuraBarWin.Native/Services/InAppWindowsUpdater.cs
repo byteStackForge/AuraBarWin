@@ -27,7 +27,8 @@ public sealed class InAppWindowsUpdater(HttpClient? httpClient = null)
         UpdateReleaseInfo release,
         string currentExecutablePath,
         IProgress<UpdateProgressReport>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool runAsAdministrator = false)
     {
         var distributionKind = DetectDistributionKind(currentExecutablePath);
         var useSetupInstaller = distributionKind == DistributionKind.InstalledSetup &&
@@ -93,10 +94,16 @@ public sealed class InAppWindowsUpdater(HttpClient? httpClient = null)
         if (useSetupInstaller)
         {
             progress?.Report(new UpdateProgressReport(UpdateInstallStage.Restarting, 0.96, "正在启动安装程序静默升级并重启 AuraBarWin..."));
-            Process.Start(new ProcessStartInfo(assetPath, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS")
+            var setupStartInfo = new ProcessStartInfo(assetPath, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS")
             {
                 UseShellExecute = true,
-            });
+            };
+            if (runAsAdministrator)
+            {
+                setupStartInfo.Verb = "runas";
+            }
+
+            Process.Start(setupStartInfo);
             return (true, null);
         }
 
@@ -138,12 +145,20 @@ public sealed class InAppWindowsUpdater(HttpClient? httpClient = null)
         """;
         await File.WriteAllTextAsync(scriptPath, script, cancellationToken).ConfigureAwait(false);
 
-        Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"\"{scriptPath}\"\"")
-        {
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            WindowStyle = ProcessWindowStyle.Hidden,
-        });
+        var scriptStartInfo = runAsAdministrator
+            ? new ProcessStartInfo("cmd.exe", $"/c \"\"{scriptPath}\"\"")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            }
+            : new ProcessStartInfo("cmd.exe", $"/c \"\"{scriptPath}\"\"")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+        Process.Start(scriptStartInfo);
 
         return (true, null);
     }

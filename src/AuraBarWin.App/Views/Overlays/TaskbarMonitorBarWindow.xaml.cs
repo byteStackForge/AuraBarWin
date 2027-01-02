@@ -45,16 +45,38 @@ public partial class TaskbarMonitorBarWindow : Window
     private bool _isPositionedOnRightSide;
 
     public Func<TaskbarOverlayBounds?>? LeftNeighborBoundsProvider { get; set; }
+    public event Action? OpenSettingsRequested;
 
     public TaskbarMonitorBarWindow()
     {
         InitializeComponent();
+        MouseRightButtonDown += OnMonitorMouseRightButtonDown;
+        MouseRightButtonUp += OnMonitorMouseRightButtonUp;
         SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             TaskbarInterop.MakeToolOverlay(hwnd);
             RepositionOnTaskbar();
         };
+    }
+
+    private void OnMonitorMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_settings.RightClickOpensSettings)
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnMonitorMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_settings.RightClickOpensSettings)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        OpenSettingsRequested?.Invoke();
     }
 
     public void ApplySettings(TaskbarMonitorBarSettings settings)
@@ -557,7 +579,9 @@ public partial class TaskbarMonitorBarWindow : Window
     {
         if (_settings.BackgroundTransparent)
         {
-            return MediaBrushes.Transparent;
+            return _settings.RightClickOpensSettings
+                ? new SolidColorBrush(MediaColor.FromArgb(1, 0, 0, 0))
+                : MediaBrushes.Transparent;
         }
 
         var backgroundMode = _settings.ResolveBackgroundThemeFollowMode();

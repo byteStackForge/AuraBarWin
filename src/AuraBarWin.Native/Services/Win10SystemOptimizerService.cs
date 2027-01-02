@@ -173,7 +173,7 @@ public sealed class Win10SystemOptimizerService
         }
     }
 
-    public bool RestartAsAdministrator(string executablePath)
+    public bool RestartAsAdministrator(string executablePath, string? arguments = null)
     {
         if (string.IsNullOrWhiteSpace(executablePath))
         {
@@ -182,7 +182,7 @@ public sealed class Win10SystemOptimizerService
 
         try
         {
-            Process.Start(new ProcessStartInfo(executablePath)
+            Process.Start(new ProcessStartInfo(executablePath, arguments ?? string.Empty)
             {
                 UseShellExecute = true,
                 Verb = "runas",

@@ -43,6 +43,7 @@ public partial class SettingsWindow : Window
     private readonly Dictionary<Slider, double> _sliderValuesOnFocus = [];
     private bool _isInitializing = true;
     private string _currentPageId = "Taskbar";
+    private bool _adminBannerDismissed;
 
     public SettingsWindow(
         AppSettingsStore store,
@@ -65,6 +66,7 @@ public partial class SettingsWindow : Window
         UiThemeManager.ApplyWindowTheme(this, UiThemeManager.CurrentUseLightTheme);
         SidebarVersionText.Text = $"v{AppMetadata.Version}";
         AboutVersionBadge.Text = $"v{AppMetadata.Version}";
+        UpdateGlobalPrivilegeIndicators();
 
         _modulePages["Taskbar"] = BuildTaskbarPage();
         _modulePages["Icons"] = BuildTaskbarIconsPage();
@@ -179,6 +181,7 @@ public partial class SettingsWindow : Window
             SelectComboByTag(UiThemeFollowCombo, _store.Portable.UiThemeFollowMode.ToString());
             SelectComboByTag(TrayRightClickCombo, _store.Portable.TrayRightClickAction.ToString());
             LaunchAtLoginToggle.IsChecked = _store.Local.LaunchAtLogin;
+            RunAsAdminToggle.IsChecked = _store.Local.RunAsAdministratorByDefault;
             AutoUpdateToggle.IsChecked = _store.Portable.AutoCheckForUpdates;
 
             SyncTaskbarControls();
@@ -238,6 +241,31 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void RunAsAdminToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        var enable = RunAsAdminToggle.IsChecked == true;
+        RegistryStartupService.WriteInstallerPreferAdmin(enable);
+        _store.UpdateLocal(current => current with { RunAsAdministratorByDefault = enable });
+        if (enable && !_optimizerService.IsAdministrator())
+        {
+            var confirm = MessageBox.Show(
+                this,
+                "已开启「默认以管理员身份运行」。是否立即以管理员权限重启 AuraBarWin？（之后更新与开机自启将自动保持管理员权限，无需再手动重启）",
+                AppMetadata.AppName,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirm == MessageBoxResult.Yes)
+            {
+                RestartAsAdministrator();
+            }
+        }
+    }
+
     private void AutoUpdateToggle_Click(object sender, RoutedEventArgs e)
     {
         if (!_isInitializing)
@@ -260,6 +288,47 @@ public partial class SettingsWindow : Window
     {
         Width = 980;
         Height = 740;
+    }
+
+    private void UpdateGlobalPrivilegeIndicators()
+    {
+        var isAdmin = _optimizerService.IsAdministrator();
+        GlobalAdminBanner.Visibility = !isAdmin && !_adminBannerDismissed
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        if (isAdmin)
+        {
+            SidebarPrivilegeText.Text = "管理员";
+            SidebarPrivilegeText.Foreground = (Brush)FindResource("AccentGreenBrush");
+            SidebarPrivilegeBadge.Background = (Brush)FindResource("PillBackgroundBrush");
+            SidebarPrivilegeBadge.ToolTip = "当前已以管理员身份运行，硬件温度与全部装机优化均可用。";
+            SidebarPrivilegeBadge.Cursor = Cursors.Arrow;
+        }
+        else
+        {
+            SidebarPrivilegeText.Text = "未提权";
+            SidebarPrivilegeText.Foreground = (Brush)FindResource("EditionBadgeFgBrush");
+            SidebarPrivilegeBadge.Background = (Brush)FindResource("EditionBadgeBgBrush");
+            SidebarPrivilegeBadge.ToolTip = "当前未以管理员身份启动，温度读取与部分装机优化不可用；点击可立即以管理员权限重启。";
+            SidebarPrivilegeBadge.Cursor = Cursors.Hand;
+        }
+    }
+
+    private void GlobalRestartAsAdminButton_Click(object sender, RoutedEventArgs e) => RestartAsAdministrator();
+
+    private void DismissGlobalAdminBannerButton_Click(object sender, RoutedEventArgs e)
+    {
+        _adminBannerDismissed = true;
+        GlobalAdminBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void SidebarPrivilegeBadge_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_optimizerService.IsAdministrator())
+        {
+            RestartAsAdministrator();
+        }
     }
 
     private void ResetModuleButton_Click(object sender, RoutedEventArgs e)

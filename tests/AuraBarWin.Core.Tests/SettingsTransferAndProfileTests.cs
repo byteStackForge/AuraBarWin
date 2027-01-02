@@ -39,6 +39,7 @@ public sealed class SettingsTransferAndProfileTests
             },
             MonitorBar = new TaskbarMonitorBarSettings
             {
+                RightClickOpensSettings = true,
                 ShowNetworkGraph = true,
                 SpeedDigits = 5,
                 WrapSingleItemInColumn = true,
@@ -98,6 +99,7 @@ public sealed class SettingsTransferAndProfileTests
         Assert.True(imported.Preferences.TaskbarIcons.KeepVisualCenter);
         Assert.Equal(220, imported.Preferences.TaskbarIcons.AnimationDurationMs);
         Assert.Equal(12, imported.Preferences.TaskbarIcons.HorizontalOffset);
+        Assert.True(imported.Preferences.MonitorBar.RightClickOpensSettings);
         Assert.True(imported.Preferences.MonitorBar.ShowNetworkGraph);
         Assert.Equal(5, imported.Preferences.MonitorBar.SpeedDigits);
         Assert.True(imported.Preferences.MonitorBar.WrapSingleItemInColumn);

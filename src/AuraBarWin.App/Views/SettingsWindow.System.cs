@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using AuraBarWin.Core;
 using AuraBarWin.Core.Optimization;
+using AuraBarWin.Native.Services;
 
 namespace AuraBarWin.App.Views;
 
@@ -216,8 +217,10 @@ public partial class SettingsWindow
 
     private void RestartAsAdministrator()
     {
+        RegistryStartupService.WriteInstallerPreferAdmin(true);
+        _store.UpdateLocal(current => current with { RunAsAdministratorByDefault = true });
         var exePath = Environment.ProcessPath ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
-        if (_optimizerService.RestartAsAdministrator(exePath))
+        if (_optimizerService.RestartAsAdministrator(exePath, "--no-auto-elevate --elevated-restart"))
         {
             Application.Current.Shutdown();
         }

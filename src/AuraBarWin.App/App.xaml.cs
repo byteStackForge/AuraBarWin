@@ -57,7 +57,7 @@ public partial class App : System.Windows.Application
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
 
-        _singleInstanceMutex = new Mutex(true, "AuraBarWin_SingleInstance_Mutex", out var isNewInstance);
+        var isNewInstance = TryAcquireSingleInstanceMutex(e.Args);
         if (!isNewInstance)
         {
             Shutdown();
@@ -68,12 +68,43 @@ public partial class App : System.Windows.Application
         {
             var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
             var startupService = new RegistryStartupService(AppMetadata.AppName, exePath);
-            startupService.EnsureAutostartArgument();
             _settingsStore = new AppSettingsStore(startupService);
+            _optimizerService = new Win10SystemOptimizerService();
+
+            var installerPreferAdmin = RegistryStartupService.ReadInstallerPreferAdmin();
+            if (installerPreferAdmin == true && !_settingsStore.Local.RunAsAdministratorByDefault)
+            {
+                _settingsStore.UpdateLocal(current => current with { RunAsAdministratorByDefault = true });
+            }
+
+            var isAdmin = _optimizerService.IsAdministrator();
+            if (_settingsStore.Local.RunAsAdministratorByDefault &&
+                !isAdmin &&
+                !HasNoAutoElevateArg(e.Args))
+            {
+                _singleInstanceMutex?.ReleaseMutex();
+                _singleInstanceMutex?.Dispose();
+                _singleInstanceMutex = null;
+
+                var forwardedArgs = BuildElevatedLaunchArguments(e.Args);
+                if (_optimizerService.RestartAsAdministrator(exePath, forwardedArgs))
+                {
+                    Shutdown();
+                    return;
+                }
+
+                _singleInstanceMutex = new Mutex(true, "AuraBarWin_SingleInstance_Mutex", out var reacquired);
+                if (!reacquired)
+                {
+                    Shutdown();
+                    return;
+                }
+            }
+
+            startupService.EnsureAutostartArgument(_settingsStore.Local.RunAsAdministratorByDefault);
             _fullscreenDetector = new Win32FullscreenDetector();
             _taskbarService = new Win10TaskbarAppearanceService();
             _themeSwitchService = new WindowsThemeSwitchService(_fullscreenDetector);
-            _optimizerService = new Win10SystemOptimizerService();
             _spectrumService = new WasapiLoopbackSpectrumService(_fullscreenDetector);
             _hardwareService = new WindowsHardwareMonitorService();
             _taskbarIconCenteringService = new TaskbarIconCenteringService();
@@ -91,6 +122,7 @@ public partial class App : System.Windows.Application
             _monitorBarWindow = new TaskbarMonitorBarWindow();
 
             _monitorBarWindow.LeftNeighborBoundsProvider = () => _spectrumWindow?.GetLeftTaskbarOccupiedBounds();
+            _monitorBarWindow.OpenSettingsRequested += ShowSettingsWindow;
             _themeSwitchService.ThemeSwitched += isLight =>
                 Dispatcher.BeginInvoke(() => ShowBalloon("自动暗模式", isLight ? "已自动切换至浅色主题。" : "已自动切换至深色主题。"));
 
@@ -182,6 +214,47 @@ public partial class App : System.Windows.Application
             string.Equals(arg, RegistryStartupService.AutostartArgument, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(arg, "--silent", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(arg, "/autostart", StringComparison.OrdinalIgnoreCase));
+
+    private static bool HasNoAutoElevateArg(string[]? args) =>
+        args is not null && args.Any(arg =>
+            string.Equals(arg, "--no-auto-elevate", StringComparison.OrdinalIgnoreCase));
+
+    private static string BuildElevatedLaunchArguments(string[]? args)
+    {
+        var parts = new List<string>(3);
+        if (IsSilentAutostart(args))
+        {
+            parts.Add(RegistryStartupService.AutostartArgument);
+        }
+
+        parts.Add("--no-auto-elevate");
+        parts.Add("--elevated-restart");
+        return string.Join(" ", parts);
+    }
+
+    private bool TryAcquireSingleInstanceMutex(string[]? args)
+    {
+        var waitForPrevious = args is not null && args.Any(arg =>
+            string.Equals(arg, "--elevated-restart", StringComparison.OrdinalIgnoreCase));
+        var attempts = waitForPrevious ? 25 : 1;
+        for (var i = 0; i < attempts; i++)
+        {
+            var mutex = new Mutex(true, "AuraBarWin_SingleInstance_Mutex", out var isNewInstance);
+            if (isNewInstance)
+            {
+                _singleInstanceMutex = mutex;
+                return true;
+            }
+
+            mutex.Dispose();
+            if (i < attempts - 1)
+            {
+                Thread.Sleep(150);
+            }
+        }
+
+        return false;
+    }
 
     private void QueueSpectrumBands(float[] bands)
     {
@@ -680,6 +753,13 @@ public partial class App : System.Windows.Application
 
         _updateWindow = new UpdateWindow(
             _inAppUpdater,
+            isAdministrator: _optimizerService?.IsAdministrator() == true,
+            defaultRunAsAdministrator: _settingsStore.Local.RunAsAdministratorByDefault,
+            onSetDefaultRunAsAdministrator: enabled =>
+            {
+                RegistryStartupService.WriteInstallerPreferAdmin(enabled);
+                _settingsStore.UpdateLocal(c => c with { RunAsAdministratorByDefault = enabled });
+            },
             onSkipVersion: skipped => _settingsStore.UpdateLocal(c => c with { SkippedUpdateVersion = skipped }),
             onRequestShutdownForRestart: () => Dispatcher.Invoke(Shutdown));
         _updateWindow.Closed += (_, _) => _updateWindow = null;
@@ -698,10 +778,13 @@ public partial class App : System.Windows.Application
 
     private void InitializeTrayIcon()
     {
+        var isAdmin = _optimizerService?.IsAdministrator() == true;
         _trayIcon = new Forms.NotifyIcon
         {
             Icon = LoadAppTrayIcon(),
-            Text = $"{AppMetadata.AppName} v{AppMetadata.Version}",
+            Text = isAdmin
+                ? $"{AppMetadata.AppName} v{AppMetadata.Version}"
+                : $"{AppMetadata.AppName} v{AppMetadata.Version} (非管理员，部分功能受限)",
             Visible = true,
         };
 

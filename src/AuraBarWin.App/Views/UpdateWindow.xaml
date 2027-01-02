@@ -55,6 +55,39 @@
         </ScrollViewer>
       </Border>
 
+      <Border x:Name="AdminPrivilegeCard"
+              Background="{DynamicResource EditionBadgeBgBrush}"
+              BorderBrush="{DynamicResource CardBorderBrush}"
+              BorderThickness="1"
+              CornerRadius="8"
+              Padding="11,9"
+              Margin="0,0,0,14"
+              Visibility="Collapsed">
+        <StackPanel>
+          <CheckBox x:Name="RunAsAdminAfterUpdateCheckBox"
+                    Content="更新后以管理员身份运行，并设为默认管理员启动（推荐）"
+                    FontSize="12"
+                    FontWeight="SemiBold"
+                    Foreground="{DynamicResource PrimaryTextBrush}"
+                    IsChecked="True"
+                    Visibility="Collapsed"/>
+          <TextBlock x:Name="AdminPrivilegeHintText"
+                     FontSize="11.2"
+                     Foreground="{DynamicResource SecondaryTextBrush}"
+                     TextWrapping="Wrap"
+                     Margin="0,4,0,0"/>
+          <Button x:Name="AuthorizeAdminNowButton"
+                  Content="立即授权以管理员身份重启并设为默认"
+                  Style="{StaticResource SecondaryPillButtonStyle}"
+                  HorizontalAlignment="Left"
+                  FontSize="11.5"
+                  Padding="10,4"
+                  Margin="0,8,0,0"
+                  Visibility="Collapsed"
+                  Click="AuthorizeAdminNowButton_Click"/>
+        </StackPanel>
+      </Border>
+
       <StackPanel x:Name="ProgressSection" Visibility="Collapsed" Margin="0,0,0,14">
         <ProgressBar x:Name="DownloadProgressBar" Minimum="0" Maximum="100" Height="7" Foreground="{DynamicResource AccentBlueBrush}" Background="{DynamicResource ProgressTrackBrush}" BorderThickness="0"/>
       </StackPanel>

@@ -3,6 +3,7 @@ namespace AuraBarWin.Core.Settings;
 public sealed record LocalMachineSettings
 {
     public bool LaunchAtLogin { get; init; } = false;
+    public bool RunAsAdministratorByDefault { get; init; } = false;
     public bool HardwareSensorDriverEnabled { get; init; } = false;
     public string GlobalTogglePanelHotkey { get; init; } = string.Empty;
     public string? SkippedUpdateVersion { get; init; }

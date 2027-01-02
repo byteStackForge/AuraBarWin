@@ -21,6 +21,9 @@ public enum UpdateDialogPhase
 public partial class UpdateWindow : Window
 {
     private readonly InAppWindowsUpdater _updater;
+    private readonly bool _isAdministrator;
+    private readonly bool _defaultRunAsAdministrator;
+    private readonly Action<bool> _onSetDefaultRunAsAdministrator;
     private readonly Action<string> _onSkipVersion;
     private readonly Action _onRequestShutdownForRestart;
     private readonly UpdateOperationLifetime _operations = new();
@@ -33,11 +36,17 @@ public partial class UpdateWindow : Window
 
     public UpdateWindow(
         InAppWindowsUpdater updater,
+        bool isAdministrator,
+        bool defaultRunAsAdministrator,
+        Action<bool> onSetDefaultRunAsAdministrator,
         Action<string> onSkipVersion,
         Action onRequestShutdownForRestart)
     {
         InitializeComponent();
         _updater = updater;
+        _isAdministrator = isAdministrator;
+        _defaultRunAsAdministrator = defaultRunAsAdministrator;
+        _onSetDefaultRunAsAdministrator = onSetDefaultRunAsAdministrator;
         _onSkipVersion = onSkipVersion;
         _onRequestShutdownForRestart = onRequestShutdownForRestart;
         UiThemeManager.ApplyWindowTheme(this, UiThemeManager.CurrentUseLightTheme);
@@ -55,6 +64,7 @@ public partial class UpdateWindow : Window
         SourceBadgeBorder.Visibility = Visibility.Collapsed;
         ChannelSection.Visibility = Visibility.Collapsed;
         ReleaseNotesCard.Visibility = Visibility.Collapsed;
+        AdminPrivilegeCard.Visibility = Visibility.Collapsed;
         ProgressSection.Visibility = Visibility.Visible;
         DownloadProgressBar.IsIndeterminate = true;
         SetVisibleFooter(CheckingFooter);
@@ -76,6 +86,7 @@ public partial class UpdateWindow : Window
         SourceBadgeText.Text = sourceLabel;
         RenderChannels(selectedSourceName: null);
         ReleaseNotesCard.Visibility = Visibility.Collapsed;
+        RenderUpToDateAdminNotice();
         ProgressSection.Visibility = Visibility.Collapsed;
         SetVisibleFooter(UpToDateFooter);
         PlayPhaseTransition();
@@ -92,6 +103,7 @@ public partial class UpdateWindow : Window
         _phase = UpdateDialogPhase.UpdateAvailable;
         RenderChannels(release.SourceName);
         RenderSelectedRelease();
+        RenderAdminPrivilegeNotice();
 
         ProgressSection.Visibility = Visibility.Collapsed;
         SkipVersionButton.Visibility = isAutomatic ? Visibility.Visible : Visibility.Collapsed;
@@ -110,6 +122,7 @@ public partial class UpdateWindow : Window
         SubtitleText.Text = message;
         ChannelSection.IsHitTestVisible = true;
         ReleaseNotesCard.Visibility = Visibility.Collapsed;
+        AdminPrivilegeCard.Visibility = Visibility.Collapsed;
         ProgressSection.Visibility = Visibility.Collapsed;
         RetryButton.Visibility = allowRetry && _release is not null ? Visibility.Visible : Visibility.Collapsed;
         SetVisibleFooter(FailedFooter);
@@ -132,6 +145,71 @@ public partial class UpdateWindow : Window
             ? "点击「立即更新」后将在应用内自动下载、校验 SHA-256、安装并重启应用。"
             : _release.ReleaseNotes.Trim();
         ReleaseNotesCard.Visibility = Visibility.Visible;
+    }
+
+    private void RenderAdminPrivilegeNotice()
+    {
+        AdminPrivilegeCard.Visibility = Visibility.Visible;
+        AuthorizeAdminNowButton.Visibility = Visibility.Collapsed;
+        if (_isAdministrator)
+        {
+            RunAsAdminAfterUpdateCheckBox.Visibility = Visibility.Collapsed;
+            AdminPrivilegeCard.Background = (System.Windows.Media.Brush)FindResource("CardBackgroundBrush");
+            AdminPrivilegeHintText.Margin = new Thickness(0);
+            AdminPrivilegeHintText.Foreground = (System.Windows.Media.Brush)FindResource("AccentGreenBrush");
+            AdminPrivilegeHintText.Text = "✓ 当前已以管理员身份运行，本次更新完成后将自动保持管理员权限重启，无需再次手动提权。";
+        }
+        else
+        {
+            RunAsAdminAfterUpdateCheckBox.Visibility = Visibility.Visible;
+            RunAsAdminAfterUpdateCheckBox.IsChecked = true;
+            AdminPrivilegeCard.Background = (System.Windows.Media.Brush)FindResource("EditionBadgeBgBrush");
+            AdminPrivilegeHintText.Margin = new Thickness(20, 4, 0, 0);
+            AdminPrivilegeHintText.Foreground = (System.Windows.Media.Brush)FindResource("SecondaryTextBrush");
+            AdminPrivilegeHintText.Text = _defaultRunAsAdministrator
+                ? "勾选后本次更新将通过一次授权完成提权，升级后直接以管理员身份启动（可正常读取硬件温度及执行装机优化），后续更新无需再重启。"
+                : "提示：当前未以管理员运行，硬件温度读取与部分装机优化受限；勾选后本次更新授权一次即可默认以管理员运行，后续更新自动保留管理员权限。";
+        }
+    }
+
+    private void RenderUpToDateAdminNotice()
+    {
+        if (_isAdministrator)
+        {
+            AdminPrivilegeCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        AdminPrivilegeCard.Visibility = Visibility.Visible;
+        RunAsAdminAfterUpdateCheckBox.Visibility = Visibility.Collapsed;
+        AuthorizeAdminNowButton.Visibility = Visibility.Visible;
+        AdminPrivilegeCard.Background = (System.Windows.Media.Brush)FindResource("EditionBadgeBgBrush");
+        AdminPrivilegeHintText.Margin = new Thickness(0);
+        AdminPrivilegeHintText.Foreground = (System.Windows.Media.Brush)FindResource("SecondaryTextBrush");
+        AdminPrivilegeHintText.Text = "提示：当前未以管理员身份运行，CPU/主板/硬盘温度与部分装机优化不可用。点击下方按钮授权一次后将默认以管理员方式启动，后续检查更新与升级无需再手动重启。";
+    }
+
+    private void AuthorizeAdminNowButton_Click(object sender, RoutedEventArgs e)
+    {
+        _onSetDefaultRunAsAdministrator(true);
+        var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(exePath, "--no-auto-elevate --elevated-restart")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+            });
+            _onRequestShutdownForRestart();
+        }
+        catch
+        {
+        }
     }
 
     private void RenderChannels(string? selectedSourceName)
@@ -264,6 +342,7 @@ public partial class UpdateWindow : Window
         TitleText.Text = $"正在更新 {AppMetadata.AppName} 到 v{_release.Version}";
         SubtitleText.Text = $"正在连接 {_release.SourceName} 准备下载…";
         ReleaseNotesCard.Visibility = Visibility.Collapsed;
+        AdminPrivilegeCard.Visibility = Visibility.Collapsed;
         ProgressSection.Visibility = Visibility.Visible;
         DownloadProgressBar.IsIndeterminate = true;
         DownloadProgressBar.Value = 0;
@@ -290,7 +369,18 @@ public partial class UpdateWindow : Window
 
         try
         {
-            var (success, error) = await _updater.DownloadAndStageUpdateAsync(_release, exePath, progress, installCts.Token);
+            var runElevated = _isAdministrator || RunAsAdminAfterUpdateCheckBox.IsChecked == true;
+            if (runElevated)
+            {
+                _onSetDefaultRunAsAdministrator(true);
+            }
+
+            var (success, error) = await _updater.DownloadAndStageUpdateAsync(
+                _release,
+                exePath,
+                progress,
+                installCts.Token,
+                runAsAdministrator: runElevated && !_isAdministrator);
             if (success)
             {
                 _onRequestShutdownForRestart();

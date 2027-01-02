@@ -270,6 +270,7 @@ public sealed record TaskbarMonitorBarSettings
     public MonitorBarClickAction ClickAction { get; init; } = MonitorBarClickAction.None;
     public MonitorDoubleClickAction DoubleClickAction { get; init; } = MonitorDoubleClickAction.OpenNetworkConnections;
     public string DoubleClickCustomPath { get; init; } = string.Empty;
+    public bool RightClickOpensSettings { get; init; } = false;
     public bool AlignLeft { get; init; } = false;
     public string TargetMonitorDeviceName { get; init; } = string.Empty;
     public bool HorizontalArrangement { get; init; } = false;

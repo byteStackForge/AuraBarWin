@@ -9,7 +9,7 @@
         ResizeMode="NoResize"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
-  <Border x:Name="RootBorder" Background="Transparent" VerticalAlignment="Center">
+  <Border x:Name="RootBorder" Background="Transparent" VerticalAlignment="Stretch">
     <StackPanel x:Name="ColumnsPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
   </Border>
 </Window>

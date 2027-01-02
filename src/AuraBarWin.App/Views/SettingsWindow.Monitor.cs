@@ -59,6 +59,7 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateToggleRow("monitor.enabled", "启用任务栏监控条", "按 TrafficMonitor 的固定样本宽度、双行布局和逐项绘制方式显示。", (_, _) => ApplyMonitorSettings()),
             CreateDivider(),
+            CreateToggleRow("monitor.rightclick.settings", "右键单击打开设置面板", "开启后，在任务栏监控区域单击鼠标右键可直接打开 AuraBarWin 设置窗口；关闭时保持纯查看不响应点击。", (_, _) => ApplyMonitorSettings()),
             CreateComboRow("monitor.targetdisplay", "显示任务栏窗口的显示器", "按 Windows 显示器设备名选择。", BuildMonitorOptions(), (_, _) => ApplyMonitorSettings(), 230),
             CreateToggleRow("monitor.alignleft", "任务栏窗口显示在左侧", "关闭时贴齐通知区域左侧。", (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.offset.left", "窗口左侧偏移", "相对自动位置的 DIP 偏移。", -300, 300, 1, (_, _) => ApplyMonitorSettings()),
@@ -218,6 +219,7 @@ public partial class SettingsWindow
     {
         var settings = _store.Portable.MonitorBar;
         SetToggle("monitor.enabled", settings.Enabled);
+        SetToggle("monitor.rightclick.settings", settings.RightClickOpensSettings);
         SetToggle("monitor.alignleft", settings.AlignLeft);
         SetCombo("monitor.targetdisplay", settings.TargetMonitorDeviceName);
         SetToggle("monitor.horizontal", settings.HorizontalArrangement);
@@ -324,6 +326,7 @@ public partial class SettingsWindow
                 Enabled = GetToggle("monitor.enabled"),
                 ClickAction = MonitorBarClickAction.None,
                 DoubleClickAction = MonitorDoubleClickAction.None,
+                RightClickOpensSettings = GetToggle("monitor.rightclick.settings"),
                 AlignLeft = GetToggle("monitor.alignleft"),
                 TargetMonitorDeviceName = GetCombo("monitor.targetdisplay") ?? string.Empty,
                 HorizontalArrangement = GetToggle("monitor.horizontal"),

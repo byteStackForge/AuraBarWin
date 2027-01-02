@@ -50,9 +50,10 @@ public sealed class AppSettingsStore
     public void UpdateLocal(Func<LocalMachineSettings, LocalMachineSettings> mutator)
     {
         var next = mutator(Local);
-        if (next.LaunchAtLogin != Local.LaunchAtLogin)
+        if (next.LaunchAtLogin != Local.LaunchAtLogin ||
+            next.RunAsAdministratorByDefault != Local.RunAsAdministratorByDefault)
         {
-            _startupService.SetEnabled(next.LaunchAtLogin);
+            _startupService.SetEnabled(next.LaunchAtLogin, next.RunAsAdministratorByDefault);
         }
 
         Local = next;

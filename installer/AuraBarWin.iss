@@ -36,17 +36,23 @@ Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "runasadmin"; Description: "默认以管理员身份运行（推荐：用于读取硬件温度与启用装机优化，后续更新自动保持管理员权限）"; GroupDescription: "权限与启动方式："
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "installed.marker"; DestDir: "{app}"; Flags: ignoreversion
+
+[Registry]
+Root: HKCU; Subkey: "Software\AuraBarWin"; ValueType: dword; ValueName: "PreferAdmin"; ValueData: "1"; Tasks: runasadmin; Check: not WizardSilent
+Root: HKCU; Subkey: "Software\AuraBarWin"; ValueType: dword; ValueName: "PreferAdmin"; ValueData: "0"; Check: (not WizardSilent) and (not WizardIsTaskSelected('runasadmin'))
 
 [Icons]
 Name: "{autoprograms}\AuraBarWin"; Filename: "{app}\AuraBarWin.exe"
 Name: "{autodesktop}\AuraBarWin"; Filename: "{app}\AuraBarWin.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\AuraBarWin.exe"; Description: "{cm:LaunchProgram,AuraBarWin}"; Flags: nowait postinstall
+Filename: "{app}\AuraBarWin.exe"; Description: "以管理员身份启动 AuraBarWin（推荐）"; Flags: nowait postinstall shellexec; Verb: "runas"; Tasks: runasadmin; Check: not IsAdmin
+Filename: "{app}\AuraBarWin.exe"; Description: "{cm:LaunchProgram,AuraBarWin}"; Flags: nowait postinstall; Check: IsAdmin or (not WizardIsTaskSelected('runasadmin'))
 
 [Code]
 function StopAuraBarWin(const Force: Boolean): Integer;
