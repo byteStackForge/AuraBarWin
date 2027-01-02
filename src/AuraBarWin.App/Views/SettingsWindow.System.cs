@@ -12,6 +12,8 @@ public partial class SettingsWindow
     private TextBox? _autoLogonUserBox;
     private PasswordBox? _autoLogonPasswordBox;
     private SelectableHoverPopup? _activeTweakPopup;
+    private IReadOnlyList<SystemTweakState>? _lastSystemTweakStates;
+    private bool _showProfileTweaksOnly;
     public event Action? ExplorerRestarted;
 
     private UIElement BuildOptimizationPage()
@@ -54,10 +56,26 @@ public partial class SettingsWindow
         }
 
         presetStack.Children.Add(presetButtons);
+        page.Children.Add(presetCard);
+
+        var profileCard = CreateCard();
+        var profileStack = (StackPanel)profileCard.Child;
+        profileStack.Children.Add(new TextBlock
+        {
+            Text = "配置方案习惯标记",
+            FontSize = 13.5,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 5),
+        });
+        profileStack.Children.Add(CreateNote("「方案开启」表示配置文件中记录了你的开启习惯，不代表当前电脑已生效。开关始终显示本机真实状态，手动调整不会覆盖方案标记。"));
         var profileListRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        var applyProfileList = Register("optimizer.apply-profile-list", CreateButton("应用方案内优化清单", async (_, _) => await ApplyProfileOptimizationListAsync()));
-        applyProfileList.Margin = new Thickness(0, 0, 10, 4);
-        profileListRow.Children.Add(applyProfileList);
+        var profileFilter = Register("optimizer.profile-filter", CreateButton("仅看方案开启项", (_, _) =>
+        {
+            _showProfileTweaksOnly = !_showProfileTweaksOnly;
+            RenderSystemTweaks(_lastSystemTweakStates);
+        }));
+        profileFilter.Margin = new Thickness(0, 0, 10, 4);
+        profileListRow.Children.Add(profileFilter);
         var profileListText = Register("optimizer.profile-list.text", new TextBlock
         {
             FontSize = 11.5,
@@ -67,8 +85,8 @@ public partial class SettingsWindow
             Margin = new Thickness(0, 0, 0, 4),
         });
         profileListRow.Children.Add(profileListText);
-        presetStack.Children.Add(profileListRow);
-        page.Children.Add(presetCard);
+        profileStack.Children.Add(profileListRow);
+        page.Children.Add(profileCard);
 
         var toolsCard = CreateCard(CreateNote("装机常用工具：重启资源管理器使设置立即生效、清理磁盘/旧系统、开机自动登录与激活检查。"));
         var toolsStack = (StackPanel)toolsCard.Child;
@@ -140,24 +158,41 @@ public partial class SettingsWindow
 
         _activeTweakPopup?.Close();
         states ??= _optimizerService.InspectAll();
-        RenderSystemTweakGroup("optimizer.tweaks.explorer.host", states.Where(state => state.Definition.Category == TweakCategory.ExplorerAndDesktop));
-        RenderSystemTweakGroup("optimizer.tweaks.privacy.host", states.Where(state => state.Definition.Category == TweakCategory.PrivacyAndInterruptions));
-        RenderSystemTweakGroup("optimizer.tweaks.system.host", states.Where(state => state.Definition.Category == TweakCategory.SystemAndStartup));
-        RenderSystemTweakGroup("optimizer.tweaks.performance.host", states.Where(state => state.Definition.Category == TweakCategory.PerformanceAndSsd));
-        RenderSystemTweakGroup("optimizer.tweaks.services.host", states.Where(state => state.Definition.Category == TweakCategory.ServicesAndNetwork));
+        _lastSystemTweakStates = states;
+        var profileTweakIds = new HashSet<string>(_store.Portable.SystemOptimization.EnabledTweakIds, StringComparer.OrdinalIgnoreCase);
+        if (profileTweakIds.Count == 0)
+        {
+            _showProfileTweaksOnly = false;
+        }
 
-        var profileTweakIds = _store.Portable.SystemOptimization.EnabledTweakIds;
-        Control<Button>("optimizer.apply-profile-list").Visibility = profileTweakIds.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var markerSummary = SystemOptimizationMarkerPolicy.Summarize(states, profileTweakIds);
+        RenderSystemTweakGroup("optimizer.tweaks.explorer.host", states.Where(state => state.Definition.Category == TweakCategory.ExplorerAndDesktop), profileTweakIds);
+        RenderSystemTweakGroup("optimizer.tweaks.privacy.host", states.Where(state => state.Definition.Category == TweakCategory.PrivacyAndInterruptions), profileTweakIds);
+        RenderSystemTweakGroup("optimizer.tweaks.system.host", states.Where(state => state.Definition.Category == TweakCategory.SystemAndStartup), profileTweakIds);
+        RenderSystemTweakGroup("optimizer.tweaks.performance.host", states.Where(state => state.Definition.Category == TweakCategory.PerformanceAndSsd), profileTweakIds);
+        RenderSystemTweakGroup("optimizer.tweaks.services.host", states.Where(state => state.Definition.Category == TweakCategory.ServicesAndNetwork), profileTweakIds);
+
+        var filterButton = Control<Button>("optimizer.profile-filter");
+        filterButton.Visibility = profileTweakIds.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        filterButton.Content = _showProfileTweaksOnly ? "显示全部优化项" : "仅看方案开启项";
         Control<TextBlock>("optimizer.profile-list.text").Text = profileTweakIds.Count > 0
-            ? $"当前配置方案记录了 {profileTweakIds.Count} 个已开启项；仅应用清单，不会自动修改系统。"
-            : "保存当前配置后会记录优化开关清单，换机时可在此确认应用。";
+            ? $"方案开启 {markerSummary.ProfileEnabledCount} 项 · 当前已开启 {markerSummary.SystemMatchedCount} 项 · 待手动开启 {markerSummary.PendingManualCount} 项。"
+            : "当前方案没有优化标记；保存或导出时会记录本机已开启项。";
     }
 
-    private void RenderSystemTweakGroup(string hostKey, IEnumerable<SystemTweakState> states)
+    private void RenderSystemTweakGroup(string hostKey, IEnumerable<SystemTweakState> states, IReadOnlySet<string> profileTweakIds)
     {
         var host = Control<StackPanel>(hostKey);
         host.Children.Clear();
-        var items = states.ToList();
+        var items = states
+            .Where(state => !_showProfileTweaksOnly || profileTweakIds.Contains(state.Definition.Id))
+            .ToList();
+        if (items.Count == 0)
+        {
+            host.Children.Add(CreateNote("该分类没有方案开启项。"));
+            return;
+        }
+
         for (var index = 0; index < items.Count; index++)
         {
             var state = items[index];
@@ -229,11 +264,10 @@ public partial class SettingsWindow
                 }
 
                 var states = await Task.Run(() => _optimizerService.InspectAll());
-                SynchronizeOptimizationSnapshot(states);
                 RenderSystemTweaks(states);
             };
             row.Children.Add(toggle);
-            row.Children.Add(CreateSystemTweakLabel(state.Definition));
+            row.Children.Add(CreateSystemTweakLabel(state.Definition, profileTweakIds.Contains(state.Definition.Id)));
             rowBorder.Child = row;
 
             var details = $"{state.Definition.TitleZh}\n\n{state.Definition.DescriptionZh}\n\n—— 系统位置与手动操作 ——\n{state.Definition.SystemDetailsZh.Trim()}";
@@ -260,7 +294,7 @@ public partial class SettingsWindow
         }
     }
 
-    private static StackPanel CreateSystemTweakLabel(SystemTweakDefinition definition)
+    private static StackPanel CreateSystemTweakLabel(SystemTweakDefinition definition, bool isMarkedInProfile)
     {
         var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         var titleLine = new StackPanel { Orientation = Orientation.Horizontal };
@@ -307,6 +341,25 @@ public partial class SettingsWindow
             });
         }
 
+        if (isMarkedInProfile)
+        {
+            titleLine.Children.Add(new Border
+            {
+                Margin = new Thickness(7, 0, 0, 0),
+                Padding = new Thickness(5, 1, 5, 1),
+                CornerRadius = new CornerRadius(4),
+                Background = (Brush)System.Windows.Application.Current.FindResource("EditionBadgeBgBrush"),
+                ToolTip = "该选项在当前配置方案中标记为开启；右侧开关仅表示本机真实状态。",
+                Child = new TextBlock
+                {
+                    Text = "方案开启",
+                    FontSize = 10,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = (Brush)System.Windows.Application.Current.FindResource("EditionBadgeFgBrush"),
+                },
+            });
+        }
+
         label.Children.Add(titleLine);
         return label;
     }
@@ -316,24 +369,6 @@ public partial class SettingsWindow
         var states = await Task.Run(() => _optimizerService.InspectAll());
         var changes = SystemOptimizationPlanner.GetRequiredChanges(states, preset.Changes);
         await PreviewAndApplyOptimizationChangesAsync(preset.NameZh, preset.DescriptionZh, states, changes);
-    }
-
-    private async Task ApplyProfileOptimizationListAsync()
-    {
-        var enabledIds = _store.Portable.SystemOptimization.EnabledTweakIds;
-        if (enabledIds.Count == 0)
-        {
-            return;
-        }
-
-        var desiredChanges = enabledIds.Select(id => new SystemTweakPresetChange(id, true)).ToList();
-        var states = await Task.Run(() => _optimizerService.InspectAll());
-        var changes = SystemOptimizationPlanner.GetRequiredChanges(states, desiredChanges);
-        await PreviewAndApplyOptimizationChangesAsync(
-            "应用方案内优化清单",
-            "仅开启配置方案中记录的优化项；当前已开启的保持不变，未记录的其他开关不会被关闭。",
-            states,
-            changes);
     }
 
     private async Task PreviewAndApplyOptimizationChangesAsync(
@@ -388,7 +423,6 @@ public partial class SettingsWindow
         }
 
         var refreshedStates = await Task.Run(() => _optimizerService.InspectAll());
-        SynchronizeOptimizationSnapshot(refreshedStates);
         RenderSystemTweaks(refreshedStates);
         var summary = $"已完成：成功 {succeeded} 项，失败 {failures.Count} 项。";
         if (failures.Count > 0)

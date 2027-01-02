@@ -9,6 +9,8 @@ public sealed record SystemOptimizationSettings
 
 public sealed record SystemTweakPresetChange(string TweakId, bool Enabled);
 
+public sealed record SystemOptimizationMarkerSummary(int ProfileEnabledCount, int SystemMatchedCount, int PendingManualCount);
+
 public sealed record SystemOptimizationPreset(
     string Id,
     string NameZh,
@@ -98,6 +100,24 @@ public static class SystemOptimizationPlanner
             .OrderBy(state => desired[state.Definition.Id])
             .Select(state => new SystemTweakPresetChange(state.Definition.Id, desired[state.Definition.Id]))
             .ToList();
+    }
+}
+
+public static class SystemOptimizationMarkerPolicy
+{
+    public static SystemOptimizationMarkerSummary Summarize(
+        IEnumerable<SystemTweakState> currentStates,
+        IEnumerable<string> profileEnabledTweakIds)
+    {
+        var markedIds = new HashSet<string>(profileEnabledTweakIds ?? [], StringComparer.OrdinalIgnoreCase);
+        var markedStates = currentStates
+            .Where(state => markedIds.Contains(state.Definition.Id))
+            .ToList();
+        var matchedCount = markedStates.Count(state => state.IsOptimized);
+        return new SystemOptimizationMarkerSummary(
+            ProfileEnabledCount: markedStates.Count,
+            SystemMatchedCount: matchedCount,
+            PendingManualCount: markedStates.Count - matchedCount);
     }
 }
 

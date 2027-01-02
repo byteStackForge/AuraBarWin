@@ -106,6 +106,29 @@ public sealed class ThemeAndOptimizationTests
             change => change.TweakId is "disable-hibernation" or "enable-fast-startup" or "disable-windows-update" or "disable-firewall-profiles");
     }
 
+    [Fact]
+    public void OptimizationMarkerSummary_SeparatesProfileHabitsFromRealSystemState()
+    {
+        var states = SystemTweakCatalog.AllTweaks
+            .Select(definition => new SystemTweakState(
+                definition,
+                definition.Id is "show-file-extensions" or "disable-hibernation",
+                string.Empty))
+            .ToList();
+        var profileEnabledIds = new[] { "show-file-extensions", "disable-start-bing-search", "removed-future-tweak" };
+
+        var summary = SystemOptimizationMarkerPolicy.Summarize(states, profileEnabledIds);
+
+        Assert.Equal(2, summary.ProfileEnabledCount);
+        Assert.Equal(1, summary.SystemMatchedCount);
+        Assert.Equal(1, summary.PendingManualCount);
+
+        var emptySummary = SystemOptimizationMarkerPolicy.Summarize(states, []);
+        Assert.Equal(0, emptySummary.ProfileEnabledCount);
+        Assert.Equal(0, emptySummary.SystemMatchedCount);
+        Assert.Equal(0, emptySummary.PendingManualCount);
+    }
+
     [Theory]
     [InlineData("NTFS DisableDeleteNotify = 0\r\nReFS DisableDeleteNotify = 1", true)]
     [InlineData("NTFS DisableDeleteNotify = 1\r\nReFS DisableDeleteNotify = 0", false)]
