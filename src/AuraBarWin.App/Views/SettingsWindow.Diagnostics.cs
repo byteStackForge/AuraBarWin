@@ -466,6 +466,7 @@ public partial class SettingsWindow
             ["Monitor"] = Color.FromRgb(245, 158, 11),
             ["Taskbar"] = Color.FromRgb(52, 199, 89),
             ["Icons"] = Color.FromRgb(168, 85, 247),
+            ["Brightness"] = Color.FromRgb(234, 179, 8),
             ["Theme"] = Color.FromRgb(20, 184, 166),
             ["AppSettings"] = Color.FromRgb(142, 142, 147),
         };

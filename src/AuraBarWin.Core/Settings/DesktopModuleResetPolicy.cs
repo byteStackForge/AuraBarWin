@@ -1,3 +1,5 @@
+using AuraBarWin.Core.Brightness;
+
 namespace AuraBarWin.Core.Settings;
 
 public static class DesktopModuleResetPolicy
@@ -25,6 +27,11 @@ public static class DesktopModuleResetPolicy
             {
                 MonitorBar = new TaskbarMonitorBarSettings(),
                 SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "monitor."),
+            },
+            "Brightness" => snapshot with
+            {
+                DisplayBrightness = new DisplayBrightnessSettings(),
+                SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "brightness."),
             },
             "Theme" => snapshot with { ThemeSwitch = new ThemeSwitchSettings() },
             _ => throw new ArgumentException($"Unsupported desktop module: {moduleId}", nameof(moduleId)),
@@ -57,6 +64,11 @@ public static class DesktopModuleResetPolicy
             {
                 MonitorBar = profile.MonitorBar,
                 SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "monitor."),
+            },
+            "Brightness" => snapshot with
+            {
+                DisplayBrightness = profile.DisplayBrightness,
+                SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "brightness."),
             },
             "Theme" => snapshot with { ThemeSwitch = profile.ThemeSwitch },
             _ => throw new ArgumentException($"Unsupported desktop module: {moduleId}", nameof(moduleId)),

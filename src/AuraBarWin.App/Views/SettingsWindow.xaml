@@ -44,6 +44,7 @@
             <RadioButton Tag="Icons" Content="⊞  任务栏图标" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
             <RadioButton Tag="Monitor" Content="▥  任务栏监控" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
             <RadioButton Tag="Spectrum" Content="♫  音频频谱" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
+            <RadioButton Tag="Brightness" Content="☀  显示器亮度" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
             <RadioButton Tag="Theme" Content="◐  自动暗模式" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
 
             <TextBlock Text="系统工具" Style="{StaticResource SidebarGroupHeaderStyle}"/>
@@ -183,6 +184,7 @@
                 <DockPanel>
                   <ComboBox x:Name="TrayRightClickCombo" DockPanel.Dock="Right" Width="170" SelectionChanged="TrayRightClickCombo_SelectionChanged">
                     <ComboBoxItem Tag="OpenSettings" Content="打开设置中心"/>
+                    <ComboBoxItem Tag="OpenBrightnessFlyout" Content="打开亮度调节面板"/>
                     <ComboBoxItem Tag="ToggleSpectrum" Content="开关音频频谱"/>
                     <ComboBoxItem Tag="ToggleDarkMode" Content="切换深浅主题"/>
                   </ComboBox>

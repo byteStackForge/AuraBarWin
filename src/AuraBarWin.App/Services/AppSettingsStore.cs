@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using AuraBarWin.Core;
+using AuraBarWin.Core.Brightness;
 using AuraBarWin.Core.Modules;
 using AuraBarWin.Core.Settings;
 
@@ -168,10 +169,26 @@ public sealed class AppSettingsStore
         var columns = snapshot.MonitorBar.Columns.Count > 0
             ? snapshot.MonitorBar.Columns.ToList()
             : TaskbarMonitorBarSettings.CreateDefaultColumns().ToList();
+        var brightness = snapshot.DisplayBrightness ?? new DisplayBrightnessSettings();
+        var hotkeys = brightness.Hotkeys is not null
+            ? brightness.Hotkeys.ToList()
+            : DisplayBrightnessSettings.CreateDefaultHotkeys();
+        var brightnessMonitors = brightness.Monitors?.ToList() ?? [];
+        var brightnessSchedule = brightness.ScheduleEntries?.ToList() ?? [];
 
         return snapshot with
         {
             SliderSteps = new Dictionary<string, double>(snapshot.SliderSteps ?? [], StringComparer.OrdinalIgnoreCase),
+            DisplayBrightness = brightness with
+            {
+                TrayWheelStep = Math.Clamp(brightness.TrayWheelStep, 1, 20),
+                IdleMinutes = Math.Clamp(brightness.IdleMinutes, 0, 240),
+                IdleSeconds = Math.Clamp(brightness.IdleSeconds, 0, 59),
+                IdleDimBrightnessPercent = Math.Clamp(brightness.IdleDimBrightnessPercent, 0, 100),
+                Hotkeys = hotkeys,
+                Monitors = brightnessMonitors,
+                ScheduleEntries = brightnessSchedule,
+            },
             AudioSpectrum = snapshot.AudioSpectrum with
             {
                 Alignment = snapshot.TaskbarIcons.DynamicCentering && snapshot.TaskbarIcons.KeepVisualCenter

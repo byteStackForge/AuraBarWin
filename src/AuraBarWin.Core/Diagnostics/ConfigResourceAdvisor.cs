@@ -1,3 +1,4 @@
+using AuraBarWin.Core.Brightness;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
 
@@ -60,6 +61,7 @@ public static class ConfigResourceAdvisor
         var monitorWeight = 0;
         var taskbarWeight = 0;
         var iconsWeight = 0;
+        var brightnessWeight = 0;
         var themeWeight = 0;
         const int baseFrameworkWeight = 15;
 
@@ -242,12 +244,44 @@ public static class ConfigResourceAdvisor
             themeWeight += 4;
         }
 
+        var brightness = snapshot.DisplayBrightness;
+        if (brightness.Enabled)
+        {
+            brightnessWeight += 5;
+            if (brightness.ScheduleEnabled && brightness.ScheduleSmoothTransition)
+            {
+                brightnessWeight += 8;
+                items.Add(new ResourceCostItem(
+                    "Brightness",
+                    "显示器亮度",
+                    "已开启定时调亮「平滑过渡」",
+                    "CPU / I2C",
+                    ResourceImpactLevel.Low,
+                    "会在相邻时间点之间周期计算插值并发送 DDC/CI 指令，略微增加后台唤醒与显示器 I2C 通信。",
+                    "如无需连续渐变，关闭「平滑过渡」即可仅在到达时间点时调整一次。"));
+            }
+
+            if (brightness.ShowDedicatedTrayIcon && brightness.TrayWheelEnabled)
+            {
+                brightnessWeight += 4;
+                items.Add(new ResourceCostItem(
+                    "Brightness",
+                    "显示器亮度",
+                    "已开启「托盘图标鼠标滚轮调亮」",
+                    "CPU",
+                    ResourceImpactLevel.Low,
+                    "需轻量监听系统鼠标滚轮以判断指针是否悬停在亮度托盘图标上，开销极低。",
+                    "仅使用快捷键或弹窗调亮时，可关闭此项完全释放滚轮监听。"));
+            }
+        }
+
         var rawShares = new List<(string Id, string Name, int Weight, string Summary)>
         {
             ("Spectrum", "音频频谱", spectrumWeight, spectrum.Enabled ? "WASAPI 音频采样 + 60fps 绘制" : "未启用"),
             ("Monitor", "任务栏监控", monitorWeight, monitor.Enabled ? $"每 {monitor.SamplingIntervalMs}ms 硬件/网速采样与绘制" : "未启用"),
             ("Taskbar", "透明任务栏", taskbarWeight, taskbar.Enabled ? "任务栏状态监听与 DWM 样式同步" : "未启用"),
             ("Icons", "任务栏图标", iconsWeight, snapshot.TaskbarIcons.DynamicCentering ? "图标居中避让与布局检测" : "未启用"),
+            ("Brightness", "显示器亮度", brightnessWeight, brightness.Enabled ? "DDC/CI 按需写入与原生亮度键 Raw Input 监听" : "未启用"),
             ("Theme", "自动暗模式", themeWeight, snapshot.ThemeSwitch.Enabled ? "分钟级计划与条件检测" : "未启用"),
             ("AppSettings", "基础框架与托盘", baseFrameworkWeight, ".NET / WPF 运行时、设置与托盘常驻"),
         };

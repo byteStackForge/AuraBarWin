@@ -34,6 +34,8 @@ public partial class SettingsWindow : Window
     private readonly GitHubGiteeReleaseChecker _releaseChecker;
     private readonly Win10SystemOptimizerService _optimizerService;
     private readonly WindowsThemeSwitchService _themeSwitchService;
+    private readonly WindowsDisplayBrightnessService _brightnessService;
+    private readonly Action _toggleBrightnessFlyout;
     private readonly Func<HardwareSnapshot> _snapshotProvider;
     private readonly Func<int?> _spectrumLiveBarCountProvider;
     private readonly Dictionary<string, UIElement> _modulePages = [];
@@ -51,6 +53,8 @@ public partial class SettingsWindow : Window
         GitHubGiteeReleaseChecker releaseChecker,
         Win10SystemOptimizerService optimizerService,
         WindowsThemeSwitchService themeSwitchService,
+        WindowsDisplayBrightnessService brightnessService,
+        Action toggleBrightnessFlyout,
         Func<HardwareSnapshot> snapshotProvider,
         Func<int?> spectrumLiveBarCountProvider)
     {
@@ -59,6 +63,8 @@ public partial class SettingsWindow : Window
         _releaseChecker = releaseChecker;
         _optimizerService = optimizerService;
         _themeSwitchService = themeSwitchService;
+        _brightnessService = brightnessService;
+        _toggleBrightnessFlyout = toggleBrightnessFlyout;
         _snapshotProvider = snapshotProvider;
         _spectrumLiveBarCountProvider = spectrumLiveBarCountProvider;
 
@@ -72,6 +78,7 @@ public partial class SettingsWindow : Window
         _modulePages["Icons"] = BuildTaskbarIconsPage();
         _modulePages["Spectrum"] = BuildSpectrumPage();
         _modulePages["Monitor"] = BuildMonitorPage();
+        _modulePages["Brightness"] = BuildBrightnessPage();
         _modulePages["Theme"] = BuildThemePage();
         _modulePages["Optimization"] = BuildOptimizationPage();
         _modulePages["Diagnostics"] = BuildDiagnosticsPage();
@@ -90,6 +97,20 @@ public partial class SettingsWindow : Window
         }
     }
 
+    public void NavigateToExternal(string pageId)
+    {
+        SelectSidebarRadio(pageId);
+        NavigateTo(pageId);
+    }
+
+    public void RefreshBrightnessMonitors()
+    {
+        if (_currentPageId == "Brightness")
+        {
+            RenderBrightnessDynamicSections();
+        }
+    }
+
     private void NavigateTo(string pageId)
     {
         _currentPageId = pageId;
@@ -104,6 +125,7 @@ public partial class SettingsWindow : Window
             "Icons" => "任务栏图标",
             "Spectrum" => "音频频谱",
             "Monitor" => "任务栏监控",
+            "Brightness" => "显示器亮度",
             "Theme" => "自动暗模式",
             "Optimization" => "装机优化与系统工具",
             "Diagnostics" => "资源占用诊断",
@@ -123,6 +145,10 @@ public partial class SettingsWindow : Window
         else if (pageId == "Spectrum")
         {
             UpdateSpectrumVisualCenterLockState();
+        }
+        else if (pageId == "Brightness")
+        {
+            RenderBrightnessDynamicSections();
         }
         else if (pageId == "Optimization")
         {
@@ -188,6 +214,7 @@ public partial class SettingsWindow : Window
             SyncTaskbarIconControls();
             SyncSpectrumControls();
             SyncMonitorControls();
+            SyncBrightnessControls();
             SyncThemeControls();
         }
         finally
@@ -339,6 +366,7 @@ public partial class SettingsWindow : Window
             "Icons" => "任务栏图标",
             "Spectrum" => "音频频谱",
             "Monitor" => "任务栏监控",
+            "Brightness" => "显示器亮度",
             "Theme" => "自动暗模式",
             _ => string.Empty,
         };
@@ -388,7 +416,7 @@ public partial class SettingsWindow : Window
 
     private void UpdateModuleResetButtons()
     {
-        var isDesktopModule = _currentPageId is "Taskbar" or "Icons" or "Spectrum" or "Monitor" or "Theme";
+        var isDesktopModule = _currentPageId is "Taskbar" or "Icons" or "Spectrum" or "Monitor" or "Brightness" or "Theme";
         ResetModuleButton.Visibility = isDesktopModule ? Visibility.Visible : Visibility.Collapsed;
         ResetProfileButton.Visibility = isDesktopModule ? Visibility.Visible : Visibility.Collapsed;
         if (!isDesktopModule)

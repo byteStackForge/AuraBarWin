@@ -1,3 +1,4 @@
+using AuraBarWin.Core.Brightness;
 using AuraBarWin.Core.Localization;
 using AuraBarWin.Core.Monitoring;
 
@@ -25,6 +26,7 @@ public enum TrayRightClickAction
     OpenSettings = 1,
     ToggleSpectrum = 2,
     ToggleDarkMode = 3,
+    OpenBrightnessFlyout = 4,
 }
 
 public enum MonitorBarClickAction
@@ -427,6 +429,7 @@ public sealed record PortableSettingsSnapshot
     public AudioSpectrumSettings AudioSpectrum { get; init; } = new();
     public TaskbarIconSettings TaskbarIcons { get; init; } = new();
     public TaskbarMonitorBarSettings MonitorBar { get; init; } = new();
+    public DisplayBrightnessSettings DisplayBrightness { get; init; } = new();
 
     public static PortableSettingsSnapshot CreateDefault() => new() { CompatibilityRevision = 2 };
 }

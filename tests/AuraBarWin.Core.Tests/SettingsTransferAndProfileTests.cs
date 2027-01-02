@@ -1,3 +1,4 @@
+using AuraBarWin.Core.Brightness;
 using AuraBarWin.Core.Localization;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
@@ -68,6 +69,20 @@ public sealed class SettingsTransferAndProfileTests
                     },
                 ],
             },
+            DisplayBrightness = new DisplayBrightnessSettings
+            {
+                Enabled = true,
+                InterceptNativeBrightnessKeys = true,
+                SyncAllMonitors = true,
+                ShowDedicatedTrayIcon = true,
+                TrayWheelStep = 4,
+                OsdMode = BrightnessOsdMode.ForceTopMost,
+                ScheduleEnabled = true,
+                ScheduleSmoothTransition = true,
+                IdleDimEnabled = true,
+                IdleMinutes = 10,
+                IdleDimBrightnessPercent = 20,
+            },
         };
 
         var json = SettingsTransferDocument.CreateFrom(original, "0.1.0").ToJson();
@@ -117,6 +132,14 @@ public sealed class SettingsTransferAndProfileTests
         Assert.True(imported.Preferences.MonitorBar.GraphThresholdColorEnabled);
         Assert.Single(imported.Preferences.MonitorBar.Columns);
         Assert.Equal(92, imported.Preferences.MonitorBar.Columns[0].CustomWidth);
+        Assert.True(imported.Preferences.DisplayBrightness.Enabled);
+        Assert.True(imported.Preferences.DisplayBrightness.InterceptNativeBrightnessKeys);
+        Assert.True(imported.Preferences.DisplayBrightness.SyncAllMonitors);
+        Assert.True(imported.Preferences.DisplayBrightness.ShowDedicatedTrayIcon);
+        Assert.Equal(4, imported.Preferences.DisplayBrightness.TrayWheelStep);
+        Assert.Equal(BrightnessOsdMode.ForceTopMost, imported.Preferences.DisplayBrightness.OsdMode);
+        Assert.True(imported.Preferences.DisplayBrightness.ScheduleSmoothTransition);
+        Assert.Equal(20, imported.Preferences.DisplayBrightness.IdleDimBrightnessPercent);
     }
 
     [Fact]

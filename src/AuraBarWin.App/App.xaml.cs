@@ -6,7 +6,9 @@ using System.Windows.Threading;
 using AuraBarWin.App.Services;
 using AuraBarWin.App.Views;
 using AuraBarWin.App.Views.Overlays;
+using AuraBarWin.App.Views.Popover;
 using AuraBarWin.Core;
+using AuraBarWin.Core.Brightness;
 using AuraBarWin.Core.Localization;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
@@ -21,6 +23,7 @@ public partial class App : System.Windows.Application
 {
     private Mutex? _singleInstanceMutex;
     private Forms.NotifyIcon? _trayIcon;
+    private Forms.NotifyIcon? _brightnessTrayIcon;
     private AppSettingsStore? _settingsStore;
     private Win10TaskbarAppearanceService? _taskbarService;
     private WindowsThemeSwitchService? _themeSwitchService;
@@ -29,17 +32,26 @@ public partial class App : System.Windows.Application
     private WasapiLoopbackSpectrumService? _spectrumService;
     private WindowsHardwareMonitorService? _hardwareService;
     private TaskbarIconCenteringService? _taskbarIconCenteringService;
+    private WindowsDisplayBrightnessService? _brightnessService;
+    private DisplayHotkeyService? _displayHotkeyService;
+    private TrayIconWheelHook? _trayWheelHook;
     private GitHubGiteeReleaseChecker? _releaseChecker;
     private InAppWindowsUpdater? _inAppUpdater;
     private TaskbarSpectrumWindow? _spectrumWindow;
     private TaskbarMonitorBarWindow? _monitorBarWindow;
+    private BrightnessOsdWindow? _brightnessOsdWindow;
+    private BrightnessFlyoutWindow? _brightnessFlyoutWindow;
     private SettingsWindow? _settingsWindow;
     private UpdateWindow? _updateWindow;
     private DispatcherTimer? _samplingTimer;
     private DispatcherTimer? _autoUpdateTimer;
     private DispatcherTimer? _iconLayoutTimer;
+    private DispatcherTimer? _brightnessAutomationTimer;
     private readonly OnDemandSamplingCoordinator _samplingCoordinator = new();
     private readonly UpdateCheckPolicy _updatePolicy = new();
+    private readonly Dictionary<string, int> _preIdleDimBrightness = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _lastScheduledBrightness = new(StringComparer.OrdinalIgnoreCase);
+    private bool _isIdleDimmed;
     private HardwareSnapshot _latestSnapshot = new();
     private int _tickCounter;
     private int _samplingInProgress;
@@ -108,6 +120,9 @@ public partial class App : System.Windows.Application
             _spectrumService = new WasapiLoopbackSpectrumService(_fullscreenDetector);
             _hardwareService = new WindowsHardwareMonitorService();
             _taskbarIconCenteringService = new TaskbarIconCenteringService();
+            _brightnessService = new WindowsDisplayBrightnessService();
+            _displayHotkeyService = new DisplayHotkeyService();
+            _trayWheelHook = new TrayIconWheelHook();
             _hardwareService.RestoreTodayTraffic(
                 _settingsStore.Local.TrafficDay,
                 _settingsStore.Local.TodayUploadBytes,
@@ -117,12 +132,45 @@ public partial class App : System.Windows.Application
 
             ApplyCurrentUiTheme();
             SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+            SystemEvents.DisplaySettingsChanged += OnDisplayHardwareChanged;
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
             _spectrumWindow = new TaskbarSpectrumWindow();
             _monitorBarWindow = new TaskbarMonitorBarWindow();
+            _brightnessOsdWindow = new BrightnessOsdWindow();
+            _brightnessFlyoutWindow = new BrightnessFlyoutWindow(
+                _settingsStore,
+                _brightnessService,
+                () => ShowSettingsWindow("Brightness"));
+
+            _brightnessService.BrightnessChanged += (_, displayName, level) =>
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (_settingsStore is not null && _fullscreenDetector is not null)
+                    {
+                        _brightnessOsdWindow?.ShowLevel(
+                            displayName,
+                            level,
+                            _settingsStore.Portable.DisplayBrightness.OsdMode,
+                            _fullscreenDetector.IsFullscreenAppActive());
+                    }
+
+                    _brightnessFlyoutWindow?.RefreshIfVisible();
+                    _settingsWindow?.RefreshBrightnessMonitors();
+                });
+            _brightnessService.DisplaysUpdated += _ =>
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _brightnessFlyoutWindow?.RefreshIfVisible();
+                    _settingsWindow?.RefreshBrightnessMonitors();
+                });
+            _displayHotkeyService.HotkeyTriggered += normalizedKey =>
+                Dispatcher.BeginInvoke(() => HandleDisplayHotkeyTriggered(normalizedKey));
+            _trayWheelHook.WheelScrolled += direction =>
+                Dispatcher.BeginInvoke(() => HandleBrightnessTrayWheel(direction));
 
             _monitorBarWindow.LeftNeighborBoundsProvider = () => _spectrumWindow?.GetLeftTaskbarOccupiedBounds();
-            _monitorBarWindow.OpenSettingsRequested += ShowSettingsWindow;
+            _monitorBarWindow.OpenSettingsRequested += () => ShowSettingsWindow();
             _themeSwitchService.ThemeSwitched += isLight =>
                 Dispatcher.BeginInvoke(() => ShowBalloon("自动暗模式", isLight ? "已自动切换至浅色主题。" : "已自动切换至深色主题。"));
 
@@ -133,10 +181,17 @@ public partial class App : System.Windows.Application
             ApplyAllSettings();
             StartTaskbarIconCenteringLoop();
             StartSamplingLoop();
+            StartBrightnessAutomationLoop();
             StartAutomaticUpdateLoop();
 
             _settingsStore.SettingsChanged += OnSettingsChanged;
             InitializeTrayIcon();
+            SyncBrightnessTrayIcon();
+            if (_settingsStore.Portable.DisplayBrightness.Enabled)
+            {
+                _ = InitializeDisplaysOnStartupAsync();
+            }
+
             if (!IsSilentAutostart(e.Args))
             {
                 ShowSettingsWindow();
@@ -327,6 +382,23 @@ public partial class App : System.Windows.Application
         if (prevPortable is null || prevPortable.TaskbarIcons != nextPortable.TaskbarIcons)
         {
             _taskbarIconCenteringService?.Apply(nextPortable.TaskbarIcons);
+        }
+
+        if (prevPortable is null || prevPortable.DisplayBrightness != nextPortable.DisplayBrightness)
+        {
+            _brightnessService?.Configure(nextPortable.DisplayBrightness);
+            _displayHotkeyService?.ApplySettings(nextPortable.DisplayBrightness);
+            SyncBrightnessTrayIcon();
+            if (prevPortable is not null &&
+                (prevPortable.DisplayBrightness.Enabled != nextPortable.DisplayBrightness.Enabled ||
+                 prevPortable.DisplayBrightness.IgnoreVirtualDisplays != nextPortable.DisplayBrightness.IgnoreVirtualDisplays ||
+                 prevPortable.DisplayBrightness.EnableDdcCiDisplays != nextPortable.DisplayBrightness.EnableDdcCiDisplays ||
+                 prevPortable.DisplayBrightness.EnableWmiInternalDisplays != nextPortable.DisplayBrightness.EnableWmiInternalDisplays ||
+                 prevPortable.DisplayBrightness.UseLegacyDdcDetection != nextPortable.DisplayBrightness.UseLegacyDdcDetection) &&
+                nextPortable.DisplayBrightness.Enabled)
+            {
+                _ = _brightnessService?.RefreshDisplaysAsync(readCapabilities: true);
+            }
         }
 
         if (prevPortable is null || prevPortable.MonitorBar != nextPortable.MonitorBar)
@@ -815,6 +887,9 @@ public partial class App : System.Windows.Application
             case TrayRightClickAction.OpenSettings:
                 ShowSettingsWindow();
                 break;
+            case TrayRightClickAction.OpenBrightnessFlyout:
+                _brightnessFlyoutWindow?.ToggleNearTray();
+                break;
             case TrayRightClickAction.ToggleSpectrum:
                 _settingsStore.UpdatePortable(current => current with
                 {
@@ -897,9 +972,402 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void ShowSettingsWindow()
+    private async Task InitializeDisplaysOnStartupAsync()
     {
-        if (_settingsStore is null || _fullscreenDetector is null || _releaseChecker is null || _optimizerService is null || _themeSwitchService is null)
+        if (_brightnessService is null || _settingsStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _brightnessService.RefreshDisplaysAsync(readCapabilities: true);
+            var settings = _settingsStore.Portable.DisplayBrightness;
+            if (settings.Enabled && settings.ScheduleEnabled && settings.ApplyScheduleOnStartup)
+            {
+                Dispatcher.Invoke(() => ApplyScheduledBrightnessIfDue(force: true));
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void OnDisplayHardwareChanged(object? sender, EventArgs e)
+    {
+        if (_settingsStore is null || _brightnessService is null || !_settingsStore.Portable.DisplayBrightness.Enabled)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1200).ConfigureAwait(false);
+            await _brightnessService.RefreshDisplaysAsync(readCapabilities: true).ConfigureAwait(false);
+            _brightnessService.ApplyKnownBrightnessToAll();
+        });
+    }
+
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != PowerModes.Resume ||
+            _settingsStore is null ||
+            _brightnessService is null ||
+            !_settingsStore.Portable.DisplayBrightness.Enabled ||
+            !_settingsStore.Portable.DisplayBrightness.MonitorPowerStateDetection)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(2500).ConfigureAwait(false);
+            await _brightnessService.RefreshDisplaysAsync(readCapabilities: false).ConfigureAwait(false);
+            _brightnessService.ApplyKnownBrightnessToAll();
+        });
+    }
+
+    private void HandleDisplayHotkeyTriggered(string normalizedKey)
+    {
+        if (_settingsStore is null || _brightnessService is null)
+        {
+            return;
+        }
+
+        var settings = _settingsStore.Portable.DisplayBrightness;
+        if (!settings.Enabled)
+        {
+            return;
+        }
+
+        var matchingRules = settings.Hotkeys
+            .Where(rule => rule.Enabled &&
+                           string.Equals(HotkeyStringParser.Normalize(rule.Hotkey), normalizedKey, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (matchingRules.Count == 0)
+        {
+            return;
+        }
+
+        var displays = _brightnessService.GetCachedDisplays(includeHidden: false);
+        if (displays.Count == 0)
+        {
+            _ = _brightnessService.RefreshDisplaysAsync(readCapabilities: true);
+            return;
+        }
+
+        foreach (var rule in matchingRules)
+        {
+            var targets = ResolveHotkeyTargets(rule, settings, displays);
+            if (targets.Count == 0)
+            {
+                continue;
+            }
+
+            if (rule.ActionKind == BrightnessHotkeyActionKind.TurnOffDisplays)
+            {
+                _brightnessService.TurnOffDisplays(
+                    settings.PowerOffBehavior,
+                    rule.AllMonitors ? null : targets[0].MonitorKey);
+                continue;
+            }
+
+            if (rule.ActionKind == BrightnessHotkeyActionKind.SetInputSource)
+            {
+                var inputVal = (byte)Math.Clamp(rule.Value, 0, 255);
+                foreach (var target in targets)
+                {
+                    _brightnessService.SetInputSource(target.MonitorKey, inputVal);
+                }
+
+                continue;
+            }
+
+            var lastUpdatedName = string.Empty;
+            var lastUpdatedVal = 0;
+            foreach (var target in targets)
+            {
+                switch (rule.TargetMetric)
+                {
+                    case BrightnessHotkeyTargetMetric.Contrast:
+                    {
+                        var next = rule.ActionKind == BrightnessHotkeyActionKind.SetValue
+                            ? rule.Value
+                            : _brightnessService.GetCurrentContrast(target.MonitorKey) + rule.Value;
+                        _brightnessService.SetContrast(target.MonitorKey, next);
+                        lastUpdatedVal = Math.Clamp(next, 0, 100);
+                        lastUpdatedName = $"{_brightnessService.ResolveDisplayName(target)} · 对比度";
+                        break;
+                    }
+                    case BrightnessHotkeyTargetMetric.Volume:
+                    {
+                        var next = rule.ActionKind == BrightnessHotkeyActionKind.SetValue
+                            ? rule.Value
+                            : _brightnessService.GetCurrentVolume(target.MonitorKey) + rule.Value;
+                        _brightnessService.SetVolume(target.MonitorKey, next);
+                        lastUpdatedVal = Math.Clamp(next, 0, 100);
+                        lastUpdatedName = $"{_brightnessService.ResolveDisplayName(target)} · 音量";
+                        break;
+                    }
+                    default:
+                    {
+                        var next = rule.ActionKind == BrightnessHotkeyActionKind.SetValue
+                            ? _brightnessService.SetBrightness(target.MonitorKey, rule.Value, notifyOsd: false)
+                            : _brightnessService.AdjustBrightness(target.MonitorKey, rule.Value, notifyOsd: false);
+                        lastUpdatedVal = next;
+                        lastUpdatedName = targets.Count == 1
+                            ? _brightnessService.ResolveDisplayName(target)
+                            : $"所有显示器 ({targets.Count})";
+                        break;
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(lastUpdatedName) && _fullscreenDetector is not null)
+            {
+                _brightnessOsdWindow?.ShowLevel(
+                    lastUpdatedName,
+                    lastUpdatedVal,
+                    settings.OsdMode,
+                    _fullscreenDetector.IsFullscreenAppActive());
+                _brightnessFlyoutWindow?.RefreshIfVisible();
+                _settingsWindow?.RefreshBrightnessMonitors();
+            }
+        }
+    }
+
+    private static List<DisplayMonitorInfo> ResolveHotkeyTargets(
+        BrightnessHotkeyRule rule,
+        DisplayBrightnessSettings settings,
+        IReadOnlyList<DisplayMonitorInfo> visibleDisplays)
+    {
+        if (rule.AllMonitors || settings.SyncAllMonitors || !settings.SeparateHotkeyMonitorControl || string.IsNullOrWhiteSpace(rule.TargetMonitorKey))
+        {
+            return visibleDisplays.ToList();
+        }
+
+        return visibleDisplays
+            .Where(d => string.Equals(d.MonitorKey, rule.TargetMonitorKey, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    private void HandleBrightnessTrayWheel(int direction)
+    {
+        if (_settingsStore is null || _brightnessService is null)
+        {
+            return;
+        }
+
+        var settings = _settingsStore.Portable.DisplayBrightness;
+        if (!settings.Enabled || !settings.ShowDedicatedTrayIcon || !settings.TrayWheelEnabled)
+        {
+            return;
+        }
+
+        var effectiveDir = settings.TrayWheelInvert ? -direction : direction;
+        var delta = effectiveDir * Math.Clamp(settings.TrayWheelStep, 1, 20);
+        _brightnessService.AdjustAllDisplays(delta, notifyOsd: true);
+    }
+
+    private void SyncBrightnessTrayIcon()
+    {
+        if (_settingsStore is null)
+        {
+            return;
+        }
+
+        var settings = _settingsStore.Portable.DisplayBrightness;
+        var showDedicated = settings.Enabled && settings.ShowDedicatedTrayIcon;
+
+        if (showDedicated)
+        {
+            if (_brightnessTrayIcon is null)
+            {
+                _brightnessTrayIcon = new Forms.NotifyIcon
+                {
+                    Icon = CreateBrightnessTrayIcon(),
+                    Text = "显示器亮度 (AuraBarWin)",
+                    Visible = true,
+                };
+                _brightnessTrayIcon.MouseClick += (_, args) =>
+                {
+                    if (args.Button == Forms.MouseButtons.Left)
+                    {
+                        _brightnessFlyoutWindow?.ToggleNearTray();
+                    }
+                    else if (args.Button == Forms.MouseButtons.Right)
+                    {
+                        ShowSettingsWindow("Brightness");
+                    }
+                };
+            }
+            else
+            {
+                _brightnessTrayIcon.Visible = true;
+            }
+
+            _trayWheelHook?.SetActive(settings.TrayWheelEnabled, IsCursorInPrimaryTrayArea);
+        }
+        else
+        {
+            _trayWheelHook?.SetActive(false, null);
+            if (_brightnessTrayIcon is not null)
+            {
+                _brightnessTrayIcon.Visible = false;
+                _brightnessTrayIcon.Dispose();
+                _brightnessTrayIcon = null;
+            }
+        }
+    }
+
+    private static bool IsCursorInPrimaryTrayArea((int X, int Y) point)
+    {
+        if (!AuraBarWin.Native.Win32.TaskbarInterop.TryGetPrimaryTaskbarLayout(out _, out _, out var tray) ||
+            tray.Width <= 0 ||
+            tray.Height <= 0)
+        {
+            return false;
+        }
+
+        return point.X >= tray.Left && point.X <= tray.Right && point.Y >= tray.Top && point.Y <= tray.Bottom;
+    }
+
+    private static Icon CreateBrightnessTrayIcon()
+    {
+        try
+        {
+            using var bitmap = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(bitmap))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                using var pen = new Pen(Color.White, 2.2f);
+                using var brush = new SolidBrush(Color.White);
+                g.FillEllipse(brush, 10, 10, 12, 12);
+                for (var i = 0; i < 8; i++)
+                {
+                    var angle = i * Math.PI / 4.0;
+                    var x1 = 16 + (float)(Math.Cos(angle) * 9.5);
+                    var y1 = 16 + (float)(Math.Sin(angle) * 9.5);
+                    var x2 = 16 + (float)(Math.Cos(angle) * 14.0);
+                    var y2 = 16 + (float)(Math.Sin(angle) * 14.0);
+                    g.DrawLine(pen, x1, y1, x2, y2);
+                }
+            }
+
+            var hIcon = bitmap.GetHicon();
+            return Icon.FromHandle(hIcon);
+        }
+        catch
+        {
+            return LoadAppTrayIcon();
+        }
+    }
+
+    private void StartBrightnessAutomationLoop()
+    {
+        _brightnessAutomationTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _brightnessAutomationTimer.Tick += (_, _) => RunBrightnessAutomationTick();
+        _brightnessAutomationTimer.Start();
+    }
+
+    private void RunBrightnessAutomationTick()
+    {
+        if (_settingsStore is null || _brightnessService is null || _fullscreenDetector is null)
+        {
+            return;
+        }
+
+        var settings = _settingsStore.Portable.DisplayBrightness;
+        if (!settings.Enabled)
+        {
+            return;
+        }
+
+        if (settings.IdleDimEnabled)
+        {
+            var idleThresholdSec = Math.Max(10, settings.IdleMinutes * 60 + settings.IdleSeconds);
+            var idleSec = WindowsDisplayBrightnessService.GetSystemIdleSeconds();
+            if (_isIdleDimmed && idleSec < 2.0)
+            {
+                _isIdleDimmed = false;
+                foreach (var (key, saved) in _preIdleDimBrightness)
+                {
+                    _brightnessService.SetBrightness(key, saved, notifyOsd: false);
+                }
+
+                _preIdleDimBrightness.Clear();
+            }
+            else if (!_isIdleDimmed && idleSec >= idleThresholdSec)
+            {
+                var blockedByFullscreen = settings.DisableIdleDimInFullscreen && _fullscreenDetector.IsFullscreenAppActive();
+                var blockedByMedia = settings.DisableIdleDimDuringMedia && WindowsDisplayBrightnessService.IsAnyAudioSessionPlaying();
+                if (!blockedByFullscreen && !blockedByMedia)
+                {
+                    _preIdleDimBrightness.Clear();
+                    foreach (var display in _brightnessService.GetCachedDisplays(includeHidden: false))
+                    {
+                        var cfg = settings.Monitors.FirstOrDefault(m => string.Equals(m.MonitorKey, display.MonitorKey, StringComparison.OrdinalIgnoreCase));
+                        if (cfg?.SkipAutoApply == true)
+                        {
+                            continue;
+                        }
+
+                        var current = _brightnessService.GetCurrentBrightness(display.MonitorKey);
+                        _preIdleDimBrightness[display.MonitorKey] = current;
+                        if (current > settings.IdleDimBrightnessPercent)
+                        {
+                            _brightnessService.SetBrightness(display.MonitorKey, settings.IdleDimBrightnessPercent, notifyOsd: false);
+                        }
+                    }
+
+                    _isIdleDimmed = _preIdleDimBrightness.Count > 0;
+                }
+            }
+        }
+        else if (_isIdleDimmed)
+        {
+            _isIdleDimmed = false;
+            _preIdleDimBrightness.Clear();
+        }
+
+        if (!_isIdleDimmed && settings.ScheduleEnabled)
+        {
+            ApplyScheduledBrightnessIfDue(force: false);
+        }
+    }
+
+    private void ApplyScheduledBrightnessIfDue(bool force)
+    {
+        if (_settingsStore is null || _brightnessService is null)
+        {
+            return;
+        }
+
+        var settings = _settingsStore.Portable.DisplayBrightness;
+        var themeSettings = _settingsStore.Portable.ThemeSwitch;
+        var now = DateTime.Now;
+        foreach (var display in _brightnessService.GetCachedDisplays(includeHidden: false))
+        {
+            var target = BrightnessSchedulePolicy.ResolveTargetBrightness(settings, themeSettings, now, display.MonitorKey);
+            if (!target.HasValue)
+            {
+                continue;
+            }
+
+            if (force ||
+                !_lastScheduledBrightness.TryGetValue(display.MonitorKey, out var prev) ||
+                prev != target.Value)
+            {
+                _lastScheduledBrightness[display.MonitorKey] = target.Value;
+                _brightnessService.SetBrightness(display.MonitorKey, target.Value, notifyOsd: false);
+            }
+        }
+    }
+
+    private void ShowSettingsWindow(string? pageId = null)
+    {
+        if (_settingsStore is null || _fullscreenDetector is null || _releaseChecker is null || _optimizerService is null || _themeSwitchService is null || _brightnessService is null)
         {
             return;
         }
@@ -913,12 +1381,24 @@ public partial class App : System.Windows.Application
                 _releaseChecker,
                 _optimizerService,
                 _themeSwitchService,
+                _brightnessService,
+                () => _brightnessFlyoutWindow?.ToggleNearTray(),
                 () => _latestSnapshot,
                 () => _spectrumWindow?.DynamicBarCountOverride);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.ExplorerRestarted += HandleExplorerRestarted;
             _settingsWindow.Show();
+            if (!string.IsNullOrWhiteSpace(pageId))
+            {
+                _settingsWindow.NavigateToExternal(pageId);
+            }
+
             return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(pageId))
+        {
+            _settingsWindow.NavigateToExternal(pageId);
         }
 
         _settingsWindow.Activate();
@@ -954,17 +1434,31 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplayHardwareChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         PersistTodayTraffic(force: true);
         _samplingTimer?.Stop();
         _autoUpdateTimer?.Stop();
         _iconLayoutTimer?.Stop();
+        _brightnessAutomationTimer?.Stop();
         _taskbarIconCenteringService?.Dispose();
+        _trayWheelHook?.Dispose();
+        _displayHotkeyService?.Dispose();
+        _brightnessService?.Dispose();
+        _brightnessOsdWindow?.Close();
+        _brightnessFlyoutWindow?.Close();
         _spectrumWindow?.Close();
         _monitorBarWindow?.Close();
         _spectrumService?.Dispose();
         _hardwareService?.Dispose();
         _themeSwitchService?.Dispose();
         _taskbarService?.Dispose();
+        if (_brightnessTrayIcon is not null)
+        {
+            _brightnessTrayIcon.Visible = false;
+            _brightnessTrayIcon.Dispose();
+        }
+
         if (_trayIcon is not null)
         {
             _trayIcon.Visible = false;
