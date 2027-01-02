@@ -108,7 +108,7 @@ public sealed record DisplayBrightnessSettings
 {
     public bool Enabled { get; init; } = true;
     public bool InterceptNativeBrightnessKeys { get; init; } = true;
-    public bool SuppressNativeBrightnessOsd { get; init; } = true;
+    public bool SuppressNativeBrightnessOsd { get; init; } = false;
     public bool SeparateHotkeyMonitorControl { get; init; } = true;
     public bool SyncAllMonitors { get; init; } = false;
     public bool IgnoreVirtualDisplays { get; init; } = true;
@@ -161,26 +161,6 @@ public sealed record DisplayBrightnessSettings
             RuleId = "hk-native-up",
             Enabled = true,
             Hotkey = "BrightnessUp",
-            AllMonitors = true,
-            ActionKind = BrightnessHotkeyActionKind.AdjustValue,
-            TargetMetric = BrightnessHotkeyTargetMetric.Brightness,
-            Value = 10,
-        },
-        new BrightnessHotkeyRule
-        {
-            RuleId = "hk-combo-down",
-            Enabled = true,
-            Hotkey = "Ctrl+Alt+PageDown",
-            AllMonitors = true,
-            ActionKind = BrightnessHotkeyActionKind.AdjustValue,
-            TargetMetric = BrightnessHotkeyTargetMetric.Brightness,
-            Value = -10,
-        },
-        new BrightnessHotkeyRule
-        {
-            RuleId = "hk-combo-up",
-            Enabled = true,
-            Hotkey = "Ctrl+Alt+PageUp",
             AllMonitors = true,
             ActionKind = BrightnessHotkeyActionKind.AdjustValue,
             TargetMetric = BrightnessHotkeyTargetMetric.Brightness,

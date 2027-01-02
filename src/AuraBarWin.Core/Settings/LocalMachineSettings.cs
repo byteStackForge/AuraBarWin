@@ -15,4 +15,5 @@ public sealed record LocalMachineSettings
     public double TodayUploadBytes { get; init; }
     public double TodayDownloadBytes { get; init; }
     public bool TrayContextMenuDefaultMigrated { get; init; } = false;
+    public bool BrightnessLegacyComboHotkeysCleaned { get; init; } = false;
 }

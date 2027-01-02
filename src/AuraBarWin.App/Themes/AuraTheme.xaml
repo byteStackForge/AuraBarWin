@@ -187,9 +187,10 @@
   </Style>
 
   <ControlTemplate x:Key="VerticalScrollBarTemplate" TargetType="ScrollBar">
-    <Grid Width="6" Background="{DynamicResource ContentBackgroundBrush}">
+    <Grid Width="8" Background="Transparent">
       <Track x:Name="PART_Track"
              Orientation="Vertical"
+             IsDirectionReversed="True"
              Minimum="{TemplateBinding Minimum}"
              Maximum="{TemplateBinding Maximum}"
              Value="{TemplateBinding Value}"
@@ -209,10 +210,18 @@
           </RepeatButton>
         </Track.IncreaseRepeatButton>
         <Track.Thumb>
-          <Thumb Width="4" MinHeight="18">
+          <Thumb Width="5" MinHeight="24" HorizontalAlignment="Center">
             <Thumb.Template>
               <ControlTemplate TargetType="Thumb">
-                <Border Background="{DynamicResource SecondaryTextBrush}" Opacity="0.65" CornerRadius="2"/>
+                <Border x:Name="ThumbPill" Background="{DynamicResource SecondaryTextBrush}" Opacity="0.48" CornerRadius="2.5"/>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="ThumbPill" Property="Opacity" Value="0.82"/>
+                  </Trigger>
+                  <Trigger Property="IsDragging" Value="True">
+                    <Setter TargetName="ThumbPill" Property="Opacity" Value="0.95"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
               </ControlTemplate>
             </Thumb.Template>
           </Thumb>
@@ -257,8 +266,8 @@
   </ControlTemplate>
 
   <Style TargetType="ScrollBar">
-    <Setter Property="Width" Value="6"/>
-    <Setter Property="Background" Value="{DynamicResource ContentBackgroundBrush}"/>
+    <Setter Property="Width" Value="8"/>
+    <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Template" Value="{StaticResource VerticalScrollBarTemplate}"/>
     <Style.Triggers>
       <Trigger Property="Orientation" Value="Horizontal">

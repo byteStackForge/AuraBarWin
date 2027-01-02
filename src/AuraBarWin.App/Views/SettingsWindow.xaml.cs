@@ -7,10 +7,12 @@ using System.Windows.Input;
 using System.Windows.Media;
 using AuraBarWin.App.Services;
 using AuraBarWin.Core;
+using AuraBarWin.Core.Brightness;
 using AuraBarWin.Core.Localization;
 using AuraBarWin.Core.Modules;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
+using AuraBarWin.Core.Translation;
 using AuraBarWin.Native.Services;
 using Forms = System.Windows.Forms;
 
@@ -35,9 +37,21 @@ public partial class SettingsWindow : Window
     private readonly Win10SystemOptimizerService _optimizerService;
     private readonly WindowsThemeSwitchService _themeSwitchService;
     private readonly WindowsDisplayBrightnessService _brightnessService;
+    private readonly DisplayHotkeyService _displayHotkeyService;
+    private readonly ProductivityHotkeyService _productivityHotkeyService;
     private readonly Action _toggleBrightnessFlyout;
     private readonly Func<HardwareSnapshot> _snapshotProvider;
     private readonly Func<int?> _spectrumLiveBarCountProvider;
+    private readonly ClipboardHistoryStore _clipboardHistoryStore;
+    private readonly TranslationHistoryStore _translationHistoryStore;
+    private readonly TranslationEngineHub _translationEngineHub;
+    private readonly Action _openClipboardPanel;
+    private readonly Action _toggleClipboardStack;
+    private readonly Action _openQuickReplyPanel;
+    private readonly Action _openInputTranslate;
+    private readonly Action<string> _openTranslateWithText;
+    private readonly Action _triggerSnipTranslate;
+    private readonly Action _triggerSnipOcr;
     private readonly Dictionary<string, UIElement> _modulePages = [];
     private readonly Dictionary<string, FrameworkElement> _controls = [];
     private readonly Dictionary<string, DynamicRuleEditor> _ruleEditors = [];
@@ -54,9 +68,21 @@ public partial class SettingsWindow : Window
         Win10SystemOptimizerService optimizerService,
         WindowsThemeSwitchService themeSwitchService,
         WindowsDisplayBrightnessService brightnessService,
+        DisplayHotkeyService displayHotkeyService,
+        ProductivityHotkeyService productivityHotkeyService,
         Action toggleBrightnessFlyout,
         Func<HardwareSnapshot> snapshotProvider,
-        Func<int?> spectrumLiveBarCountProvider)
+        Func<int?> spectrumLiveBarCountProvider,
+        ClipboardHistoryStore clipboardHistoryStore,
+        TranslationHistoryStore translationHistoryStore,
+        TranslationEngineHub translationEngineHub,
+        Action openClipboardPanel,
+        Action toggleClipboardStack,
+        Action openQuickReplyPanel,
+        Action openInputTranslate,
+        Action<string> openTranslateWithText,
+        Action triggerSnipTranslate,
+        Action triggerSnipOcr)
     {
         _store = store;
         _fullscreenDetector = fullscreenDetector;
@@ -64,9 +90,21 @@ public partial class SettingsWindow : Window
         _optimizerService = optimizerService;
         _themeSwitchService = themeSwitchService;
         _brightnessService = brightnessService;
+        _displayHotkeyService = displayHotkeyService;
+        _productivityHotkeyService = productivityHotkeyService;
         _toggleBrightnessFlyout = toggleBrightnessFlyout;
         _snapshotProvider = snapshotProvider;
         _spectrumLiveBarCountProvider = spectrumLiveBarCountProvider;
+        _clipboardHistoryStore = clipboardHistoryStore;
+        _translationHistoryStore = translationHistoryStore;
+        _translationEngineHub = translationEngineHub;
+        _openClipboardPanel = openClipboardPanel;
+        _toggleClipboardStack = toggleClipboardStack;
+        _openQuickReplyPanel = openQuickReplyPanel;
+        _openInputTranslate = openInputTranslate;
+        _openTranslateWithText = openTranslateWithText;
+        _triggerSnipTranslate = triggerSnipTranslate;
+        _triggerSnipOcr = triggerSnipOcr;
 
         InitializeComponent();
         UiThemeManager.ApplyWindowTheme(this, UiThemeManager.CurrentUseLightTheme);
@@ -80,6 +118,8 @@ public partial class SettingsWindow : Window
         _modulePages["Monitor"] = BuildMonitorPage();
         _modulePages["Brightness"] = BuildBrightnessPage();
         _modulePages["Theme"] = BuildThemePage();
+        _modulePages["Clipboard"] = BuildClipboardPage();
+        _modulePages["Translation"] = BuildTranslationPage();
         _modulePages["Optimization"] = BuildOptimizationPage();
         _modulePages["Diagnostics"] = BuildDiagnosticsPage();
 
@@ -87,7 +127,109 @@ public partial class SettingsWindow : Window
         RenderSavedProfiles();
         _isInitializing = false;
         NavigateTo("Brightness");
+        Closed += (_, _) => _displayHotkeyService.SetNativeKeyCaptureMode(false);
     }
+
+    internal List<HotkeyBindingDescriptor> CollectAllAppHotkeyBindings()
+    {
+        var bindings = new List<HotkeyBindingDescriptor>();
+        var brightness = _store.Portable.DisplayBrightness;
+        for (var i = 0; i < brightness.Hotkeys.Count; i++)
+        {
+            var r = brightness.Hotkeys[i];
+            bindings.Add(new HotkeyBindingDescriptor(
+                r.RuleId,
+                $"显示器亮度 · 第 {i + 1} 条规则",
+                r.Hotkey,
+                brightness.Enabled && r.Enabled));
+        }
+
+        var clip = _store.Portable.Clipboard;
+        bindings.Add(new HotkeyBindingDescriptor("clipboard.hotkey.panel", "历史剪贴板 · 面板快捷键", clip.TogglePanelHotkey, clip.Enabled));
+        bindings.Add(new HotkeyBindingDescriptor("clipboard.hotkey.reply", "历史剪贴板 · 快捷回复", clip.ToggleQuickReplyHotkey, clip.Enabled));
+        bindings.Add(new HotkeyBindingDescriptor("clipboard.hotkey.stack", "历史剪贴板 · 开启/关闭堆栈", clip.ToggleStackHotkey, clip.Enabled));
+        bindings.Add(new HotkeyBindingDescriptor("clipboard.hotkey.stackpaste", "历史剪贴板 · 堆栈单条粘贴", clip.StackSinglePasteHotkey, clip.Enabled));
+
+        var trans = _store.Portable.Translation;
+        bindings.Add(new HotkeyBindingDescriptor("trans.hk.selection", "翻译与 OCR · 划词翻译", trans.SelectionTranslateHotkey, trans.Enabled));
+        bindings.Add(new HotkeyBindingDescriptor("trans.hk.snip", "翻译与 OCR · 截图翻译", trans.SnipTranslateHotkey, trans.Enabled));
+        bindings.Add(new HotkeyBindingDescriptor("trans.hk.input", "翻译与 OCR · 输入翻译", trans.InputTranslateHotkey, trans.Enabled));
+        bindings.Add(new HotkeyBindingDescriptor("trans.hk.ocr", "翻译与 OCR · 截图 OCR", trans.SnipOcrHotkey, trans.Enabled));
+        bindings.Add(new HotkeyBindingDescriptor("trans.hk.silentocr", "翻译与 OCR · 静默截图 OCR", trans.SilentOcrHotkey, trans.Enabled));
+
+        if (!string.IsNullOrWhiteSpace(_store.Local.GlobalTogglePanelHotkey))
+        {
+            bindings.Add(new HotkeyBindingDescriptor(
+                "local-toggle-panel",
+                "全局面板切换",
+                _store.Local.GlobalTogglePanelHotkey,
+                true));
+        }
+
+        return bindings;
+    }
+
+    internal string? ProbeExternalHotkeyConflict(string? rawHotkey)
+    {
+        if (string.IsNullOrWhiteSpace(rawHotkey))
+        {
+            return null;
+        }
+
+        var normalized = HotkeyStringParser.Normalize(rawHotkey);
+        if (_productivityHotkeyService.RegistrationConflicts.TryGetValue(normalized, out var prodConflict))
+        {
+            return prodConflict;
+        }
+
+        return _displayHotkeyService.ProbeSystemConflict(normalized, _productivityHotkeyService.OwnsCombo);
+    }
+
+    internal void RunGlobalHotkeyConflictCheckDialog()
+    {
+        _displayHotkeyService.ApplySettings(_store.Portable.DisplayBrightness);
+        _productivityHotkeyService.ApplySettings(_store.Portable.Clipboard, _store.Portable.Translation);
+        RenderBrightnessHotkeys();
+        RefreshAllHotkeyRowConflictBadges();
+
+        var bindings = CollectAllAppHotkeyBindings();
+        var issues = new List<string>();
+        foreach (var binding in bindings)
+        {
+            if (!binding.Enabled || string.IsNullOrWhiteSpace(binding.Hotkey))
+            {
+                continue;
+            }
+
+            var normalized = HotkeyStringParser.Normalize(binding.Hotkey);
+            var allowNative = binding.Id.StartsWith("hk-", StringComparison.OrdinalIgnoreCase);
+            var external = ProbeExternalHotkeyConflict(normalized);
+            var result = HotkeyConflictPolicy.EvaluateCandidate(normalized, binding.Id, bindings, external, allowNative);
+            if (result.HasIssue)
+            {
+                issues.Add($"• {binding.OwnerLabel}（{normalized}）：{result.Message}");
+            }
+        }
+
+        if (issues.Count == 0)
+        {
+            MessageBox.Show("全应用所有已启用的快捷键均通过全局冲突检测，当前无冲突。", "全局快捷键冲突检查", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        else
+        {
+            MessageBox.Show($"发现 {issues.Count} 处快捷键冲突或风险：\n\n{string.Join("\n", issues)}", "全局快捷键冲突检查", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    internal static SolidColorBrush CreateConflictForegroundBrush(HotkeyConflictSeverity severity) =>
+        severity == HotkeyConflictSeverity.Conflict
+            ? new SolidColorBrush(Color.FromRgb(239, 68, 68))
+            : new SolidColorBrush(Color.FromRgb(230, 126, 34));
+
+    internal static SolidColorBrush CreateConflictBackgroundBrush(HotkeyConflictSeverity severity) =>
+        severity == HotkeyConflictSeverity.Conflict
+            ? new SolidColorBrush(Color.FromArgb(34, 239, 68, 68))
+            : new SolidColorBrush(Color.FromArgb(34, 230, 126, 34));
 
     private void NavigationButton_Click(object sender, RoutedEventArgs e)
     {
@@ -127,6 +269,8 @@ public partial class SettingsWindow : Window
             "Monitor" => "任务栏监控",
             "Brightness" => "显示器亮度",
             "Theme" => "自动暗模式",
+            "Clipboard" => "历史剪贴板",
+            "Translation" => "翻译与 OCR",
             "Optimization" => "装机优化与系统工具",
             "Diagnostics" => "资源占用诊断",
             "About" => "关于 AuraBarWin",
@@ -149,6 +293,16 @@ public partial class SettingsWindow : Window
         else if (pageId == "Brightness")
         {
             RenderBrightnessDynamicSections();
+        }
+        else if (pageId == "Clipboard")
+        {
+            RenderClipboardSubPage();
+            SyncClipboardControls();
+        }
+        else if (pageId == "Translation")
+        {
+            RenderTranslationSubPage();
+            SyncTranslationControls();
         }
         else if (pageId == "Optimization")
         {
@@ -216,6 +370,8 @@ public partial class SettingsWindow : Window
             SyncMonitorControls();
             SyncBrightnessControls();
             SyncThemeControls();
+            SyncClipboardControls();
+            SyncTranslationControls();
         }
         finally
         {
@@ -368,6 +524,8 @@ public partial class SettingsWindow : Window
             "Monitor" => "任务栏监控",
             "Brightness" => "显示器亮度",
             "Theme" => "自动暗模式",
+            "Clipboard" => "历史剪贴板",
+            "Translation" => "翻译与 OCR",
             _ => string.Empty,
         };
         if (string.IsNullOrEmpty(moduleName))
@@ -416,7 +574,7 @@ public partial class SettingsWindow : Window
 
     private void UpdateModuleResetButtons()
     {
-        var isDesktopModule = _currentPageId is "Taskbar" or "Icons" or "Spectrum" or "Monitor" or "Brightness" or "Theme";
+        var isDesktopModule = _currentPageId is "Taskbar" or "Icons" or "Spectrum" or "Monitor" or "Brightness" or "Theme" or "Clipboard" or "Translation";
         ResetModuleButton.Visibility = isDesktopModule ? Visibility.Visible : Visibility.Collapsed;
         ResetProfileButton.Visibility = isDesktopModule ? Visibility.Visible : Visibility.Collapsed;
         if (!isDesktopModule)
@@ -442,19 +600,25 @@ public partial class SettingsWindow : Window
         try
         {
             var index = _store.ProfileLibrary.Profiles.Count + 1;
-            string name;
+            string suggestedName;
             do
             {
-                name = $"我的配置-{index++}";
+                suggestedName = $"我的配置-{index++}";
             }
-            while (_store.ProfileLibrary.Profiles.Any(profile => string.Equals(profile.Name, name, StringComparison.OrdinalIgnoreCase)));
+            while (_store.ProfileLibrary.Profiles.Any(profile => string.Equals(profile.Name, suggestedName, StringComparison.OrdinalIgnoreCase)));
 
-            _store.SaveCurrentAsProfile(name);
+            var customName = PromptProfileName("保存当前配置", "请输入配置方案名称（1–60 个字符）：", suggestedName);
+            if (customName is null)
+            {
+                return;
+            }
+
+            _store.SaveCurrentAsProfile(customName);
             RenderSavedProfiles();
         }
         catch (SettingsTransferException exception)
         {
-            ShowWarning(exception.Message);
+            ShowWarning(FormatProfileTransferError(exception));
         }
     }
 
@@ -491,10 +655,23 @@ public partial class SettingsWindow : Window
 
         try
         {
-            var name = Path.GetFileNameWithoutExtension(dialog.FileName);
-            _store.ImportFromFile(dialog.FileName, $"{name}-{DateTime.Now:HHmmss}");
+            var baseName = Path.GetFileNameWithoutExtension(dialog.FileName);
+            var suggested = _store.ProfileLibrary.Profiles.Any(p => string.Equals(p.Name, baseName, StringComparison.OrdinalIgnoreCase))
+                ? $"{baseName}-{DateTime.Now:HHmmss}"
+                : baseName;
+            var customName = PromptProfileName("导入配置方案", "请输入导入后保存的方案名称（1–60 个字符）：", suggested);
+            if (customName is null)
+            {
+                return;
+            }
+
+            _store.ImportFromFile(dialog.FileName, customName);
             SyncControlsFromStore();
             RenderSavedProfiles();
+        }
+        catch (SettingsTransferException exception)
+        {
+            ShowWarning(FormatProfileTransferError(exception));
         }
         catch (Exception exception)
         {
@@ -526,12 +703,32 @@ public partial class SettingsWindow : Window
                 RenderSavedProfiles();
             });
             apply.Margin = new Thickness(0, 0, 6, 0);
+            var rename = CreateButton("重命名", (_, _) =>
+            {
+                var newName = PromptProfileName("重命名配置方案", "请输入新的方案名称（1–60 个字符）：", profile.Name, excludeProfileId: profile.Id);
+                if (newName is null || string.Equals(newName, profile.Name, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                try
+                {
+                    _store.RenameProfile(profile.Id, newName);
+                    RenderSavedProfiles();
+                }
+                catch (SettingsTransferException exception)
+                {
+                    ShowWarning(FormatProfileTransferError(exception));
+                }
+            });
+            rename.Margin = new Thickness(0, 0, 6, 0);
             var delete = CreateButton("删除", (_, _) =>
             {
                 _store.DeleteProfile(profile.Id);
                 RenderSavedProfiles();
             });
             actions.Children.Add(apply);
+            actions.Children.Add(rename);
             actions.Children.Add(delete);
             row.Children.Add(actions);
 
@@ -554,6 +751,111 @@ public partial class SettingsWindow : Window
             SavedProfilesPanel.Children.Add(row);
         }
     }
+
+    private string? PromptProfileName(string title, string promptText, string defaultName, Guid? excludeProfileId = null)
+    {
+        var dialog = new Window
+        {
+            Title = title,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            SizeToContent = SizeToContent.Height,
+            Width = 390,
+            ShowInTaskbar = false,
+            Background = (Brush)FindResource("ContentBackgroundBrush"),
+            Foreground = (Brush)FindResource("PrimaryTextBrush"),
+        };
+        UiThemeManager.ApplyWindowTheme(dialog, UiThemeManager.CurrentUseLightTheme);
+
+        var panel = new StackPanel { Margin = new Thickness(18, 16, 18, 16) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = promptText,
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+        });
+
+        var input = new TextBox
+        {
+            Text = defaultName,
+            MaxLength = SettingsProfile.MaximumNameLength,
+            Height = 32,
+            Margin = new Thickness(0, 0, 0, 6),
+        };
+        var errorText = new TextBlock
+        {
+            FontSize = 11.5,
+            Foreground = CreateConflictForegroundBrush(HotkeyConflictSeverity.Conflict),
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed,
+            Margin = new Thickness(0, 0, 0, 8),
+        };
+        panel.Children.Add(input);
+        panel.Children.Add(errorText);
+
+        string? confirmedName = null;
+        void TryConfirm()
+        {
+            var trimmed = (input.Text ?? string.Empty).Trim();
+            if (trimmed.Length == 0 || trimmed.Length > SettingsProfile.MaximumNameLength)
+            {
+                errorText.Text = $"名称长度需在 1–{SettingsProfile.MaximumNameLength} 个字符之间。";
+                errorText.Visibility = Visibility.Visible;
+                input.Focus();
+                return;
+            }
+
+            var exists = _store.ProfileLibrary.Profiles.Any(p =>
+                p.Id != excludeProfileId &&
+                string.Equals(p.Name, trimmed, StringComparison.OrdinalIgnoreCase));
+            if (exists)
+            {
+                errorText.Text = $"已存在同名方案「{trimmed}」，请换一个名称。";
+                errorText.Visibility = Visibility.Visible;
+                input.Focus();
+                input.SelectAll();
+                return;
+            }
+
+            confirmedName = trimmed;
+            dialog.DialogResult = true;
+        }
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        var cancelBtn = CreateButton("取消", (_, _) => dialog.DialogResult = false);
+        cancelBtn.IsCancel = true;
+        cancelBtn.Margin = new Thickness(0, 0, 8, 0);
+        var okBtn = CreateButton("确定", (_, _) => TryConfirm(), primary: true);
+        okBtn.IsDefault = true;
+        buttons.Children.Add(cancelBtn);
+        buttons.Children.Add(okBtn);
+        panel.Children.Add(buttons);
+
+        dialog.Content = panel;
+        dialog.Loaded += (_, _) =>
+        {
+            input.Focus();
+            input.SelectAll();
+        };
+
+        return dialog.ShowDialog() == true ? confirmedName : null;
+    }
+
+    private static string FormatProfileTransferError(SettingsTransferException exception) =>
+        exception.Code switch
+        {
+            SettingsTransferErrorCode.InvalidProfileName => $"配置方案名称无效（长度需为 1–{SettingsProfile.MaximumNameLength} 个字符）。",
+            SettingsTransferErrorCode.DuplicateProfileName => "已存在同名配置方案，请换一个名称。",
+            SettingsTransferErrorCode.TooManyProfiles => $"最多只能保存 {SettingsProfileLibrary.MaximumProfileCount} 个配置方案，请先删除不需要的方案。",
+            _ => exception.Message,
+        };
 
     private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
     {

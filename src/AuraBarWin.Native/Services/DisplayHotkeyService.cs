@@ -19,6 +19,8 @@ public sealed class DisplayHotkeyService : IDisposable
     private const ushort HidUsageBrightnessDown = 0x0070;
     private const int HidPInput = 0;
     private const int HidPStatusSuccess = 0x00110000;
+    private const int ErrorHotkeyAlreadyRegistered = 1409;
+    private const int ProbeHotkeyId = 0x7F00;
 
     private sealed class HotkeyMessageWindow(DisplayHotkeyService owner) : NativeWindow
     {
@@ -39,13 +41,18 @@ public sealed class DisplayHotkeyService : IDisposable
 
     private readonly HotkeyMessageWindow _window;
     private readonly Dictionary<int, string> _registeredHotkeys = [];
+    private readonly Dictionary<string, string> _registrationConflicts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<IntPtr, HashSet<ushort>> _pressedConsumerUsages = [];
     private readonly Dictionary<ushort, DateTimeOffset> _lastNativeFireUtc = [];
     private bool _rawInputRegistered;
+    private bool _wantRawInputForRules;
+    private bool _nativeKeyCaptureMode;
     private bool _disposed;
     private int _nextHotkeyId = 1000;
 
     public event Action<string>? HotkeyTriggered;
+    public event Action<string>? NativeBrightnessKeyCaptured;
+    public IReadOnlyDictionary<string, string> RegistrationConflicts => _registrationConflicts;
 
     public DisplayHotkeyService()
     {
@@ -65,8 +72,10 @@ public sealed class DisplayHotkeyService : IDisposable
         }
 
         UnregisterAllCombos();
-        var wantRawInput = settings.Enabled && settings.InterceptNativeBrightnessKeys;
-        SetRawInputEnabled(wantRawInput);
+        _registrationConflicts.Clear();
+        _wantRawInputForRules = settings.Enabled &&
+            settings.Hotkeys.Any(r => r.Enabled && HotkeyStringParser.IsNativeBrightnessKey(r.Hotkey));
+        SetRawInputEnabled(_wantRawInputForRules || _nativeKeyCaptureMode);
 
         if (!settings.Enabled)
         {
@@ -94,9 +103,72 @@ public sealed class DisplayHotkeyService : IDisposable
                 {
                     _registeredHotkeys[id] = normalized;
                 }
+                else
+                {
+                    var errorCode = Marshal.GetLastWin32Error();
+                    _registrationConflicts[normalized] = FormatRegistrationError(errorCode);
+                }
             }
         }
     }
+
+    public void SetNativeKeyCaptureMode(bool active)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _nativeKeyCaptureMode = active;
+        SetRawInputEnabled(_wantRawInputForRules || _nativeKeyCaptureMode);
+    }
+
+    public bool OwnsCombo(string? normalizedHotkey) =>
+        !string.IsNullOrWhiteSpace(normalizedHotkey) &&
+        _registeredHotkeys.Values.Any(v => string.Equals(v, normalizedHotkey, StringComparison.OrdinalIgnoreCase));
+
+    public string? ProbeSystemConflict(string? rawHotkey, Func<string, bool>? ownedBySiblingService = null)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(rawHotkey))
+        {
+            return null;
+        }
+
+        var normalized = HotkeyStringParser.Normalize(rawHotkey);
+        if (HotkeyStringParser.IsNativeBrightnessKey(normalized))
+        {
+            return null;
+        }
+
+        if (_registrationConflicts.TryGetValue(normalized, out var existingConflict))
+        {
+            return existingConflict;
+        }
+
+        if (OwnsCombo(normalized) || (ownedBySiblingService?.Invoke(normalized) ?? false))
+        {
+            return null;
+        }
+
+        if (!HotkeyStringParser.TryParseCombo(normalized, out var mods, out var vk))
+        {
+            return null;
+        }
+
+        if (RegisterHotKey(_window.Handle, ProbeHotkeyId, mods, vk))
+        {
+            UnregisterHotKey(_window.Handle, ProbeHotkeyId);
+            return null;
+        }
+
+        var errorCode = Marshal.GetLastWin32Error();
+        return FormatRegistrationError(errorCode);
+    }
+
+    private static string FormatRegistrationError(int errorCode) =>
+        errorCode == ErrorHotkeyAlreadyRegistered
+            ? "全局冲突：该快捷键已被 Windows 或其他正在运行的程序占用。"
+            : $"全局热键注册失败（Win32 错误码 {errorCode}），可能已被系统或其他程序占用。";
 
     private void SetRawInputEnabled(bool enabled)
     {
@@ -194,7 +266,17 @@ public sealed class DisplayHotkeyService : IDisposable
                     var keyName = usage == HidUsageBrightnessUp
                         ? HotkeyStringParser.BrightnessUpKey
                         : HotkeyStringParser.BrightnessDownKey;
-                    HotkeyTriggered?.Invoke(keyName);
+                    if (_nativeKeyCaptureMode)
+                    {
+                        if (isFreshPress)
+                        {
+                            NativeBrightnessKeyCaptured?.Invoke(keyName);
+                        }
+                    }
+                    else
+                    {
+                        HotkeyTriggered?.Invoke(keyName);
+                    }
                 }
             }
 

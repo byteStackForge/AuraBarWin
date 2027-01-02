@@ -1,4 +1,6 @@
 using AuraBarWin.Core.Brightness;
+using AuraBarWin.Core.Clipboard;
+using AuraBarWin.Core.Translation;
 
 namespace AuraBarWin.Core.Settings;
 
@@ -34,6 +36,16 @@ public static class DesktopModuleResetPolicy
                 SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "brightness."),
             },
             "Theme" => snapshot with { ThemeSwitch = new ThemeSwitchSettings() },
+            "Clipboard" => snapshot with
+            {
+                Clipboard = new ClipboardSettings(),
+                SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "clipboard."),
+            },
+            "Translation" => snapshot with
+            {
+                Translation = new TranslationSettings(),
+                SliderSteps = RemoveSliderSteps(snapshot.SliderSteps, "translation.", "trans."),
+            },
             _ => throw new ArgumentException($"Unsupported desktop module: {moduleId}", nameof(moduleId)),
         };
     }
@@ -71,6 +83,16 @@ public static class DesktopModuleResetPolicy
                 SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "brightness."),
             },
             "Theme" => snapshot with { ThemeSwitch = profile.ThemeSwitch },
+            "Clipboard" => snapshot with
+            {
+                Clipboard = profile.Clipboard,
+                SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "clipboard."),
+            },
+            "Translation" => snapshot with
+            {
+                Translation = profile.Translation,
+                SliderSteps = MergeSliderSteps(snapshot.SliderSteps, profile.SliderSteps, "translation.", "trans."),
+            },
             _ => throw new ArgumentException($"Unsupported desktop module: {moduleId}", nameof(moduleId)),
         };
     }

@@ -1,0 +1,154 @@
+<Window x:Class="AuraBarWin.App.Views.Clipboard.ClipboardPanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="剪贴板历史"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="Manual"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        MinWidth="320"
+        MinHeight="200">
+  <Border x:Name="RootShell"
+          Margin="10"
+          CornerRadius="14"
+          BorderThickness="1"
+          Background="{DynamicResource CardBackgroundBrush}"
+          BorderBrush="{DynamicResource CardBorderBrush}">
+    <Border.Effect>
+      <DropShadowEffect BlurRadius="24" ShadowDepth="5" Opacity="0.30" Color="#000000"/>
+    </Border.Effect>
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!-- 顶部搜索与拖动栏 -->
+      <Border x:Name="HeaderDragArea"
+              Grid.Row="0"
+              Padding="12,10,12,8"
+              Background="Transparent"
+              MouseLeftButtonDown="HeaderDragArea_MouseLeftButtonDown">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+            <Button x:Name="PlainTextToggleBtn"
+                    Content="纯"
+                    ToolTip="切换默认纯文本粘贴"
+                    Width="26" Height="26"
+                    Padding="0"
+                    Margin="0,0,4,0"
+                    Style="{StaticResource SecondaryPillButtonStyle}"
+                    Click="PlainTextToggleBtn_Click"/>
+            <Button x:Name="PinPanelBtn"
+                    Content="📌"
+                    ToolTip="固定窗口（失焦不自动关闭）"
+                    Width="26" Height="26"
+                    Padding="0"
+                    Margin="0,0,4,0"
+                    Style="{StaticResource SecondaryPillButtonStyle}"
+                    Click="PinPanelBtn_Click"/>
+            <Button Content="⚙"
+                    ToolTip="打开剪贴板设置"
+                    Width="26" Height="26"
+                    Padding="0"
+                    Style="{StaticResource SecondaryPillButtonStyle}"
+                    Click="OpenSettingsBtn_Click"/>
+          </StackPanel>
+
+          <Border CornerRadius="8"
+                  Background="{DynamicResource InputBackgroundBrush}"
+                  BorderBrush="{DynamicResource InputBorderBrush}"
+                  BorderThickness="1"
+                  Padding="8,0">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Left" Text="🔍" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,6,0"/>
+              <Button x:Name="ClearSearchBtn"
+                      DockPanel.Dock="Right"
+                      Content="×"
+                      Visibility="Collapsed"
+                      Background="Transparent"
+                      BorderThickness="0"
+                      Foreground="{DynamicResource MutedTextBrush}"
+                      Cursor="Hand"
+                      Padding="4,0"
+                      Click="ClearSearchBtn_Click"/>
+              <TextBox x:Name="SearchBox"
+                       BorderThickness="0"
+                       Background="Transparent"
+                       Height="28"
+                       FontSize="12.5"
+                       VerticalContentAlignment="Center"
+                       TextChanged="SearchBox_TextChanged"/>
+            </DockPanel>
+          </Border>
+        </DockPanel>
+      </Border>
+
+      <!-- 分组标签栏（支持悬浮切换） -->
+      <Border Grid.Row="1" Padding="12,0,12,8" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="GroupTabsPanel" Orientation="Horizontal"/>
+        </ScrollViewer>
+      </Border>
+
+      <!-- 内容列表区（支持竖向卡片流 / 横向抽屉卡片） -->
+      <Grid Grid.Row="2">
+        <ScrollViewer x:Name="ItemsScrollViewer"
+                      Padding="10,8"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      PreviewMouseWheel="ItemsScrollViewer_PreviewMouseWheel">
+          <StackPanel x:Name="ItemsHost" Orientation="Vertical"/>
+        </ScrollViewer>
+
+        <StackPanel x:Name="EmptyStatePanel"
+                    Visibility="Collapsed"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+          <TextBlock Text="📋" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+          <TextBlock Text="空空如也" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center"/>
+          <TextBlock Text="复制文本、图片或文件后将自动记录在这里" FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- 底部操作栏 -->
+      <Border Grid.Row="3" Padding="12,7" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="堆栈"
+                    ToolTip="开启/打开剪贴板堆栈"
+                    FontSize="11"
+                    Padding="8,3"
+                    Margin="0,0,6,0"
+                    Style="{StaticResource SecondaryPillButtonStyle}"
+                    Click="ToggleStackBtn_Click"/>
+            <Button Content="快捷回复"
+                    ToolTip="打开快捷回复面板"
+                    FontSize="11"
+                    Padding="8,3"
+                    Margin="0,0,6,0"
+                    Style="{StaticResource SecondaryPillButtonStyle}"
+                    Click="OpenQuickReplyBtn_Click"/>
+            <Button Content="清空"
+                    ToolTip="清空当前分组条目（保留收藏与置顶）"
+                    FontSize="11"
+                    Padding="8,3"
+                    Style="{StaticResource SecondaryPillButtonStyle}"
+                    Click="ClearGroupBtn_Click"/>
+          </StackPanel>
+          <TextBlock x:Name="StatusSummaryText"
+                     FontSize="11"
+                     Foreground="{DynamicResource MutedTextBrush}"
+                     VerticalAlignment="Center"/>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

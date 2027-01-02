@@ -35,7 +35,7 @@ public sealed class SelectableHoverPopup
         {
             try
             {
-                Clipboard.SetText(text);
+                System.Windows.Clipboard.SetText(text);
                 copyButton.Content = "已复制";
             }
             catch

@@ -23,7 +23,7 @@ public sealed class SettingsTransferException(SettingsTransferErrorCode code, st
 public sealed class SettingsTransferDocument
 {
     public const int CurrentSchemaVersion = 1;
-    public const int MaximumFileSizeBytes = 2 * 1024 * 1024;
+    public const int MaximumFileSizeBytes = 8 * 1024 * 1024;
 
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
     public DateTimeOffset ExportedAtUtc { get; init; } = DateTimeOffset.UtcNow;

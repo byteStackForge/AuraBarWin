@@ -5,13 +5,17 @@ using System.Windows;
 using System.Windows.Threading;
 using AuraBarWin.App.Services;
 using AuraBarWin.App.Views;
+using AuraBarWin.App.Views.Clipboard;
 using AuraBarWin.App.Views.Overlays;
 using AuraBarWin.App.Views.Popover;
+using AuraBarWin.App.Views.Translation;
 using AuraBarWin.Core;
 using AuraBarWin.Core.Brightness;
+using AuraBarWin.Core.Clipboard;
 using AuraBarWin.Core.Localization;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
+using AuraBarWin.Core.Translation;
 using AuraBarWin.Core.Updates;
 using AuraBarWin.Native.Services;
 using Microsoft.Win32;
@@ -35,12 +39,25 @@ public partial class App : System.Windows.Application
     private WindowsDisplayBrightnessService? _brightnessService;
     private DisplayHotkeyService? _displayHotkeyService;
     private TrayIconWheelHook? _trayWheelHook;
+    private ClipboardHistoryStore? _clipboardHistoryStore;
+    private TranslationHistoryStore? _translationHistoryStore;
+    private ClipboardStackManager? _clipboardStackManager;
+    private ClipboardNativeService? _clipboardNativeService;
+    private ProductivityHotkeyService? _productivityHotkeyService;
+    private TranslationEngineHub? _translationEngineHub;
+    private WindowsOcrService? _ocrService;
+    private TtsAudioPlayer? _ttsPlayer;
     private GitHubGiteeReleaseChecker? _releaseChecker;
     private InAppWindowsUpdater? _inAppUpdater;
     private TaskbarSpectrumWindow? _spectrumWindow;
     private TaskbarMonitorBarWindow? _monitorBarWindow;
     private BrightnessOsdWindow? _brightnessOsdWindow;
     private BrightnessFlyoutWindow? _brightnessFlyoutWindow;
+    private ClipboardPanelWindow? _clipboardPanelWindow;
+    private ClipboardStackWindow? _clipboardStackWindow;
+    private QuickReplyWindow? _quickReplyWindow;
+    private TranslatePopupWindow? _translatePopupWindow;
+    private OcrResultWindow? _ocrResultWindow;
     private TrayMenuWindow? _trayMenuWindow;
     private SettingsWindow? _settingsWindow;
     private UpdateWindow? _updateWindow;
@@ -124,6 +141,18 @@ public partial class App : System.Windows.Application
             _brightnessService = new WindowsDisplayBrightnessService();
             _displayHotkeyService = new DisplayHotkeyService();
             _trayWheelHook = new TrayIconWheelHook();
+            _clipboardHistoryStore = new ClipboardHistoryStore();
+            _translationHistoryStore = new TranslationHistoryStore();
+            _clipboardStackManager = new ClipboardStackManager
+            {
+                ReverseOrder = _settingsStore.Portable.Clipboard.StackReverseOrder,
+                IsLocked = _settingsStore.Portable.Clipboard.StackLockItems,
+            };
+            _clipboardNativeService = new ClipboardNativeService(_clipboardHistoryStore.BaseDirectory);
+            _productivityHotkeyService = new ProductivityHotkeyService();
+            _translationEngineHub = new TranslationEngineHub();
+            _ocrService = new WindowsOcrService();
+            _ttsPlayer = new TtsAudioPlayer();
             _hardwareService.RestoreTodayTraffic(
                 _settingsStore.Local.TrafficDay,
                 _settingsStore.Local.TodayUploadBytes,
@@ -143,6 +172,35 @@ public partial class App : System.Windows.Application
                 _settingsStore,
                 _brightnessService,
                 () => ShowSettingsWindow("Brightness"));
+            _clipboardPanelWindow = new ClipboardPanelWindow(
+                _settingsStore,
+                _clipboardHistoryStore,
+                _clipboardNativeService,
+                _clipboardStackManager,
+                () => ShowSettingsWindow("Clipboard"),
+                () => _clipboardStackWindow?.ToggleVisibility(),
+                () => _quickReplyWindow?.Toggle(ClipboardNativeService.CaptureForegroundWindow()));
+            _clipboardStackWindow = new ClipboardStackWindow(
+                _settingsStore,
+                _clipboardStackManager,
+                item => _ = PasteClipboardStackItemAsync(item));
+            _quickReplyWindow = new QuickReplyWindow(
+                _settingsStore,
+                _clipboardNativeService,
+                () => ShowSettingsWindow("Clipboard"));
+            _translatePopupWindow = new TranslatePopupWindow(
+                _settingsStore,
+                _translationEngineHub,
+                _translationHistoryStore,
+                _clipboardNativeService,
+                _ttsPlayer,
+                subTab => ShowSettingsWindow("Translation", subTab),
+                () => _ = RunSnipTranslateAsync());
+            _ocrResultWindow = new OcrResultWindow(
+                _settingsStore,
+                _clipboardNativeService,
+                text => _translatePopupWindow?.OpenAndTranslate(text, TranslateTriggerSource.Snip),
+                () => _ = RunSnipOcrAsync(silent: false));
             _trayMenuWindow = new TrayMenuWindow();
 
             _brightnessService.BrightnessChanged += (_, displayName, level) =>
@@ -170,6 +228,10 @@ public partial class App : System.Windows.Application
                 Dispatcher.BeginInvoke(() => HandleDisplayHotkeyTriggered(normalizedKey));
             _trayWheelHook.WheelScrolled += direction =>
                 Dispatcher.BeginInvoke(() => HandleBrightnessTrayWheel(direction));
+            _clipboardNativeService.ClipboardCaptured += captured =>
+                Dispatcher.BeginInvoke(() => HandleClipboardCaptured(captured));
+            _productivityHotkeyService.ActionTriggered += action =>
+                Dispatcher.BeginInvoke(() => HandleProductivityAction(action));
 
             _monitorBarWindow.LeftNeighborBoundsProvider = () => _spectrumWindow?.GetLeftTaskbarOccupiedBounds();
             _monitorBarWindow.OpenSettingsRequested += () => ShowSettingsWindow();
@@ -384,6 +446,28 @@ public partial class App : System.Windows.Application
         if (prevPortable is null || prevPortable.TaskbarIcons != nextPortable.TaskbarIcons)
         {
             _taskbarIconCenteringService?.Apply(nextPortable.TaskbarIcons);
+        }
+
+        if (prevPortable is null || prevPortable.Clipboard != nextPortable.Clipboard || prevPortable.Translation != nextPortable.Translation)
+        {
+            _clipboardNativeService?.Configure(nextPortable.Clipboard);
+            _productivityHotkeyService?.ApplySettings(nextPortable.Clipboard, nextPortable.Translation);
+            if (_clipboardStackManager is not null && (prevPortable is null || prevPortable.Clipboard.StackReverseOrder != nextPortable.Clipboard.StackReverseOrder || prevPortable.Clipboard.StackLockItems != nextPortable.Clipboard.StackLockItems))
+            {
+                _clipboardStackManager.ReverseOrder = nextPortable.Clipboard.StackReverseOrder;
+                _clipboardStackManager.IsLocked = nextPortable.Clipboard.StackLockItems;
+                _clipboardStackWindow?.RefreshView();
+            }
+
+            if (prevPortable is not null &&
+                (prevPortable.Clipboard.RetentionPeriod != nextPortable.Clipboard.RetentionPeriod ||
+                 prevPortable.Clipboard.DiskSpaceLimitMb != nextPortable.Clipboard.DiskSpaceLimitMb ||
+                 prevPortable.Clipboard.MaxHistoryCount != nextPortable.Clipboard.MaxHistoryCount))
+            {
+                _clipboardHistoryStore?.ApplyRetentionPolicy(nextPortable.Clipboard);
+            }
+
+            _clipboardPanelWindow?.RefreshIfVisible();
         }
 
         if (prevPortable is null || prevPortable.DisplayBrightness != nextPortable.DisplayBrightness)
@@ -894,6 +978,12 @@ public partial class App : System.Windows.Application
             case TrayRightClickAction.OpenBrightnessFlyout:
                 _brightnessFlyoutWindow?.ToggleNearTray();
                 break;
+            case TrayRightClickAction.OpenClipboardPanel:
+                _clipboardPanelWindow?.TogglePanel(ClipboardNativeService.CaptureForegroundWindow());
+                break;
+            case TrayRightClickAction.OpenTranslateWindow:
+                _translatePopupWindow?.OpenAndTranslate(null, TranslateTriggerSource.Input);
+                break;
             case TrayRightClickAction.ToggleSpectrum:
                 _settingsStore.UpdatePortable(current => current with
                 {
@@ -1044,11 +1134,6 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (settings.SuppressNativeBrightnessOsd && HotkeyStringParser.IsNativeBrightnessKey(normalizedKey))
-        {
-            WindowsNativeOsdSuppressor.SuppressBriefly();
-        }
-
         var matchingRules = settings.Hotkeys
             .Where(rule => rule.Enabled &&
                            string.Equals(HotkeyStringParser.Normalize(rule.Hotkey), normalizedKey, StringComparison.OrdinalIgnoreCase))
@@ -1182,11 +1267,175 @@ public partial class App : System.Windows.Application
     {
         _trayMenuWindow?.ShowAtCursor(
         [
+            TrayMenuEntry.Item("历史剪贴板", () => _clipboardPanelWindow?.TogglePanel(ClipboardNativeService.CaptureForegroundWindow())),
+            TrayMenuEntry.Item("打开翻译弹窗", () => _translatePopupWindow?.OpenAndTranslate(null, TranslateTriggerSource.Input)),
+            TrayMenuEntry.Item("截图翻译", () => _ = RunSnipTranslateAsync()),
+            TrayMenuEntry.Item("截图识别 (OCR)", () => _ = RunSnipOcrAsync(silent: false)),
+            TrayMenuEntry.Separator(),
             TrayMenuEntry.Item("检查更新", () => _ = RunManualUpdateCheckAsync()),
             TrayMenuEntry.Item("打开设置", () => ShowSettingsWindow()),
             TrayMenuEntry.Separator(),
             TrayMenuEntry.Item("退出程序", () => Shutdown()),
         ]);
+    }
+
+    private void HandleClipboardCaptured(ClipboardItem captured)
+    {
+        if (_settingsStore is null || _clipboardHistoryStore is null)
+        {
+            return;
+        }
+
+        var saved = _clipboardHistoryStore.AddOrBump(captured, _settingsStore.Portable.Clipboard);
+        if (_clipboardStackManager?.IsActive == true)
+        {
+            _clipboardStackManager.Enqueue(saved);
+        }
+    }
+
+    private void HandleProductivityAction(ProductivityAction action)
+    {
+        var foreground = ClipboardNativeService.CaptureForegroundWindow();
+        switch (action)
+        {
+            case ProductivityAction.ClipboardTogglePanel:
+                _clipboardPanelWindow?.TogglePanel(foreground);
+                break;
+            case ProductivityAction.ClipboardToggleStack:
+                _clipboardStackWindow?.ToggleVisibility();
+                break;
+            case ProductivityAction.ClipboardStackSinglePaste:
+                _ = PasteNextFromClipboardStackAsync(foreground);
+                break;
+            case ProductivityAction.ClipboardToggleQuickReply:
+                _quickReplyWindow?.Toggle(foreground);
+                break;
+            case ProductivityAction.TranslateSelection:
+                _ = RunSelectionTranslateAsync();
+                break;
+            case ProductivityAction.TranslateSnip:
+                _ = RunSnipTranslateAsync();
+                break;
+            case ProductivityAction.TranslateInput:
+                _translatePopupWindow?.OpenAndTranslate(null, TranslateTriggerSource.Input);
+                break;
+            case ProductivityAction.OcrSnip:
+                _ = RunSnipOcrAsync(silent: false);
+                break;
+            case ProductivityAction.OcrSilent:
+                _ = RunSnipOcrAsync(silent: true);
+                break;
+        }
+    }
+
+    private async Task PasteNextFromClipboardStackAsync(IntPtr targetHwnd)
+    {
+        if (_clipboardStackManager is null || _clipboardNativeService is null || _settingsStore is null)
+        {
+            return;
+        }
+
+        var next = _clipboardStackManager.TakeNext();
+        if (next is null)
+        {
+            return;
+        }
+
+        var cfg = _settingsStore.Portable.Clipboard;
+        _clipboardNativeService.WriteItemToClipboard(next, plainTextOnly: cfg.PasteAsPlainTextByDefault);
+        if (cfg.EnableSoundEffect)
+        {
+            ClipboardNativeService.PlayCopyFeedbackSound();
+        }
+
+        await ClipboardNativeService.RestoreFocusAndPasteAsync(targetHwnd, cfg.PasteRestoreDelayMs);
+    }
+
+    private async Task PasteClipboardStackItemAsync(ClipboardItem item)
+    {
+        if (_clipboardNativeService is null || _settingsStore is null)
+        {
+            return;
+        }
+
+        var targetHwnd = ClipboardNativeService.CaptureForegroundWindow();
+        var cfg = _settingsStore.Portable.Clipboard;
+        _clipboardNativeService.WriteItemToClipboard(item, plainTextOnly: cfg.PasteAsPlainTextByDefault);
+        if (cfg.EnableSoundEffect)
+        {
+            ClipboardNativeService.PlayCopyFeedbackSound();
+        }
+
+        await ClipboardNativeService.RestoreFocusAndPasteAsync(targetHwnd, cfg.PasteRestoreDelayMs);
+    }
+
+    private async Task RunSelectionTranslateAsync()
+    {
+        if (_clipboardNativeService is null || _translatePopupWindow is null)
+        {
+            return;
+        }
+
+        var selected = await _clipboardNativeService.CaptureSelectedTextViaClipboardAsync();
+        _translatePopupWindow.OpenAndTranslate(selected, TranslateTriggerSource.Selection);
+    }
+
+    private async Task RunSnipTranslateAsync()
+    {
+        if (_ocrService is null || _settingsStore is null || _translatePopupWindow is null)
+        {
+            return;
+        }
+
+        await Task.Delay(120);
+        var snip = new ScreenSnipOverlayWindow("截图翻译");
+        if (snip.ShowDialog() != true || snip.CapturedPngBytes is null)
+        {
+            return;
+        }
+
+        var ocrResult = await _ocrService.RecognizeAsync(snip.CapturedPngBytes, _settingsStore.Portable.Translation);
+        if (ocrResult.Success && !string.IsNullOrWhiteSpace(ocrResult.FormattedText))
+        {
+            _translatePopupWindow.OpenAndTranslate(ocrResult.FormattedText, TranslateTriggerSource.Snip);
+        }
+        else
+        {
+            ShowBalloon("截图翻译", ocrResult.ErrorMessage ?? "未识别到可用文字。");
+        }
+    }
+
+    private async Task RunSnipOcrAsync(bool silent)
+    {
+        if (_ocrService is null || _settingsStore is null || _clipboardNativeService is null || _ocrResultWindow is null)
+        {
+            return;
+        }
+
+        await Task.Delay(120);
+        var snip = new ScreenSnipOverlayWindow(silent ? "静默截图 OCR" : "截图 OCR");
+        if (snip.ShowDialog() != true || snip.CapturedPngBytes is null)
+        {
+            return;
+        }
+
+        var ocrResult = await _ocrService.RecognizeAsync(snip.CapturedPngBytes, _settingsStore.Portable.Translation);
+        if (silent)
+        {
+            if (ocrResult.Success && !string.IsNullOrWhiteSpace(ocrResult.FormattedText))
+            {
+                _clipboardNativeService.WritePlainTextSilent(ocrResult.FormattedText);
+                ShowBalloon("静默 OCR 完成", $"已复制 {ocrResult.FormattedText.Length} 字到剪贴板。");
+            }
+            else
+            {
+                ShowBalloon("静默 OCR 失败", ocrResult.ErrorMessage ?? "未识别到文字。");
+            }
+
+            return;
+        }
+
+        _ocrResultWindow.ShowResult(snip.CapturedPngBytes, ocrResult);
     }
 
     private void ShowBrightnessTrayMenu()
@@ -1402,9 +1651,10 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void ShowSettingsWindow(string? pageId = null)
+    private void ShowSettingsWindow(string? pageId = null, string? subTab = null)
     {
-        if (_settingsStore is null || _fullscreenDetector is null || _releaseChecker is null || _optimizerService is null || _themeSwitchService is null || _brightnessService is null)
+        if (_settingsStore is null || _fullscreenDetector is null || _releaseChecker is null || _optimizerService is null || _themeSwitchService is null || _brightnessService is null ||
+            _clipboardHistoryStore is null || _translationHistoryStore is null || _translationEngineHub is null)
         {
             return;
         }
@@ -1419,13 +1669,29 @@ public partial class App : System.Windows.Application
                 _optimizerService,
                 _themeSwitchService,
                 _brightnessService,
+                _displayHotkeyService!,
+                _productivityHotkeyService!,
                 () => _brightnessFlyoutWindow?.ToggleNearTray(),
                 () => _latestSnapshot,
-                () => _spectrumWindow?.DynamicBarCountOverride);
+                () => _spectrumWindow?.DynamicBarCountOverride,
+                _clipboardHistoryStore,
+                _translationHistoryStore,
+                _translationEngineHub,
+                () => _clipboardPanelWindow?.TogglePanel(ClipboardNativeService.CaptureForegroundWindow()),
+                () => _clipboardStackWindow?.ToggleVisibility(),
+                () => _quickReplyWindow?.Toggle(ClipboardNativeService.CaptureForegroundWindow()),
+                () => _translatePopupWindow?.OpenAndTranslate(null, TranslateTriggerSource.Input),
+                text => _translatePopupWindow?.OpenAndTranslate(text, TranslateTriggerSource.History),
+                () => _ = RunSnipTranslateAsync(),
+                () => _ = RunSnipOcrAsync(silent: false));
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.ExplorerRestarted += HandleExplorerRestarted;
             _settingsWindow.Show();
-            if (!string.IsNullOrWhiteSpace(pageId))
+            if (pageId == "Translation" && !string.IsNullOrWhiteSpace(subTab))
+            {
+                _settingsWindow.NavigateToTranslationSubTab(subTab);
+            }
+            else if (!string.IsNullOrWhiteSpace(pageId))
             {
                 _settingsWindow.NavigateToExternal(pageId);
             }
@@ -1433,7 +1699,11 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(pageId))
+        if (pageId == "Translation" && !string.IsNullOrWhiteSpace(subTab))
+        {
+            _settingsWindow.NavigateToTranslationSubTab(subTab);
+        }
+        else if (!string.IsNullOrWhiteSpace(pageId))
         {
             _settingsWindow.NavigateToExternal(pageId);
         }
@@ -1481,9 +1751,17 @@ public partial class App : System.Windows.Application
         _taskbarIconCenteringService?.Dispose();
         _trayWheelHook?.Dispose();
         _displayHotkeyService?.Dispose();
+        _productivityHotkeyService?.Dispose();
+        _clipboardNativeService?.Dispose();
+        _ttsPlayer?.Stop();
         _brightnessService?.Dispose();
         _brightnessOsdWindow?.Close();
         _brightnessFlyoutWindow?.Close();
+        _clipboardPanelWindow?.Close();
+        _clipboardStackWindow?.Close();
+        _quickReplyWindow?.Close();
+        _translatePopupWindow?.Close();
+        _ocrResultWindow?.Close();
         _trayMenuWindow?.Close();
         _spectrumWindow?.Close();
         _monitorBarWindow?.Close();

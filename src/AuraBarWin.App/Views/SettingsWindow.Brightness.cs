@@ -57,14 +57,15 @@ public partial class SettingsWindow
             });
             RenderBrightnessHotkeys();
         });
-        resetHotkeysButton.Margin = new Thickness(0, 0, 0, 4);
+        resetHotkeysButton.Margin = new Thickness(0, 0, 8, 4);
+        var checkConflictsButton = CreateButton("检测全局快捷键冲突", (_, _) => RunGlobalHotkeyConflictCheckDialog());
+        checkConflictsButton.Margin = new Thickness(0, 0, 0, 4);
         hotkeyToolbar.Children.Add(addHotkeyButton);
         hotkeyToolbar.Children.Add(resetHotkeysButton);
+        hotkeyToolbar.Children.Add(checkConflictsButton);
 
         page.Children.Add(CreateCard(
-            CreateNote("快捷键与键盘原生亮度键：通过 Windows 原生 Raw Input 直接接管 Keychron 等键盘的 Fn+F1 / Fn+F2（BrightnessDown / BrightnessUp），绕过虚拟屏无效滑块直接调节外接实体显示器。"),
-            CreateToggleRow("brightness.nativekeys", "接管键盘原生亮度键（Fn+F1 / Fn+F2）", "无需改键或安装测试版驱动，在后台直接响应键盘发出的原生亮度加/减 HID 信号。", (_, _) => ApplyBrightnessSettings()),
-            CreateToggleRow("brightness.suppress.nativeosd", "隐藏 Windows 原生左上角亮度条", "按 Fn+F1 / Fn+F2 时自动隐藏系统左上角那个与外接屏不同步的原生亮度条，避免与底部真实亮度提示重复（不影响系统音量条）。", (_, _) => ApplyBrightnessSettings()),
+            CreateNote("快捷键配置：BrightnessDown / BrightnessUp 对应所有品牌键盘的 USB HID 标准亮度键（换键盘也通用，按需在列表中启用或删除即可，无需单独开关）；点击「录制按键」可直接录入键盘亮度键或任意组合键，并自动进行全局冲突检测（冲突时自动标红提示）。"),
             CreateToggleRow("brightness.separatehotkeys", "使用快捷键时分开调整各屏亮度", "关闭「同步调节所有显示器」时，允许为每条快捷键单独指定目标显示器。", (_, _) => ApplyBrightnessSettings()),
             CreateComboRow("brightness.osd.mode", "亮度快捷键屏幕提示（OSD）", "按快捷键调亮时在屏幕底部弹出轻量提示条；「最大兼容」会在全屏游戏时自动静默。", [
                 ("Disabled", "禁用提示条"),
@@ -136,8 +137,6 @@ public partial class SettingsWindow
         SetToggle("brightness.tray.wheel", settings.TrayWheelEnabled);
         SetSlider("brightness.tray.wheelstep", settings.TrayWheelStep, $"{settings.TrayWheelStep}%");
         SetToggle("brightness.tray.wheelinvert", settings.TrayWheelInvert);
-        SetToggle("brightness.nativekeys", settings.InterceptNativeBrightnessKeys);
-        SetToggle("brightness.suppress.nativeosd", settings.SuppressNativeBrightnessOsd);
         SetToggle("brightness.separatehotkeys", settings.SeparateHotkeyMonitorControl);
         SetCombo("brightness.osd.mode", settings.OsdMode.ToString());
         SetCombo("brightness.power.behavior", settings.PowerOffBehavior.ToString());
@@ -185,8 +184,6 @@ public partial class SettingsWindow
                 TrayWheelEnabled = GetToggle("brightness.tray.wheel"),
                 TrayWheelStep = (int)GetSlider("brightness.tray.wheelstep"),
                 TrayWheelInvert = GetToggle("brightness.tray.wheelinvert"),
-                InterceptNativeBrightnessKeys = GetToggle("brightness.nativekeys"),
-                SuppressNativeBrightnessOsd = GetToggle("brightness.suppress.nativeosd"),
                 SeparateHotkeyMonitorControl = GetToggle("brightness.separatehotkeys"),
                 OsdMode = Enum.Parse<BrightnessOsdMode>(GetCombo("brightness.osd.mode") ?? current.OsdMode.ToString()),
                 PowerOffBehavior = Enum.Parse<DisplayPowerOffBehavior>(GetCombo("brightness.power.behavior") ?? current.PowerOffBehavior.ToString()),
@@ -354,12 +351,24 @@ public partial class SettingsWindow
             return;
         }
 
-        foreach (var rule in rules)
+        var allBindings = CollectAllAppHotkeyBindings();
+        for (var index = 0; index < rules.Count; index++)
         {
+            var rule = rules[index];
+            var normalized = HotkeyStringParser.Normalize(rule.Hotkey);
+            var externalConflict = rule.Enabled && !string.IsNullOrWhiteSpace(normalized)
+                ? ProbeExternalHotkeyConflict(normalized)
+                : null;
+            var conflict = rule.Enabled
+                ? HotkeyConflictPolicy.EvaluateCandidate(normalized, rule.RuleId, allBindings, externalConflict, allowNativeBrightnessKey: true)
+                : HotkeyConflictResult.Ok;
+
             var card = new Border
             {
                 Background = (Brush)FindResource("InputBackgroundBrush"),
-                BorderBrush = (Brush)FindResource("CardBorderBrush"),
+                BorderBrush = conflict.HasIssue
+                    ? CreateConflictForegroundBrush(conflict.Severity)
+                    : (Brush)FindResource("CardBorderBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(10, 9, 10, 9),
@@ -371,22 +380,74 @@ public partial class SettingsWindow
             var hotkeyBox = new TextBox
             {
                 Text = rule.Hotkey,
-                ToolTip = "支持 BrightnessDown / BrightnessUp 或组合键（如 Ctrl+Alt+PageDown），也可点击右侧「录制按键」。",
+                ToolTip = "留空则不占用全局快捷键；点击右侧「录制按键」可直接按下键盘亮度键（BrightnessDown / BrightnessUp）或任意组合键，并自动进行全局冲突检查。",
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            hotkeyBox.LostFocus += (_, _) => UpdateBrightnessHotkeyRule(rule.RuleId, r => r with { Hotkey = HotkeyStringParser.Normalize(hotkeyBox.Text) });
+            if (conflict.HasIssue)
+            {
+                hotkeyBox.BorderBrush = CreateConflictForegroundBrush(conflict.Severity);
+                hotkeyBox.Foreground = CreateConflictForegroundBrush(conflict.Severity);
+            }
+
+            var isCapturing = false;
+            hotkeyBox.LostFocus += (_, _) =>
+            {
+                if (!isCapturing)
+                {
+                    CommitBrightnessHotkeyChange(rule.RuleId, hotkeyBox.Text);
+                }
+            };
 
             var rightBtns = new StackPanel { Orientation = Orientation.Horizontal };
             var recordBtn = CreateButton("录制按键", (_, _) =>
             {
-                hotkeyBox.Text = "请按下组合键...";
+                isCapturing = true;
+                hotkeyBox.Text = "请按下键盘亮度键或组合键（Esc 取消）...";
                 hotkeyBox.Focus();
                 KeyEventHandler? captureHandler = null;
+                Action<string>? nativeCaptureHandler = null;
+                RoutedEventHandler? cancelOnBlur = null;
+
+                void CleanupCapture()
+                {
+                    isCapturing = false;
+                    if (captureHandler is not null) hotkeyBox.PreviewKeyDown -= captureHandler;
+                    if (nativeCaptureHandler is not null) _displayHotkeyService.NativeBrightnessKeyCaptured -= nativeCaptureHandler;
+                    if (cancelOnBlur is not null) hotkeyBox.LostFocus -= cancelOnBlur;
+                    _displayHotkeyService.SetNativeKeyCaptureMode(false);
+                }
+
+                nativeCaptureHandler = nativeKey =>
+                {
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        CleanupCapture();
+                        CommitBrightnessHotkeyChange(rule.RuleId, nativeKey);
+                    });
+                };
+
+                cancelOnBlur = (_, _) =>
+                {
+                    if (isCapturing)
+                    {
+                        CleanupCapture();
+                        hotkeyBox.Text = rule.Hotkey;
+                    }
+                };
+
                 captureHandler = (_, args) =>
                 {
                     var key = args.Key == Key.System ? args.SystemKey : args.Key;
                     if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
                     {
+                        return;
+                    }
+
+                    if (key == Key.Escape)
+                    {
+                        CleanupCapture();
+                        hotkeyBox.Text = rule.Hotkey;
+                        args.Handled = true;
                         return;
                     }
 
@@ -398,12 +459,15 @@ public partial class SettingsWindow
                     if ((mods & ModifierKeys.Windows) != 0) parts.Add("Win");
                     parts.Add(key.ToString());
                     var captured = HotkeyStringParser.Normalize(string.Join("+", parts));
-                    hotkeyBox.PreviewKeyDown -= captureHandler;
-                    hotkeyBox.Text = captured;
+                    CleanupCapture();
                     args.Handled = true;
-                    UpdateBrightnessHotkeyRule(rule.RuleId, r => r with { Hotkey = captured });
+                    CommitBrightnessHotkeyChange(rule.RuleId, captured);
                 };
+
+                _displayHotkeyService.NativeBrightnessKeyCaptured += nativeCaptureHandler;
+                _displayHotkeyService.SetNativeKeyCaptureMode(true);
                 hotkeyBox.PreviewKeyDown += captureHandler;
+                hotkeyBox.LostFocus += cancelOnBlur;
             });
             recordBtn.Padding = new Thickness(8, 3, 8, 3);
             recordBtn.FontSize = 11;
@@ -498,6 +562,24 @@ public partial class SettingsWindow
             bottomWrap.Children.Add(metricCombo);
             bottomWrap.Children.Add(valueBox);
             stack.Children.Add(bottomWrap);
+            if (conflict.HasIssue)
+            {
+                stack.Children.Add(new Border
+                {
+                    Background = CreateConflictBackgroundBrush(conflict.Severity),
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(8, 4, 8, 4),
+                    Margin = new Thickness(0, 6, 0, 0),
+                    Child = new TextBlock
+                    {
+                        Text = $"⚠ {conflict.Message}",
+                        FontSize = 11.5,
+                        Foreground = CreateConflictForegroundBrush(conflict.Severity),
+                        TextWrapping = TextWrapping.Wrap,
+                    },
+                });
+            }
+
             card.Child = stack;
             host.Children.Add(card);
         }
@@ -817,7 +899,7 @@ public partial class SettingsWindow
             {
                 RuleId = $"hk-{Guid.NewGuid():N}"[..12],
                 Enabled = true,
-                Hotkey = "Ctrl+Alt+Up",
+                Hotkey = string.Empty,
                 AllMonitors = true,
                 ActionKind = BrightnessHotkeyActionKind.AdjustValue,
                 TargetMetric = BrightnessHotkeyTargetMetric.Brightness,
@@ -826,6 +908,43 @@ public partial class SettingsWindow
             return current with { DisplayBrightness = current.DisplayBrightness with { Hotkeys = list } };
         });
         RenderBrightnessHotkeys();
+    }
+
+    private void CommitBrightnessHotkeyChange(string ruleId, string? rawInput)
+    {
+        var normalized = HotkeyStringParser.Normalize(rawInput);
+        var existingRule = _store.Portable.DisplayBrightness.Hotkeys.FirstOrDefault(r => r.RuleId == ruleId);
+        if (existingRule is null)
+        {
+            return;
+        }
+
+        if (string.Equals(HotkeyStringParser.Normalize(existingRule.Hotkey), normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            RenderBrightnessHotkeys();
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(normalized))
+        {
+            var externalConflict = ProbeExternalHotkeyConflict(normalized);
+            var result = HotkeyConflictPolicy.EvaluateCandidate(normalized, ruleId, CollectAllAppHotkeyBindings(), externalConflict, allowNativeBrightnessKey: true);
+            if (result.HasIssue)
+            {
+                var choice = MessageBox.Show(
+                    $"检测到快捷键「{normalized}」存在冲突或风险：\n\n{result.Message}\n\n是否取消本次设置并重新录制？\n（点击「是」取消更改；点击「否」强制保存）",
+                    "全局快捷键冲突检查",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+                if (choice == MessageBoxResult.Yes)
+                {
+                    RenderBrightnessHotkeys();
+                    return;
+                }
+            }
+        }
+
+        UpdateBrightnessHotkeyRule(ruleId, r => r with { Hotkey = normalized });
     }
 
     private void UpdateBrightnessHotkeyRule(string ruleId, Func<BrightnessHotkeyRule, BrightnessHotkeyRule> mutator)

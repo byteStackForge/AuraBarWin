@@ -2,8 +2,10 @@ using System.IO;
 using System.Text.Json;
 using AuraBarWin.Core;
 using AuraBarWin.Core.Brightness;
+using AuraBarWin.Core.Clipboard;
 using AuraBarWin.Core.Modules;
 using AuraBarWin.Core.Settings;
+using AuraBarWin.Core.Translation;
 
 namespace AuraBarWin.App.Services;
 
@@ -47,6 +49,29 @@ public sealed class AppSettingsStore
             }
 
             Local = Local with { TrayContextMenuDefaultMigrated = true };
+            SaveJson(_localFilePath, Local);
+        }
+
+        if (!Local.BrightnessLegacyComboHotkeysCleaned)
+        {
+            var existingHotkeys = Portable.DisplayBrightness.Hotkeys;
+            var filteredHotkeys = existingHotkeys
+                .Where(rule => !IsUntouchedLegacyComboRule(rule))
+                .ToList();
+            if (filteredHotkeys.Count != existingHotkeys.Count || Portable.DisplayBrightness.SuppressNativeBrightnessOsd)
+            {
+                Portable = Portable with
+                {
+                    DisplayBrightness = Portable.DisplayBrightness with
+                    {
+                        Hotkeys = filteredHotkeys,
+                        SuppressNativeBrightnessOsd = false,
+                    },
+                };
+                SaveJson(_portableFilePath, Portable);
+            }
+
+            Local = Local with { BrightnessLegacyComboHotkeysCleaned = true };
             SaveJson(_localFilePath, Local);
         }
 
@@ -96,6 +121,14 @@ public sealed class AppSettingsStore
         ProfileLibrary.DeleteProfile(profileId);
         SaveProfiles();
         SettingsChanged?.Invoke();
+    }
+
+    public SettingsProfile RenameProfile(Guid profileId, string newName)
+    {
+        var renamed = ProfileLibrary.RenameProfile(profileId, newName);
+        SaveProfiles();
+        SettingsChanged?.Invoke();
+        return renamed;
     }
 
     public void ExportToFile(string filePath)
@@ -187,6 +220,8 @@ public sealed class AppSettingsStore
             : DisplayBrightnessSettings.CreateDefaultHotkeys();
         var brightnessMonitors = brightness.Monitors?.ToList() ?? [];
         var brightnessSchedule = brightness.ScheduleEntries?.ToList() ?? [];
+        var clipboard = snapshot.Clipboard ?? new ClipboardSettings();
+        var translation = snapshot.Translation ?? new TranslationSettings();
 
         return snapshot with
         {
@@ -231,6 +266,36 @@ public sealed class AppSettingsStore
                 ClickAction = MonitorBarClickAction.None,
                 DoubleClickAction = MonitorDoubleClickAction.None,
             },
+            Clipboard = clipboard with
+            {
+                DiskSpaceLimitMb = Math.Clamp(clipboard.DiskSpaceLimitMb, 64, 16384),
+                MaxHistoryCount = Math.Clamp(clipboard.MaxHistoryCount, 50, 20000),
+                VerticalPanelWidthPx = Math.Clamp(clipboard.VerticalPanelWidthPx, 300, 720),
+                VerticalPanelHeightPx = Math.Clamp(clipboard.VerticalPanelHeightPx, 340, 1080),
+                CustomHorizontalHeightPx = Math.Clamp(clipboard.CustomHorizontalHeightPx, 180, 560),
+                PanelOpacityPercent = Math.Clamp(clipboard.PanelOpacityPercent, 45, 100),
+                PasteRestoreDelayMs = Math.Clamp(clipboard.PasteRestoreDelayMs, 20, 400),
+                MaxPreviewLines = Math.Clamp(clipboard.MaxPreviewLines, 1, 12),
+                CustomGroups = clipboard.CustomGroups?.ToList() ?? [],
+                QuickReplyGroups = clipboard.QuickReplyGroups?.Count > 0 ? clipboard.QuickReplyGroups.ToList() : ClipboardSettings.CreateDefaultQuickReplyGroups(),
+                QuickReplyItems = clipboard.QuickReplyItems?.ToList() ?? [],
+                CaptureBlacklistProcesses = clipboard.CaptureBlacklistProcesses?.ToList() ?? [],
+                HotkeyBlacklistProcesses = clipboard.HotkeyBlacklistProcesses?.ToList() ?? [],
+            },
+            Translation = translation with
+            {
+                WindowWidthPx = Math.Clamp(translation.WindowWidthPx, 320, 760),
+                MaxScreenHeightPercent = Math.Clamp(translation.MaxScreenHeightPercent, 40, 95),
+                InputBoxMaxHeightPx = Math.Clamp(translation.InputBoxMaxHeightPx, 80, 420),
+                FontSize = Math.Clamp(translation.FontSize, 11, 22),
+                WindowOpacityPercent = Math.Clamp(translation.WindowOpacityPercent, 50, 100),
+                HistoryLimit = Math.Clamp(translation.HistoryLimit, 10, 1000),
+                OcrWindowWidthPx = Math.Clamp(translation.OcrWindowWidthPx, 420, 1200),
+                OcrWindowHeightPx = Math.Clamp(translation.OcrWindowHeightPx, 280, 900),
+                Services = translation.Services?.Count > 0 ? translation.Services.ToList() : TranslationSettings.CreateDefaultServices(),
+                OcrServices = translation.OcrServices?.Count > 0 ? translation.OcrServices.ToList() : TranslationSettings.CreateDefaultOcrServices(),
+                Favorites = translation.Favorites?.ToList() ?? [],
+            },
         };
     }
 
@@ -252,6 +317,12 @@ public sealed class AppSettingsStore
             Opacity = settings.NormalOpacity,
         };
     }
+
+    private static bool IsUntouchedLegacyComboRule(BrightnessHotkeyRule rule) =>
+        (string.Equals(rule.RuleId, "hk-combo-down", StringComparison.OrdinalIgnoreCase) &&
+         string.Equals(HotkeyStringParser.Normalize(rule.Hotkey), "Ctrl+Alt+PageDown", StringComparison.OrdinalIgnoreCase)) ||
+        (string.Equals(rule.RuleId, "hk-combo-up", StringComparison.OrdinalIgnoreCase) &&
+         string.Equals(HotkeyStringParser.Normalize(rule.Hotkey), "Ctrl+Alt+PageUp", StringComparison.OrdinalIgnoreCase));
 
     private static void SaveJson<T>(string path, T value)
     {

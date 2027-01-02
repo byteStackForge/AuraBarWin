@@ -1,6 +1,8 @@
 using AuraBarWin.Core.Brightness;
+using AuraBarWin.Core.Clipboard;
 using AuraBarWin.Core.Localization;
 using AuraBarWin.Core.Monitoring;
+using AuraBarWin.Core.Translation;
 
 namespace AuraBarWin.Core.Settings;
 
@@ -27,6 +29,8 @@ public enum TrayRightClickAction
     ToggleSpectrum = 2,
     ToggleDarkMode = 3,
     OpenBrightnessFlyout = 4,
+    OpenClipboardPanel = 5,
+    OpenTranslateWindow = 6,
 }
 
 public enum MonitorBarClickAction
@@ -430,6 +434,8 @@ public sealed record PortableSettingsSnapshot
     public TaskbarIconSettings TaskbarIcons { get; init; } = new();
     public TaskbarMonitorBarSettings MonitorBar { get; init; } = new();
     public DisplayBrightnessSettings DisplayBrightness { get; init; } = new();
+    public ClipboardSettings Clipboard { get; init; } = new();
+    public TranslationSettings Translation { get; init; } = new();
 
     public static PortableSettingsSnapshot CreateDefault() => new() { CompatibilityRevision = 2 };
 }

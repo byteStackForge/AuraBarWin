@@ -117,6 +117,32 @@
               </StackPanel>
             </RadioButton>
 
+            <TextBlock Text="效率工具" Style="{StaticResource SidebarGroupHeaderStyle}"/>
+            <RadioButton Tag="Clipboard" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Viewbox Width="15" Height="15" Margin="0,0,10,0" VerticalAlignment="Center">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M9,4 H15 A1.5,1.5 0 0,1 16.5,5.5 V7 H7.5 V5.5 A1.5,1.5 0 0,1 9,4 Z M7.5,5.5 H6 A2,2 0 0,0 4,7.5 V19.5 A2,2 0 0,0 6,21.5 H18 A2,2 0 0,0 20,19.5 V7.5 A2,2 0 0,0 18,5.5 H16.5 M8,12 H16 M8,16 H13.5"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                          StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                  </Canvas>
+                </Viewbox>
+                <TextBlock Text="历史剪贴板" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+            <RadioButton Tag="Translation" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Viewbox Width="15" Height="15" Margin="0,0,10,0" VerticalAlignment="Center">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M4,6 H14 M9,4 V6 M6.5,6 C7.2,10 9.8,13 13.5,14.5 M12,6 C11.2,10 8.6,13 5,14.5 M13,20 L17,10 L21,20 M14.4,16.8 H19.6"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                          StrokeThickness="1.85" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                  </Canvas>
+                </Viewbox>
+                <TextBlock Text="翻译与 OCR" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
             <TextBlock Text="系统工具" Style="{StaticResource SidebarGroupHeaderStyle}"/>
             <RadioButton Tag="Optimization" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -300,6 +326,8 @@
                     <ComboBoxItem Tag="ShowContextMenu" Content="弹出快捷菜单（推荐）"/>
                     <ComboBoxItem Tag="OpenSettings" Content="打开设置中心"/>
                     <ComboBoxItem Tag="OpenBrightnessFlyout" Content="打开亮度调节面板"/>
+                    <ComboBoxItem Tag="OpenClipboardPanel" Content="打开历史剪贴板"/>
+                    <ComboBoxItem Tag="OpenTranslateWindow" Content="打开翻译弹窗"/>
                     <ComboBoxItem Tag="ToggleSpectrum" Content="开关音频频谱"/>
                     <ComboBoxItem Tag="ToggleDarkMode" Content="切换深浅主题"/>
                   </ComboBox>
@@ -332,8 +360,8 @@
               <StackPanel>
                 <TextBlock Text="将当前设置命名保存为配置方案并随时切换，也可通过 JSON 文件迁移；导入确认后会自动保存为一个方案。" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,12"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                  <Button Content="导出..." Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,0" Click="ExportProfileButton_Click"/>
                   <Button Content="保存当前配置..." Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,0" Click="SaveCurrentProfileButton_Click"/>
+                  <Button Content="导出..." Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,0" Click="ExportProfileButton_Click"/>
                   <Button Content="导入..." Style="{StaticResource SecondaryPillButtonStyle}" Click="ImportProfileButton_Click"/>
                 </StackPanel>
                 <TextBlock Text="已保存的配置" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>

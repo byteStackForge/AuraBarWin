@@ -1,0 +1,52 @@
+<Window x:Class="AuraBarWin.App.Views.Clipboard.ClipboardPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="剪贴板内容预览"
+        Width="540"
+        Height="440"
+        MinWidth="380"
+        MinHeight="280"
+        WindowStartupLocation="CenterScreen"
+        Topmost="True"
+        Background="{DynamicResource ContentBackgroundBrush}">
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+      <TextBlock x:Name="MetaText" DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+      <TextBlock x:Name="TitleText" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    </DockPanel>
+
+    <Border Grid.Row="1"
+            CornerRadius="10"
+            Background="{DynamicResource CardBackgroundBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}"
+            BorderThickness="1"
+            Padding="10">
+      <Grid>
+        <TextBox x:Name="EditorBox"
+                 Visibility="Collapsed"
+                 AcceptsReturn="True"
+                 AcceptsTab="True"
+                 TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto"
+                 VerticalContentAlignment="Top"
+                 BorderThickness="0"
+                 FontSize="13"/>
+        <ScrollViewer x:Name="ImageViewer" Visibility="Collapsed" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+          <Image x:Name="PreviewImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button x:Name="SaveEditBtn" Content="保存修改" Style="{StaticResource PrimaryPillButtonStyle}" Margin="0,0,8,0" Click="SaveEditBtn_Click"/>
+      <Button Content="复制内容" Style="{StaticResource SecondaryPillButtonStyle}" Margin="0,0,8,0" Click="CopyBtn_Click"/>
+      <Button Content="关闭 (Esc)" Style="{StaticResource SecondaryPillButtonStyle}" Click="CloseBtn_Click"/>
+    </StackPanel>
+  </Grid>
+</Window>

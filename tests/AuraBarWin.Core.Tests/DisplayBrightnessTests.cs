@@ -45,6 +45,43 @@ public sealed class DisplayBrightnessTests
     }
 
     [Fact]
+    public void DisplayBrightnessDefaults_OnlyIncludeNativeBrightnessKeysAndKeepOsdUnsuppressed()
+    {
+        var defaults = PortableSettingsSnapshot.CreateDefault();
+        Assert.Equal(2, defaults.DisplayBrightness.Hotkeys.Count);
+        Assert.All(defaults.DisplayBrightness.Hotkeys, rule => Assert.True(HotkeyStringParser.IsNativeBrightnessKey(rule.Hotkey)));
+        Assert.False(defaults.DisplayBrightness.SuppressNativeBrightnessOsd);
+    }
+
+    [Fact]
+    public void HotkeyConflictPolicy_DetectsCrossModuleDuplicateExternalReservedAndBareKeyConflicts()
+    {
+        var existing = new List<HotkeyBindingDescriptor>
+        {
+            new("r1", "显示器亮度 · 第 1 条规则", "Ctrl+Alt+F9", true),
+            new("clipboard.hotkey.panel", "历史剪贴板 · 面板快捷键", "Ctrl+Shift+V", true),
+            new("r2", "显示器亮度 · 第 2 条规则", "BrightnessUp", true),
+        };
+
+        var crossModuleDup = HotkeyConflictPolicy.EvaluateCandidate("Ctrl+Shift+V", "trans.hk.selection", existing, null, allowNativeBrightnessKey: false);
+        Assert.Equal(HotkeyConflictSeverity.Conflict, crossModuleDup.Severity);
+        Assert.Contains("历史剪贴板", crossModuleDup.Message);
+
+        var external = HotkeyConflictPolicy.EvaluateCandidate("Alt+D", "trans.hk.selection", existing, "全局冲突：已被其他程序占用", allowNativeBrightnessKey: false);
+        Assert.Equal(HotkeyConflictSeverity.Conflict, external.Severity);
+        Assert.Contains("全局冲突", external.Message);
+
+        var bareKey = HotkeyConflictPolicy.EvaluateCandidate("A", "r3", existing, null);
+        Assert.Equal(HotkeyConflictSeverity.Conflict, bareKey.Severity);
+
+        var reserved = HotkeyConflictPolicy.EvaluateCandidate("Ctrl+C", "r3", existing, null);
+        Assert.Equal(HotkeyConflictSeverity.Warning, reserved.Severity);
+
+        var clean = HotkeyConflictPolicy.EvaluateCandidate("Alt+D", "trans.hk.selection", existing, null, allowNativeBrightnessKey: false);
+        Assert.Equal(HotkeyConflictSeverity.None, clean.Severity);
+    }
+
+    [Fact]
     public void BrightnessValueMapper_ParsesVcpHexAndMapsRange()
     {
         Assert.Equal((byte)0x10, BrightnessValueMapper.ParseVcpCodeOrDefault("0x10"));
