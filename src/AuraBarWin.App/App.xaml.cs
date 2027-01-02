@@ -1044,6 +1044,11 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (settings.SuppressNativeBrightnessOsd && HotkeyStringParser.IsNativeBrightnessKey(normalizedKey))
+        {
+            WindowsNativeOsdSuppressor.SuppressBriefly();
+        }
+
         var matchingRules = settings.Hotkeys
             .Where(rule => rule.Enabled &&
                            string.Equals(HotkeyStringParser.Normalize(rule.Hotkey), normalizedKey, StringComparison.OrdinalIgnoreCase))

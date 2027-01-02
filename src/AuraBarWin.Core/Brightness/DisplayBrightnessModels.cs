@@ -108,6 +108,7 @@ public sealed record DisplayBrightnessSettings
 {
     public bool Enabled { get; init; } = true;
     public bool InterceptNativeBrightnessKeys { get; init; } = true;
+    public bool SuppressNativeBrightnessOsd { get; init; } = true;
     public bool SeparateHotkeyMonitorControl { get; init; } = true;
     public bool SyncAllMonitors { get; init; } = false;
     public bool IgnoreVirtualDisplays { get; init; } = true;

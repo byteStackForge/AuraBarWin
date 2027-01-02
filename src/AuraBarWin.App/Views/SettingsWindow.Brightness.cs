@@ -64,6 +64,7 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateNote("快捷键与键盘原生亮度键：通过 Windows 原生 Raw Input 直接接管 Keychron 等键盘的 Fn+F1 / Fn+F2（BrightnessDown / BrightnessUp），绕过虚拟屏无效滑块直接调节外接实体显示器。"),
             CreateToggleRow("brightness.nativekeys", "接管键盘原生亮度键（Fn+F1 / Fn+F2）", "无需改键或安装测试版驱动，在后台直接响应键盘发出的原生亮度加/减 HID 信号。", (_, _) => ApplyBrightnessSettings()),
+            CreateToggleRow("brightness.suppress.nativeosd", "隐藏 Windows 原生左上角亮度条", "按 Fn+F1 / Fn+F2 时自动隐藏系统左上角那个与外接屏不同步的原生亮度条，避免与底部真实亮度提示重复（不影响系统音量条）。", (_, _) => ApplyBrightnessSettings()),
             CreateToggleRow("brightness.separatehotkeys", "使用快捷键时分开调整各屏亮度", "关闭「同步调节所有显示器」时，允许为每条快捷键单独指定目标显示器。", (_, _) => ApplyBrightnessSettings()),
             CreateComboRow("brightness.osd.mode", "亮度快捷键屏幕提示（OSD）", "按快捷键调亮时在屏幕底部弹出轻量提示条；「最大兼容」会在全屏游戏时自动静默。", [
                 ("Disabled", "禁用提示条"),
@@ -136,6 +137,7 @@ public partial class SettingsWindow
         SetSlider("brightness.tray.wheelstep", settings.TrayWheelStep, $"{settings.TrayWheelStep}%");
         SetToggle("brightness.tray.wheelinvert", settings.TrayWheelInvert);
         SetToggle("brightness.nativekeys", settings.InterceptNativeBrightnessKeys);
+        SetToggle("brightness.suppress.nativeosd", settings.SuppressNativeBrightnessOsd);
         SetToggle("brightness.separatehotkeys", settings.SeparateHotkeyMonitorControl);
         SetCombo("brightness.osd.mode", settings.OsdMode.ToString());
         SetCombo("brightness.power.behavior", settings.PowerOffBehavior.ToString());
@@ -184,6 +186,7 @@ public partial class SettingsWindow
                 TrayWheelStep = (int)GetSlider("brightness.tray.wheelstep"),
                 TrayWheelInvert = GetToggle("brightness.tray.wheelinvert"),
                 InterceptNativeBrightnessKeys = GetToggle("brightness.nativekeys"),
+                SuppressNativeBrightnessOsd = GetToggle("brightness.suppress.nativeosd"),
                 SeparateHotkeyMonitorControl = GetToggle("brightness.separatehotkeys"),
                 OsdMode = Enum.Parse<BrightnessOsdMode>(GetCombo("brightness.osd.mode") ?? current.OsdMode.ToString()),
                 PowerOffBehavior = Enum.Parse<DisplayPowerOffBehavior>(GetCombo("brightness.power.behavior") ?? current.PowerOffBehavior.ToString()),
