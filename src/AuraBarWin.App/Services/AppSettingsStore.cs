@@ -38,6 +38,18 @@ public sealed class AppSettingsStore
         {
             LaunchAtLogin = _startupService.IsEnabled(),
         };
+        if (!Local.TrayContextMenuDefaultMigrated)
+        {
+            if (Portable.TrayRightClickAction == TrayRightClickAction.OpenSettings)
+            {
+                Portable = Portable with { TrayRightClickAction = TrayRightClickAction.ShowContextMenu };
+                SaveJson(_portableFilePath, Portable);
+            }
+
+            Local = Local with { TrayContextMenuDefaultMigrated = true };
+            SaveJson(_localFilePath, Local);
+        }
+
         ProfileLibrary = LoadProfiles();
     }
 
@@ -206,9 +218,6 @@ public sealed class AppSettingsStore
                 AnimationDurationMs = Math.Clamp(snapshot.TaskbarIcons.AnimationDurationMs, 80, 400),
                 HorizontalOffset = Math.Clamp(snapshot.TaskbarIcons.HorizontalOffset, -200, 200),
             },
-            TrayRightClickAction = snapshot.TrayRightClickAction == TrayRightClickAction.ShowContextMenu
-                ? TrayRightClickAction.OpenSettings
-                : snapshot.TrayRightClickAction,
             MonitorBar = snapshot.MonitorBar with
             {
                 Columns = columns,

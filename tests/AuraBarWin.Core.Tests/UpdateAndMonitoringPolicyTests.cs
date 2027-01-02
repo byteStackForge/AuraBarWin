@@ -146,6 +146,6 @@ public sealed class UpdateAndMonitoringPolicyTests
         Assert.Equal(120, defaults.AudioSpectrum.BarCount);
         Assert.Equal(20, defaults.ThemeSwitch.DarkStartHour);
         Assert.Equal(MonitorBarClickAction.None, defaults.MonitorBar.ClickAction);
-        Assert.Equal(TrayRightClickAction.OpenSettings, defaults.TrayRightClickAction);
+        Assert.Equal(TrayRightClickAction.ShowContextMenu, defaults.TrayRightClickAction);
     }
 }

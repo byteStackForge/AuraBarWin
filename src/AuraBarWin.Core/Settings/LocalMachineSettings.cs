@@ -14,4 +14,5 @@ public sealed record LocalMachineSettings
     public string TrafficDay { get; init; } = string.Empty;
     public double TodayUploadBytes { get; init; }
     public double TodayDownloadBytes { get; init; }
+    public bool TrayContextMenuDefaultMigrated { get; init; } = false;
 }

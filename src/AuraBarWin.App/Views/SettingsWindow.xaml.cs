@@ -1104,14 +1104,18 @@ public partial class SettingsWindow : Window
         });
     }
 
-    private Button CreateButton(string content, RoutedEventHandler handler, bool primary = false)
+    private Button CreateButton(string content, RoutedEventHandler? handler, bool primary = false)
     {
         var button = new Button
         {
             Content = content,
             Style = (Style)FindResource(primary ? "PrimaryPillButtonStyle" : "SecondaryPillButtonStyle"),
         };
-        button.Click += handler;
+        if (handler is not null)
+        {
+            button.Click += handler;
+        }
+
         return button;
     }
 

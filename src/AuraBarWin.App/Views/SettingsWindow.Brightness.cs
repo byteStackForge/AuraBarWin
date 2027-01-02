@@ -365,28 +365,6 @@ public partial class SettingsWindow
             var stack = new StackPanel();
 
             var topRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var rightBtns = new StackPanel { Orientation = Orientation.Horizontal };
-            var recordBtn = CreateButton("录制按键", null!);
-            recordBtn.Padding = new Thickness(8, 3, 8, 3);
-            recordBtn.FontSize = 11;
-            recordBtn.Margin = new Thickness(6, 0, 4, 0);
-            var delBtn = CreateButton("删除", (_, _) => DeleteBrightnessHotkeyRule(rule.RuleId));
-            delBtn.Padding = new Thickness(8, 3, 8, 3);
-            delBtn.FontSize = 11;
-            rightBtns.Children.Add(recordBtn);
-            rightBtns.Children.Add(delBtn);
-            DockPanel.SetDock(rightBtns, Dock.Right);
-
-            var enabledToggle = new CheckBox
-            {
-                IsChecked = rule.Enabled,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 8, 0),
-                ToolTip = "启用或停用此快捷键规则",
-            };
-            enabledToggle.Click += (_, _) => UpdateBrightnessHotkeyRule(rule.RuleId, r => r with { Enabled = enabledToggle.IsChecked == true });
-            DockPanel.SetDock(enabledToggle, Dock.Left);
-
             var hotkeyBox = new TextBox
             {
                 Text = rule.Hotkey,
@@ -394,7 +372,9 @@ public partial class SettingsWindow
                 VerticalAlignment = VerticalAlignment.Center,
             };
             hotkeyBox.LostFocus += (_, _) => UpdateBrightnessHotkeyRule(rule.RuleId, r => r with { Hotkey = HotkeyStringParser.Normalize(hotkeyBox.Text) });
-            recordBtn.Click += (_, _) =>
+
+            var rightBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            var recordBtn = CreateButton("录制按键", (_, _) =>
             {
                 hotkeyBox.Text = "请按下组合键...";
                 hotkeyBox.Focus();
@@ -421,7 +401,26 @@ public partial class SettingsWindow
                     UpdateBrightnessHotkeyRule(rule.RuleId, r => r with { Hotkey = captured });
                 };
                 hotkeyBox.PreviewKeyDown += captureHandler;
+            });
+            recordBtn.Padding = new Thickness(8, 3, 8, 3);
+            recordBtn.FontSize = 11;
+            recordBtn.Margin = new Thickness(6, 0, 4, 0);
+            var delBtn = CreateButton("删除", (_, _) => DeleteBrightnessHotkeyRule(rule.RuleId));
+            delBtn.Padding = new Thickness(8, 3, 8, 3);
+            delBtn.FontSize = 11;
+            rightBtns.Children.Add(recordBtn);
+            rightBtns.Children.Add(delBtn);
+            DockPanel.SetDock(rightBtns, Dock.Right);
+
+            var enabledToggle = new CheckBox
+            {
+                IsChecked = rule.Enabled,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0),
+                ToolTip = "启用或停用此快捷键规则",
             };
+            enabledToggle.Click += (_, _) => UpdateBrightnessHotkeyRule(rule.RuleId, r => r with { Enabled = enabledToggle.IsChecked == true });
+            DockPanel.SetDock(enabledToggle, Dock.Left);
 
             topRow.Children.Add(rightBtns);
             topRow.Children.Add(enabledToggle);

@@ -422,7 +422,7 @@ public sealed record PortableSettingsSnapshot
     public MonitorThemeFollowMode UiThemeFollowMode { get; init; } = MonitorThemeFollowMode.FollowAppMode;
     public bool AutoCheckForUpdates { get; init; } = true;
     public bool DeferUpdatesDuringFullscreen { get; init; } = true;
-    public TrayRightClickAction TrayRightClickAction { get; init; } = TrayRightClickAction.OpenSettings;
+    public TrayRightClickAction TrayRightClickAction { get; init; } = TrayRightClickAction.ShowContextMenu;
     public Dictionary<string, double> SliderSteps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public TaskbarAppearanceSettings TaskbarAppearance { get; init; } = new();
     public ThemeSwitchSettings ThemeSwitch { get; init; } = new();

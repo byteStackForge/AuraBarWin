@@ -183,12 +183,13 @@
                 <Separator Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
                 <DockPanel>
                   <ComboBox x:Name="TrayRightClickCombo" DockPanel.Dock="Right" Width="170" SelectionChanged="TrayRightClickCombo_SelectionChanged">
+                    <ComboBoxItem Tag="ShowContextMenu" Content="弹出快捷菜单（推荐）"/>
                     <ComboBoxItem Tag="OpenSettings" Content="打开设置中心"/>
                     <ComboBoxItem Tag="OpenBrightnessFlyout" Content="打开亮度调节面板"/>
                     <ComboBoxItem Tag="ToggleSpectrum" Content="开关音频频谱"/>
                     <ComboBoxItem Tag="ToggleDarkMode" Content="切换深浅主题"/>
                   </ComboBox>
-                  <StackPanel ToolTip="左键和默认右键均打开设置中心，也可将右键设为快捷开关。">
+                  <StackPanel ToolTip="左键打开设置中心；右键默认弹出快捷菜单（检查更新 / 打开设置 / 退出程序），也可改为快捷操作。">
                     <TextBlock Text="托盘图标右键操作" FontSize="13.5" FontWeight="SemiBold"/>
                   </StackPanel>
                 </DockPanel>

@@ -41,6 +41,7 @@ public partial class App : System.Windows.Application
     private TaskbarMonitorBarWindow? _monitorBarWindow;
     private BrightnessOsdWindow? _brightnessOsdWindow;
     private BrightnessFlyoutWindow? _brightnessFlyoutWindow;
+    private TrayMenuWindow? _trayMenuWindow;
     private SettingsWindow? _settingsWindow;
     private UpdateWindow? _updateWindow;
     private DispatcherTimer? _samplingTimer;
@@ -142,6 +143,7 @@ public partial class App : System.Windows.Application
                 _settingsStore,
                 _brightnessService,
                 () => ShowSettingsWindow("Brightness"));
+            _trayMenuWindow = new TrayMenuWindow();
 
             _brightnessService.BrightnessChanged += (_, displayName, level) =>
                 Dispatcher.BeginInvoke(() =>
@@ -884,6 +886,8 @@ public partial class App : System.Windows.Application
         switch (_settingsStore.Portable.TrayRightClickAction)
         {
             case TrayRightClickAction.ShowContextMenu:
+                ShowMainTrayMenu();
+                break;
             case TrayRightClickAction.OpenSettings:
                 ShowSettingsWindow();
                 break;
@@ -1169,6 +1173,34 @@ public partial class App : System.Windows.Application
         _brightnessService.AdjustAllDisplays(delta, notifyOsd: true);
     }
 
+    private void ShowMainTrayMenu()
+    {
+        _trayMenuWindow?.ShowAtCursor(
+        [
+            TrayMenuEntry.Item("检查更新", () => _ = RunManualUpdateCheckAsync()),
+            TrayMenuEntry.Item("打开设置", () => ShowSettingsWindow()),
+            TrayMenuEntry.Separator(),
+            TrayMenuEntry.Item("退出程序", () => Shutdown()),
+        ]);
+    }
+
+    private void ShowBrightnessTrayMenu()
+    {
+        _trayMenuWindow?.ShowAtCursor(
+        [
+            TrayMenuEntry.Item("刷新显示器列表", () =>
+            {
+                if (_brightnessService is not null)
+                {
+                    _ = _brightnessService.RefreshDisplaysAsync(readCapabilities: true);
+                }
+            }),
+            TrayMenuEntry.Item("打开设置", () => ShowSettingsWindow("Brightness")),
+            TrayMenuEntry.Separator(),
+            TrayMenuEntry.Item("退出程序", () => Shutdown()),
+        ]);
+    }
+
     private void SyncBrightnessTrayIcon()
     {
         if (_settingsStore is null)
@@ -1197,7 +1229,7 @@ public partial class App : System.Windows.Application
                     }
                     else if (args.Button == Forms.MouseButtons.Right)
                     {
-                        ShowSettingsWindow("Brightness");
+                        ShowBrightnessTrayMenu();
                     }
                 };
             }
@@ -1447,6 +1479,7 @@ public partial class App : System.Windows.Application
         _brightnessService?.Dispose();
         _brightnessOsdWindow?.Close();
         _brightnessFlyoutWindow?.Close();
+        _trayMenuWindow?.Close();
         _spectrumWindow?.Close();
         _monitorBarWindow?.Close();
         _spectrumService?.Dispose();
