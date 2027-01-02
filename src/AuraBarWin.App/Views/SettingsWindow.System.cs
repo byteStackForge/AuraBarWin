@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using AuraBarWin.Core;
 using AuraBarWin.Core.Optimization;
@@ -46,11 +47,13 @@ public partial class SettingsWindow
             Margin = new Thickness(0, 0, 0, 5),
         });
         presetStack.Children.Add(CreateNote("预设只修改列出的优化项，未列出的开关保持不变。执行前先预览变更；需要管理员权限的项目请提权后运行。"));
-        var presetButtons = new WrapPanel { Margin = new Thickness(0, 10, 0, 4) };
-        foreach (var preset in SystemOptimizationPresetCatalog.AllPresets)
+        var presetButtons = new UniformGrid { Columns = 3, Margin = new Thickness(0, 10, 0, 4) };
+        for (var presetIndex = 0; presetIndex < SystemOptimizationPresetCatalog.AllPresets.Count; presetIndex++)
         {
+            var preset = SystemOptimizationPresetCatalog.AllPresets[presetIndex];
             var button = CreateButton(preset.NameZh, async (_, _) => await ApplyOptimizationPresetAsync(preset), primary: preset.Id == "clean-daily");
-            button.Margin = new Thickness(0, 0, 8, 6);
+            button.Margin = new Thickness(0, 0, presetIndex < SystemOptimizationPresetCatalog.AllPresets.Count - 1 ? 8 : 0, 6);
+            button.MinHeight = 34;
             button.ToolTip = preset.DescriptionZh;
             presetButtons.Children.Add(button);
         }
@@ -68,13 +71,14 @@ public partial class SettingsWindow
             Margin = new Thickness(0, 0, 0, 5),
         });
         profileStack.Children.Add(CreateNote("「方案开启」表示配置文件中记录了你的开启习惯，不代表当前电脑已生效。开关始终显示本机真实状态，手动调整不会覆盖方案标记。"));
-        var profileListRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        var profileListRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         var profileFilter = Register("optimizer.profile-filter", CreateButton("仅看方案开启项", (_, _) =>
         {
             _showProfileTweaksOnly = !_showProfileTweaksOnly;
             RenderSystemTweaks(_lastSystemTweakStates);
         }));
-        profileFilter.Margin = new Thickness(0, 0, 10, 4);
+        profileFilter.Margin = new Thickness(10, 0, 0, 4);
+        DockPanel.SetDock(profileFilter, Dock.Right);
         profileListRow.Children.Add(profileFilter);
         var profileListText = Register("optimizer.profile-list.text", new TextBlock
         {
@@ -108,14 +112,30 @@ public partial class SettingsWindow
         buttons.Children.Add(guide);
         toolsStack.Children.Add(buttons);
 
-        _autoLogonUserBox = new TextBox { Width = 145, Margin = new Thickness(0, 0, 8, 6), Text = Environment.UserName, ToolTip = "Windows 用户名" };
-        _autoLogonPasswordBox = new PasswordBox { Width = 145, Margin = new Thickness(0, 0, 8, 6), ToolTip = "账户密码（可留空）" };
+        _autoLogonUserBox = new TextBox { Width = 145, Text = Environment.UserName, ToolTip = "Windows 用户名" };
+        _autoLogonPasswordBox = new PasswordBox { Width = 145, ToolTip = "账户密码（可留空）" };
         var logonRow = new WrapPanel();
-        logonRow.Children.Add(_autoLogonUserBox);
-        logonRow.Children.Add(_autoLogonPasswordBox);
+        StackPanel MakeLoginField(string label, FrameworkElement input)
+        {
+            var field = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 6) };
+            field.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 11.5,
+                Foreground = (Brush)FindResource("SecondaryTextBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0),
+            });
+            field.Children.Add(input);
+            return field;
+        }
+
+        logonRow.Children.Add(MakeLoginField("用户名", _autoLogonUserBox));
+        logonRow.Children.Add(MakeLoginField("密码", _autoLogonPasswordBox));
         var enable = CreateButton("启用自动登录", (_, _) => ConfigureAutoLogon(true), primary: true);
         enable.Margin = new Thickness(0, 0, 8, 6);
         var disable = CreateButton("关闭自动登录", (_, _) => ConfigureAutoLogon(false));
+        disable.Margin = new Thickness(0, 0, 0, 6);
         logonRow.Children.Add(enable);
         logonRow.Children.Add(disable);
         toolsStack.Children.Add(logonRow);

@@ -258,7 +258,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void NavigateTo(string pageId)
+    private void NavigateTo(string pageId, string? targetControlKey = null)
     {
         _currentPageId = pageId;
         AppSettingsPage.Visibility = pageId == "AppSettings" ? Visibility.Visible : Visibility.Collapsed;
@@ -317,6 +317,30 @@ public partial class SettingsWindow : Window
         {
             RenderDiagnosticsView();
         }
+
+        ScrollToSetting(targetControlKey);
+    }
+
+    private void ScrollToSetting(string? controlKey)
+    {
+        SettingsScrollViewer.ScrollToTop();
+        if (string.IsNullOrWhiteSpace(controlKey))
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!_controls.TryGetValue(controlKey, out var target) || !target.IsVisible)
+            {
+                return;
+            }
+
+            SettingsScrollViewer.UpdateLayout();
+            var position = target.TransformToAncestor(SettingsScrollViewer).Transform(new Point(0, 0));
+            var targetOffset = Math.Max(0, SettingsScrollViewer.VerticalOffset + position.Y - 18);
+            SettingsScrollViewer.ScrollToVerticalOffset(targetOffset);
+        }), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void SelectSidebarRadio(string pageId)
@@ -474,7 +498,7 @@ public partial class SettingsWindow : Window
 
     private void ResetWindowSizeButton_Click(object sender, RoutedEventArgs e)
     {
-        Width = 980;
+        Width = 1120;
         Height = 740;
     }
 
@@ -1514,7 +1538,14 @@ public partial class SettingsWindow : Window
         };
         if (string.IsNullOrWhiteSpace(perfHint))
         {
-            stack.Children.Add(new TextBlock { Text = title, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
+            stack.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontSize = 13.5,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 19,
+            });
         }
         else
         {
@@ -1524,6 +1555,8 @@ public partial class SettingsWindow : Window
                 Text = title,
                 FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 19,
                 VerticalAlignment = VerticalAlignment.Center,
             });
             titleRow.Children.Add(new Border
@@ -1564,7 +1597,7 @@ public partial class SettingsWindow : Window
         return stack;
     }
 
-    private Border CreateSettingRow(DockPanel row)
+    private Border CreateSettingRow(FrameworkElement row)
     {
         row.Margin = new Thickness(0);
         var border = new Border
@@ -1773,8 +1806,10 @@ public partial class SettingsWindow : Window
         double width = 190,
         string? perfHint = null)
     {
-        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 13) };
-        var host = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 13) };
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var titleRow = new DockPanel();
         var valueText = Register($"{key}.text", new TextBlock
         {
             MinWidth = 62,
@@ -1782,12 +1817,13 @@ public partial class SettingsWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = (System.Windows.Media.Brush)FindResource("SecondaryTextBrush"),
             FontSize = 11.5,
+            Margin = new Thickness(10, 0, 0, 0),
         });
         var options = new SliderAdjustmentOptions(key, tick);
         var effectiveStep = ResolveSliderStep(options, minimum, maximum);
         var slider = Register(key, new Slider
         {
-            Width = width,
+            MinWidth = 80,
             Minimum = minimum,
             Maximum = maximum,
             TickFrequency = effectiveStep,
@@ -1797,6 +1833,7 @@ public partial class SettingsWindow : Window
             Focusable = true,
             Tag = options,
             VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Margin = new Thickness(0, 0, 8, 0),
         });
         slider.ToolTip = $"点击选中后用方向键或滚轮调节；未选中时滚轮滚动页面，失焦自动保存。当前步长：{FormatSliderStep(effectiveStep)}";
@@ -1807,7 +1844,6 @@ public partial class SettingsWindow : Window
         slider.PreviewKeyDown += Slider_PreviewKeyDown;
         slider.PreviewMouseWheel += Slider_PreviewMouseWheel;
         slider.ValueChanged += handler;
-        valueText.Margin = new Thickness(0, 0, 10, 0);
         var stepLabel = new TextBlock
         {
             Text = "步长",
@@ -1827,13 +1863,24 @@ public partial class SettingsWindow : Window
         });
         stepBox.LostFocus += SliderStepBox_LostFocus;
         stepBox.PreviewKeyDown += SliderStepBox_PreviewKeyDown;
-        DockPanel.SetDock(host, Dock.Right);
+        DockPanel.SetDock(valueText, Dock.Right);
+        titleRow.Children.Add(valueText);
+        titleRow.Children.Add(CreateLabel(title, description, perfHint));
+        Grid.SetRow(titleRow, 0);
+        row.Children.Add(titleRow);
+
+        var host = new Grid { Margin = new Thickness(0, 6, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        host.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        host.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(slider, 0);
+        Grid.SetColumn(stepLabel, 1);
+        Grid.SetColumn(stepBox, 2);
         host.Children.Add(slider);
-        host.Children.Add(valueText);
         host.Children.Add(stepLabel);
         host.Children.Add(stepBox);
+        Grid.SetRow(host, 1);
         row.Children.Add(host);
-        row.Children.Add(CreateLabel(title, description, perfHint));
         return CreateSettingRow(row);
     }
 
@@ -2020,6 +2067,46 @@ public partial class SettingsWindow : Window
             button.Click += handler;
         }
 
+        return button;
+    }
+
+    private Button CreateSettingsTabButton(string content, bool active, RoutedEventHandler handler)
+    {
+        var accentBrush = (Brush)FindResource("AccentBlueBrush");
+        var button = new Button
+        {
+            Content = content,
+            Cursor = Cursors.Hand,
+            FontSize = 12.5,
+            FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = active ? accentBrush : (Brush)FindResource("SecondaryTextBrush"),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+        };
+
+        var template = new ControlTemplate(typeof(Button));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.Name = "TabBorder";
+        border.SetValue(Border.BackgroundProperty, active ? (Brush)FindResource("AccentBlueSoftBrush") : Brushes.Transparent);
+        border.SetValue(Border.BorderBrushProperty, active ? accentBrush : Brushes.Transparent);
+        border.SetValue(Border.BorderThicknessProperty, new Thickness(0, 0, 0, 2));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6, 6, 0, 0));
+        border.SetValue(Border.PaddingProperty, new Thickness(10, 8, 10, 8));
+        var contentPresenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        contentPresenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        contentPresenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(contentPresenter);
+        template.VisualTree = border;
+        var hoverTrigger = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+        hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, active
+            ? (Brush)FindResource("AccentBlueSoftBrush")
+            : (Brush)FindResource("SidebarHoverBrush"))
+        {
+            TargetName = "TabBorder",
+        });
+        template.Triggers.Add(hoverTrigger);
+        button.Template = template;
+        button.Click += handler;
         return button;
     }
 

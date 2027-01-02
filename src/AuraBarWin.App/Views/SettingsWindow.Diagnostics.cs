@@ -559,7 +559,7 @@ public partial class SettingsWindow
                 BorderBrush = (Brush)FindResource("CardBorderBrush"),
             };
             var dock = new DockPanel();
-            var jumpButton = CreateButton("前往调整", (_, _) => NavigateToModuleFromDiagnostics(item.ModuleId));
+            var jumpButton = CreateButton("前往调整", (_, _) => NavigateToModuleFromDiagnostics(item));
             jumpButton.Padding = new Thickness(10, 4, 10, 4);
             jumpButton.FontSize = 11.5;
             jumpButton.VerticalAlignment = VerticalAlignment.Center;
@@ -629,9 +629,9 @@ public partial class SettingsWindow
         }
     }
 
-    private void NavigateToModuleFromDiagnostics(string moduleId)
+    private void NavigateToModuleFromDiagnostics(ResourceCostItem item)
     {
-        SelectSidebarRadio(moduleId);
-        NavigateTo(moduleId);
+        SelectSidebarRadio(item.ModuleId);
+        NavigateTo(item.ModuleId, item.TargetControlKey);
     }
 }

@@ -88,18 +88,21 @@ public sealed class SettingsProfileLibrary
         return updated;
     }
 
-    public void DeleteProfile(Guid profileId)
+    public bool DeleteProfile(Guid profileId)
     {
+        var deletedActiveProfile = ActiveProfileId == profileId;
         var removed = Profiles.RemoveAll(item => item.Id == profileId);
         if (removed == 0)
         {
             throw new SettingsTransferException(SettingsTransferErrorCode.ProfileNotFound, "Profile not found.");
         }
 
-        if (ActiveProfileId == profileId)
+        if (deletedActiveProfile)
         {
             ActiveProfileId = null;
         }
+
+        return deletedActiveProfile;
     }
 
     public SettingsProfile ImportDocumentAsProfile(string rawName, SettingsTransferDocument document, DateTimeOffset? nowUtc = null)

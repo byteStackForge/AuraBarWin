@@ -33,8 +33,12 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateToggleRow("clipboard.enabled", "启用历史剪贴板（iCopy 风格）", "自动记录文本、富文本、图片与文件历史，支持竖向/横向双形态面板、剪贴板堆栈、快捷回复与黑名单；所有设置与快捷回复均可随 JSON 配置导出。", (_, _) => ApplyClipboardSettings()),
             CreateDivider(),
-            topToolbar,
-            Register("clipboard.subtabs.host", new WrapPanel())));
+            CreateNote("快捷操作：点击后立即打开对应窗口或切换功能面板，不会改变下方设置页面。"),
+            topToolbar));
+
+        page.Children.Add(CreateCard(
+            CreateNote("设置分类：切换下方显示的配置内容，不会执行窗口或系统操作。"),
+            Register("clipboard.subtabs.host", new UniformGrid { Columns = 4 })));
 
         page.Children.Add(Register("clipboard.subpage.host", new StackPanel()));
         RenderClipboardSubTabs();
@@ -44,7 +48,7 @@ public partial class SettingsWindow
 
     private void RenderClipboardSubTabs()
     {
-        if (!_controls.TryGetValue("clipboard.subtabs.host", out var hostEl) || hostEl is not WrapPanel host)
+        if (!_controls.TryGetValue("clipboard.subtabs.host", out var hostEl) || hostEl is not UniformGrid host)
         {
             return;
         }
@@ -58,17 +62,18 @@ public partial class SettingsWindow
             ("backup", "☁ 数据备份"),
         };
 
-        foreach (var (id, label) in tabs)
+        for (var index = 0; index < tabs.Length; index++)
         {
+            var (id, label) = tabs[index];
             var active = string.Equals(_clipboardSubTab, id, StringComparison.Ordinal);
-            var btn = CreateButton(label, (_, _) =>
+            var btn = CreateSettingsTabButton(label, active, (_, _) =>
             {
                 _clipboardSubTab = id;
                 RenderClipboardSubTabs();
                 RenderClipboardSubPage();
                 SyncClipboardControls();
-            }, primary: active);
-            btn.Margin = new Thickness(0, 0, 8, 4);
+            });
+            btn.Margin = new Thickness(0, 0, index < tabs.Length - 1 ? 4 : 0, 0);
             host.Children.Add(btn);
         }
     }
@@ -391,25 +396,46 @@ public partial class SettingsWindow
 
     private UIElement BuildClipboardCustomCoordRow(ClipboardSettings cfg)
     {
-        var row = new WrapPanel { Margin = new Thickness(9, 4, 9, 6) };
-        row.Children.Add(new TextBlock { Text = "自定义坐标 / 尺寸：", FontSize = 11.5, Foreground = (Brush)FindResource("SecondaryTextBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 4) });
-        var xBox = Register("clipboard.customx", new TextBox { Width = 54, Text = ((int)cfg.CustomPositionX).ToString(), Margin = new Thickness(0, 0, 6, 4), ToolTip = "自定义 X 坐标" });
-        var yBox = Register("clipboard.customy", new TextBox { Width = 54, Text = ((int)cfg.CustomPositionY).ToString(), Margin = new Thickness(0, 0, 6, 4), ToolTip = "自定义 Y 坐标" });
-        var wBox = Register("clipboard.vwidth", new TextBox { Width = 54, Text = cfg.VerticalPanelWidthPx.ToString(), Margin = new Thickness(0, 0, 6, 4), ToolTip = "竖向宽度 (px)" });
-        var hBox = Register("clipboard.vheight", new TextBox { Width = 54, Text = cfg.VerticalPanelHeightPx.ToString(), Margin = new Thickness(0, 0, 6, 4), ToolTip = "竖向高度 (px)" });
+        var container = new StackPanel { Margin = new Thickness(9, 4, 9, 6) };
+        container.Children.Add(new TextBlock
+        {
+            Text = "自定义坐标 / 尺寸",
+            FontSize = 11.5,
+            Foreground = (Brush)FindResource("SecondaryTextBrush"),
+            Margin = new Thickness(0, 0, 0, 6),
+        });
+        var row = new WrapPanel();
+        var xBox = Register("clipboard.customx", new TextBox { Width = 54, Text = ((int)cfg.CustomPositionX).ToString(), ToolTip = "自定义 X 坐标" });
+        var yBox = Register("clipboard.customy", new TextBox { Width = 54, Text = ((int)cfg.CustomPositionY).ToString(), ToolTip = "自定义 Y 坐标" });
+        var wBox = Register("clipboard.vwidth", new TextBox { Width = 54, Text = cfg.VerticalPanelWidthPx.ToString(), ToolTip = "竖向宽度 (px)" });
+        var hBox = Register("clipboard.vheight", new TextBox { Width = 54, Text = cfg.VerticalPanelHeightPx.ToString(), ToolTip = "竖向高度 (px)" });
         var applyBtn = CreateButton("应用", (_, _) => ApplyClipboardSettings());
         applyBtn.Padding = new Thickness(8, 2, 8, 2);
         applyBtn.FontSize = 11;
-        row.Children.Add(new TextBlock { Text = "X", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 4) });
-        row.Children.Add(xBox);
-        row.Children.Add(new TextBlock { Text = "Y", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 4) });
-        row.Children.Add(yBox);
-        row.Children.Add(new TextBlock { Text = "宽", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 4) });
-        row.Children.Add(wBox);
-        row.Children.Add(new TextBlock { Text = "高", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 4) });
-        row.Children.Add(hBox);
+        applyBtn.Margin = new Thickness(0, 0, 0, 4);
+
+        StackPanel MakeField(string label, TextBox box)
+        {
+            var field = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 4) };
+            field.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 11,
+                Foreground = (Brush)FindResource("SecondaryTextBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0),
+            });
+            field.Children.Add(box);
+            return field;
+        }
+
+        row.Children.Add(MakeField("X", xBox));
+        row.Children.Add(MakeField("Y", yBox));
+        row.Children.Add(MakeField("宽", wBox));
+        row.Children.Add(MakeField("高", hBox));
         row.Children.Add(applyBtn);
-        return row;
+        container.Children.Add(row);
+        return container;
     }
 
     private void BuildClipboardQuickReplyTab(StackPanel host)

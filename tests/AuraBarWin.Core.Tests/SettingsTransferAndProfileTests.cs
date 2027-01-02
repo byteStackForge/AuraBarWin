@@ -185,6 +185,12 @@ public sealed class SettingsTransferAndProfileTests
 
         library.ActivateProfile(first.Id);
         Assert.Equal(first.Id, library.ActiveProfileId);
+
+        Assert.False(library.DeleteProfile(second.Id));
+        Assert.Equal(first.Id, library.ActiveProfileId);
+        Assert.True(library.DeleteProfile(first.Id));
+        Assert.Null(library.ActiveProfileId);
+        Assert.Empty(library.Profiles);
     }
 
     [Fact]

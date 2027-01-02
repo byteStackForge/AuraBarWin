@@ -18,7 +18,8 @@ public sealed record ResourceCostItem(
     string ResourceType,
     ResourceImpactLevel Level,
     string Explanation,
-    string Suggestion);
+    string Suggestion,
+    string? TargetControlKey = null);
 
 public sealed record ModuleCostShare(
     string ModuleId,
@@ -81,7 +82,8 @@ public static class ConfigResourceAdvisor
                     "CPU",
                     ResourceImpactLevel.High,
                     "即使电脑没有播放声音，频谱也会持续以 60fps 进行 FFT 运算与画面重绘。",
-                    "强烈建议开启「静音时淡出并休眠」，无声音 1.5 秒后自动休眠降载。"));
+                    "强烈建议开启「静音时淡出并休眠」，无声音 1.5 秒后自动休眠降载。",
+                    TargetControlKey: "spectrum.fade.idle"));
             }
 
             if (effectiveBars > 180)
@@ -94,7 +96,8 @@ public static class ConfigResourceAdvisor
                     "CPU / 绘制",
                     ResourceImpactLevel.High,
                     "每帧需要更新与布局大量矩形柱体元素，柱数超过 180 根后 WPF 绘制开销明显上升。",
-                    "日常使用推荐 80–120 根，或在「任务栏图标」中按实际宽度适度控制柱数。"));
+                    "日常使用推荐 80–120 根，或在「任务栏图标」中按实际宽度适度控制柱数。",
+                    TargetControlKey: "spectrum.count"));
             }
             else
             {
@@ -105,7 +108,8 @@ public static class ConfigResourceAdvisor
                     "CPU",
                     ResourceImpactLevel.Medium,
                     "播放声音时以 60fps 进行 WASAPI 回环采集、FFT 分析与任务栏渲染，是本应用主要动态 CPU 来源。",
-                    "已开启静音休眠与全屏暂停时，无声或游戏场景几乎零占用。"));
+                    "已开启静音休眠与全屏暂停时，无声或游戏场景几乎零占用。",
+                    TargetControlKey: "spectrum.fade.idle"));
             }
 
             if (spectrum.FftBufferSize >= 16384)
@@ -118,7 +122,8 @@ public static class ConfigResourceAdvisor
                     "CPU / 内存",
                     ResourceImpactLevel.High,
                     "16384 / 32768 点零填充会显著增加单次傅里叶变换计算量与缓冲区内存。",
-                    "常规任务栏尺寸下 8192 已足够精细，可降至 8192 降低 CPU 负载。"));
+                    "常规任务栏尺寸下 8192 已足够精细，可降至 8192 降低 CPU 负载。",
+                    TargetControlKey: "spectrum.fft.buffer"));
             }
 
             if (spectrum.ShowPeakCaps)
@@ -131,7 +136,8 @@ public static class ConfigResourceAdvisor
                     "CPU / 绘制",
                     ResourceImpactLevel.Low,
                     "每根柱体额外叠加一个峰值帽元素，渲染对象数量翻倍，略微增加每帧绘制耗时。",
-                    "低配机器或柱数较多时可按需关闭。"));
+                    "低配机器或柱数较多时可按需关闭。",
+                    TargetControlKey: "spectrum.peakcap.enabled"));
             }
         }
 
@@ -149,7 +155,8 @@ public static class ConfigResourceAdvisor
                     "CPU",
                     ResourceImpactLevel.High,
                     "低于 500ms 会高频轮询硬件传感器、网卡计数器和系统内存，显著抬高后台 CPU 占用。",
-                    "建议设为 1000ms（1 秒），兼顾实时性与低功耗。"));
+                    "建议设为 1000ms（1 秒），兼顾实时性与低功耗。",
+                    TargetControlKey: "monitor.interval"));
             }
 
             var sensorCount =
@@ -168,7 +175,8 @@ public static class ConfigResourceAdvisor
                     "内存 / CPU",
                     level,
                     "启用 CPU/显卡/硬盘/主板传感器后会加载 LibreHardwareMonitor 驱动并周期采样，通常占约 20–45MB 内存。",
-                    "不需要展示温度或频率的硬件分类可直接关闭，以减少驱动轮询和内存占用。"));
+                    "不需要展示温度或频率的硬件分类可直接关闭，以减少驱动轮询和内存占用。",
+                    TargetControlKey: "monitor.cpu"));
             }
 
             if (monitor.GraphType == MonitorGraphType.Scrolling &&
@@ -182,7 +190,8 @@ public static class ConfigResourceAdvisor
                     "CPU / 内存",
                     ResourceImpactLevel.Medium,
                     "横向滚动图每次采样都需要重建并绘制历史曲线线段，对象分配比填充柱状图更多。",
-                    "切回「填充柱状图」可降低 GC 与界面重绘开销。"));
+                    "切回「填充柱状图」可降低 GC 与界面重绘开销。",
+                    TargetControlKey: "monitor.graph.type"));
             }
 
             var hasBluetooth = monitor.Columns.Any(col =>
@@ -198,7 +207,8 @@ public static class ConfigResourceAdvisor
                     "CPU",
                     ResourceImpactLevel.Low,
                     "会按低频间隔查询 Windows PnP 蓝牙设备电量属性，开销很小。",
-                    "仅在无蓝牙外设时移除该列即可。"));
+                    "仅在无蓝牙外设时移除该列即可。",
+                    TargetControlKey: "monitor.columns.host"));
             }
         }
 
@@ -222,7 +232,8 @@ public static class ConfigResourceAdvisor
                     "GPU 合成",
                     ResourceImpactLevel.Low,
                     "系统 DWM 需实时对任务栏背景执行高斯模糊合成，会轻微增加显卡合成开销。",
-                    "保持纯「透明」模式几乎不消耗额外显卡资源。"));
+                    "保持纯「透明」模式几乎不消耗额外显卡资源。",
+                    TargetControlKey: "taskbar.normal.mode"));
             }
         }
 
@@ -236,7 +247,8 @@ public static class ConfigResourceAdvisor
                 "CPU",
                 ResourceImpactLevel.Low,
                 "每 50ms 监测任务栏图标宽度与托盘区变化并做缓动避让，常规 CPU 占用通常低于 0.2%。",
-                "日常可放心常开；如关闭「启用平滑动画」可进一步减少过渡帧。"));
+                "日常可放心常开；如关闭「启用平滑动画」可进一步减少过渡帧。",
+                TargetControlKey: "icons.animation"));
         }
 
         if (snapshot.ThemeSwitch.Enabled)
@@ -258,7 +270,8 @@ public static class ConfigResourceAdvisor
                     "CPU / I2C",
                     ResourceImpactLevel.Low,
                     "会在相邻时间点之间周期计算插值并发送 DDC/CI 指令，略微增加后台唤醒与显示器 I2C 通信。",
-                    "如无需连续渐变，关闭「平滑过渡」即可仅在到达时间点时调整一次。"));
+                    "如无需连续渐变，关闭「平滑过渡」即可仅在到达时间点时调整一次。",
+                    TargetControlKey: "brightness.schedule.smooth"));
             }
 
             if (brightness.ShowDedicatedTrayIcon && brightness.TrayWheelEnabled)
@@ -271,7 +284,8 @@ public static class ConfigResourceAdvisor
                     "CPU",
                     ResourceImpactLevel.Low,
                     "需轻量监听系统鼠标滚轮以判断指针是否悬停在亮度托盘图标上，开销极低。",
-                    "仅使用快捷键或弹窗调亮时，可关闭此项完全释放滚轮监听。"));
+                    "仅使用快捷键或弹窗调亮时，可关闭此项完全释放滚轮监听。",
+                    TargetControlKey: "brightness.tray.wheel"));
             }
         }
 

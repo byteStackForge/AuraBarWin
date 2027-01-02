@@ -77,6 +77,10 @@ public sealed class AppSettingsStore
         }
 
         ProfileLibrary = LoadProfiles();
+        if (ProfileLibrary.ActiveProfileId is null)
+        {
+            ClearOptimizationProfileMarkers();
+        }
     }
 
     public void UpdatePortable(Func<PortableSettingsSnapshot, PortableSettingsSnapshot> mutator)
@@ -122,9 +126,28 @@ public sealed class AppSettingsStore
 
     public void DeleteProfile(Guid profileId)
     {
-        ProfileLibrary.DeleteProfile(profileId);
+        var deletedActiveProfile = ProfileLibrary.DeleteProfile(profileId);
+        if (deletedActiveProfile)
+        {
+            ClearOptimizationProfileMarkers();
+        }
+
         SaveProfiles();
         SettingsChanged?.Invoke();
+    }
+
+    private void ClearOptimizationProfileMarkers()
+    {
+        if (Portable.SystemOptimization.EnabledTweakIds.Count == 0)
+        {
+            return;
+        }
+
+        Portable = Portable with
+        {
+            SystemOptimization = Portable.SystemOptimization with { EnabledTweakIds = [] },
+        };
+        SaveJson(_portableFilePath, Portable);
     }
 
     public SettingsProfile RenameProfile(Guid profileId, string newName)

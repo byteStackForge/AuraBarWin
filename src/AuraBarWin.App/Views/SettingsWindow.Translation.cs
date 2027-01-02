@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using AuraBarWin.Core.Brightness;
@@ -41,8 +42,12 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateToggleRow("trans.enabled", "启用翻译与 OCR（Bob 风格）", "支持划词翻译（同进程防污染剪贴板）、截图翻译、输入翻译、多引擎并发词典卡片与 Windows 离线 OCR；服务配置与收藏均支持 JSON 导入导出。", (_, _) => ApplyTranslationSettings()),
             CreateDivider(),
-            toolbar,
-            Register("trans.subtabs.host", new WrapPanel())));
+            CreateNote("快捷操作：点击后立即打开翻译窗口或执行截图识别，不会改变下方设置页面。"),
+            toolbar));
+
+        page.Children.Add(CreateCard(
+            CreateNote("设置分类：切换下方显示的配置内容，不会执行翻译或 OCR 操作。"),
+            Register("trans.subtabs.host", new UniformGrid { Columns = 4 })));
 
         page.Children.Add(Register("trans.subpage.host", new StackPanel()));
         RenderTranslationSubTabs();
@@ -52,7 +57,7 @@ public partial class SettingsWindow
 
     private void RenderTranslationSubTabs()
     {
-        if (!_controls.TryGetValue("trans.subtabs.host", out var hostEl) || hostEl is not WrapPanel host)
+        if (!_controls.TryGetValue("trans.subtabs.host", out var hostEl) || hostEl is not UniformGrid host)
         {
             return;
         }
@@ -66,17 +71,18 @@ public partial class SettingsWindow
             ("history", "★ 收藏与历史"),
         };
 
-        foreach (var (id, label) in tabs)
+        for (var index = 0; index < tabs.Length; index++)
         {
+            var (id, label) = tabs[index];
             var active = string.Equals(_translationSubTab, id, StringComparison.Ordinal);
-            var btn = CreateButton(label, (_, _) =>
+            var btn = CreateSettingsTabButton(label, active, (_, _) =>
             {
                 _translationSubTab = id;
                 RenderTranslationSubTabs();
                 RenderTranslationSubPage();
                 SyncTranslationControls();
-            }, primary: active);
-            btn.Margin = new Thickness(0, 0, 8, 4);
+            });
+            btn.Margin = new Thickness(0, 0, index < tabs.Length - 1 ? 4 : 0, 0);
             host.Children.Add(btn);
         }
     }

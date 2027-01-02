@@ -35,6 +35,9 @@ public sealed class ConfigResourceAdvisorTests
         Assert.True(report.CostItems.Count(item => item.Level == ResourceImpactLevel.High) >= 4);
         Assert.Contains(report.CostItems, item => item.ModuleId == "Spectrum" && item.FeatureTitle.Contains("静音时淡出并休眠"));
         Assert.Contains(report.CostItems, item => item.ModuleId == "Monitor" && item.FeatureTitle.Contains("250ms"));
+        Assert.All(report.CostItems, item => Assert.False(string.IsNullOrWhiteSpace(item.TargetControlKey)));
+        Assert.Equal("spectrum.fade.idle", report.CostItems.Single(item => item.FeatureTitle.Contains("静音时淡出并休眠")).TargetControlKey);
+        Assert.Equal("monitor.interval", report.CostItems.Single(item => item.FeatureTitle.Contains("250ms")).TargetControlKey);
         Assert.InRange(report.ModuleShares.Sum(share => share.Percentage), 99.0, 101.0);
     }
 
