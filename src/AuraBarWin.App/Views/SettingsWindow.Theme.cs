@@ -32,6 +32,7 @@ public partial class SettingsWindow
             ], (_, _) => ApplyThemeSettings()),
             CreateTimeRow("theme.light", "浅色开始时间", "通过下拉框选择小时和分钟，默认 07:00。"),
             CreateTimeRow("theme.dark", "深色开始时间", "通过下拉框选择小时和分钟，默认 20:00。"),
+            CreateDivider(),
             CreateComboRow("theme.location.preset", "常用城市坐标", "选择城市后自动填入经纬度，也可在下方手动微调。", [
                 ("custom", "手动输入坐标"),
                 ("39.9042|116.4074", "北京"),
@@ -50,40 +51,16 @@ public partial class SettingsWindow
             CreateTextRow("theme.sunrise.offset", "日出偏移（分钟）", "支持正负数，正数延后、负数提前切换至浅色模式。", (_, _) => ApplyThemeSettings(), 130),
             CreateTextRow("theme.sunset.offset", "日落偏移（分钟）", "支持正负数，正数延后、负数提前切换至深色模式。", (_, _) => ApplyThemeSettings(), 130)));
 
-        page.Children.Add(CreateCard(
-            CreateNote("应用程序外观：控制窗口标题栏、任务栏强调色和系统颜色滤镜。"),
-            CreateToggleRow("theme.accent.title", "在标题栏和窗口边框上显示强调色", "控制 Windows 窗口标题栏与边框是否跟随系统强调色。", (_, _) => ApplyThemeSettings()),
-            CreateToggleRow("theme.accent.taskbar", "深色模式下在任务栏显示强调色", "浅色模式自动关闭任务栏强调色。", (_, _) => ApplyThemeSettings()),
-            CreateToggleRow("theme.colorfilter", "颜色滤镜（Win + Ctrl + C）", "切换 Windows 辅助功能颜色滤镜。", (_, _) => ApplyThemeSettings())));
-
-        page.Children.Add(CreateCard(
-            CreateNote("个性化壁纸：深浅主题切换时自动应用对应壁纸，留空则保持不变。"),
-            CreateComboRow("theme.wallpaper.mode", "背景类型", "图片或纯色背景。", [
-                ("Image", "图片壁纸"),
-                ("SolidColor", "纯色背景"),
-            ], (_, _) => ApplyThemeSettings()),
-            CreateComboRow("theme.wallpaper.position", "壁纸填充方式", "与 Windows 桌面背景设置一致。", [
-                ("Fill", "填充"),
-                ("Fit", "适应"),
-                ("Stretch", "拉伸"),
-                ("Tile", "平铺"),
-                ("Center", "居中"),
-                ("Span", "跨区"),
-            ], (_, _) => ApplyThemeSettings()),
-            CreateWallpaperRow("theme.wallpaper.light", "浅色模式壁纸", isLight: true),
-            CreateWallpaperRow("theme.wallpaper.dark", "深色模式壁纸", isLight: false),
-            CreateColorRow("theme.wallpaper.color.light", "浅色模式背景色", "纯色模式使用，点击选择颜色。", (_, _) => ApplyThemeSettings()),
-            CreateColorRow("theme.wallpaper.color.dark", "深色模式背景色", "纯色模式使用，点击选择颜色。", (_, _) => ApplyThemeSettings())));
-
         var conditionsCard = CreateCard(
-            CreateNote("条件与推迟控制：游戏、指定进程运行时可跳过自动切换。"),
+            CreateNote("条件与推迟控制：游戏、指定进程或系统繁忙时可跳过或临时推迟自动切换。"),
             CreateToggleRow("theme.skip.games", "玩游戏时不进行切换", "检测到全屏游戏或演示时推迟自动主题切换。", (_, _) => ApplyThemeSettings()),
             CreateBlockedProcessRow(),
-            CreateToggleRow("theme.battery", "使用电池供电时切换到深色", "电源状态恢复后继续按当前计划解析主题。", (_, _) => ApplyThemeSettings()),
-            CreateToggleRow("theme.energysaver", "启用节能模式时切换到深色", "读取 Windows 10 系统电源状态。", (_, _) => ApplyThemeSettings()),
             CreateToggleRow("theme.idle", "仅在系统空闲时切换", "有键鼠输入时推迟，首次启动和手动应用不受限制。", (_, _) => ApplyThemeSettings()),
             CreateTextRow("theme.idle.minutes", "空闲阈值（分钟）", "默认 5 分钟。", (_, _) => ApplyThemeSettings(), 100),
+            CreateToggleRow("theme.battery", "使用电池供电时切换到深色", "电源状态恢复后继续按当前计划解析主题。", (_, _) => ApplyThemeSettings()),
+            CreateToggleRow("theme.energysaver", "启用节能模式时切换到深色", "读取 Windows 10 系统电源状态。", (_, _) => ApplyThemeSettings()),
             CreateToggleRow("theme.notify", "自动切换主题时提醒", "通过系统托盘通知切换结果。", (_, _) => ApplyThemeSettings()),
+            CreateDivider(),
             CreateComboRow("theme.defer.minutes", "推迟自动切换", "选择时长后点击下方按钮生效。", [
                 ("0", "取消推迟"),
                 ("15", "15 分钟"),
@@ -104,18 +81,43 @@ public partial class SettingsWindow
         });
         deferRow.Children.Add(deferStatus);
         ((StackPanel)conditionsCard.Child).Children.Add(deferRow);
-        page.Children.Insert(1, conditionsCard);
-        page.Children.Add(CreateCard(
-            CreateNote("主题色与鼠标光标：分别配置浅色和深色模式，留空光标方案则不修改。"),
-            CreateToggleRow("theme.color.enabled", "启用主题色切换", "写入 Windows DWM 与 Explorer 强调色。", (_, _) => ApplyThemeSettings()),
-            CreateColorRow("theme.color.light", "浅色模式主题色", "点击选择 Windows 强调色，也可直接输入颜色代码。", (_, _) => ApplyThemeSettings()),
-            CreateColorRow("theme.color.dark", "深色模式主题色", "点击选择 Windows 强调色，也可直接输入颜色代码。", (_, _) => ApplyThemeSettings()),
-            CreateToggleRow("theme.cursor.enabled", "启用鼠标光标切换", "应用 Windows 已安装的光标方案并立即刷新。", (_, _) => ApplyThemeSettings()),
-            CreateComboRow("theme.cursor.light", "浅色模式光标方案", string.Empty, BuildCursorOptions(_store.Portable.ThemeSwitch.LightCursorScheme), (_, _) => ApplyThemeSettings(), 260),
-            CreateComboRow("theme.cursor.dark", "深色模式光标方案", string.Empty, BuildCursorOptions(_store.Portable.ThemeSwitch.DarkCursorScheme), (_, _) => ApplyThemeSettings(), 260)));
+        page.Children.Add(conditionsCard);
 
         page.Children.Add(CreateCard(
-            CreateNote("使用 Windows 主题文件：切换时静默应用指定的 .theme 主题包，无需弹出控制面板。"),
+            CreateNote("系统外观与强调色：控制标题栏强调色、任务栏强调色、颜色滤镜以及深浅模式主题色。"),
+            CreateToggleRow("theme.accent.title", "在标题栏和窗口边框上显示强调色", "控制 Windows 窗口标题栏与边框是否跟随系统强调色。", (_, _) => ApplyThemeSettings()),
+            CreateToggleRow("theme.accent.taskbar", "深色模式下在任务栏显示强调色", "浅色模式自动关闭任务栏强调色。", (_, _) => ApplyThemeSettings()),
+            CreateToggleRow("theme.colorfilter", "颜色滤镜（Win + Ctrl + C）", "切换 Windows 辅助功能颜色滤镜。", (_, _) => ApplyThemeSettings()),
+            CreateDivider(),
+            CreateToggleRow("theme.color.enabled", "启用主题色切换", "写入 Windows DWM 与 Explorer 强调色。", (_, _) => ApplyThemeSettings()),
+            CreateColorRow("theme.color.light", "浅色模式主题色", "点击选择 Windows 强调色，也可直接输入颜色代码。", (_, _) => ApplyThemeSettings()),
+            CreateColorRow("theme.color.dark", "深色模式主题色", "点击选择 Windows 强调色，也可直接输入颜色代码。", (_, _) => ApplyThemeSettings())));
+
+        page.Children.Add(CreateCard(
+            CreateNote("个性化壁纸：深浅主题切换时自动应用对应壁纸，留空则保持不变。"),
+            CreateComboRow("theme.wallpaper.mode", "背景类型", "图片或纯色背景。", [
+                ("Image", "图片壁纸"),
+                ("SolidColor", "纯色背景"),
+            ], (_, _) => ApplyThemeSettings()),
+            CreateComboRow("theme.wallpaper.position", "壁纸填充方式", "与 Windows 桌面背景设置一致。", [
+                ("Fill", "填充"),
+                ("Fit", "适应"),
+                ("Stretch", "拉伸"),
+                ("Tile", "平铺"),
+                ("Center", "居中"),
+                ("Span", "跨区"),
+            ], (_, _) => ApplyThemeSettings()),
+            CreateWallpaperRow("theme.wallpaper.light", "浅色模式壁纸", isLight: true),
+            CreateWallpaperRow("theme.wallpaper.dark", "深色模式壁纸", isLight: false),
+            CreateColorRow("theme.wallpaper.color.light", "浅色模式背景色", "纯色模式使用，点击选择颜色。", (_, _) => ApplyThemeSettings()),
+            CreateColorRow("theme.wallpaper.color.dark", "深色模式背景色", "纯色模式使用，点击选择颜色。", (_, _) => ApplyThemeSettings())));
+
+        page.Children.Add(CreateCard(
+            CreateNote("鼠标光标与主题包：分别配置浅色/深色模式的光标方案或静默应用 .theme 文件。"),
+            CreateToggleRow("theme.cursor.enabled", "启用鼠标光标切换", "应用 Windows 已安装的光标方案并立即刷新。", (_, _) => ApplyThemeSettings()),
+            CreateComboRow("theme.cursor.light", "浅色模式光标方案", string.Empty, BuildCursorOptions(_store.Portable.ThemeSwitch.LightCursorScheme), (_, _) => ApplyThemeSettings(), 260),
+            CreateComboRow("theme.cursor.dark", "深色模式光标方案", string.Empty, BuildCursorOptions(_store.Portable.ThemeSwitch.DarkCursorScheme), (_, _) => ApplyThemeSettings(), 260),
+            CreateDivider(),
             CreateToggleRow("theme.files.enabled", "使用 Windows 主题文件", "启用后每次深浅切换会应用对应 .theme 文件。", (_, _) => ApplyThemeSettings()),
             CreateThemeFileRow("theme.files.light", "浅色模式 .theme 文件", isLight: true),
             CreateThemeFileRow("theme.files.dark", "深色模式 .theme 文件", isLight: false)));

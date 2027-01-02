@@ -18,7 +18,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,18">
           <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentBlueSoftBrush}" VerticalAlignment="Center">
-            <Image Source="pack://application:,,,/Assets/AuraBarWin.ico" Width="25" Height="25" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Image Source="pack://application:,,,/Assets/AuraBarWin.png" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>
           </Border>
           <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
             <TextBlock Text="AuraBarWin" FontSize="15" FontWeight="SemiBold"/>
@@ -37,6 +37,7 @@
 
             <TextBlock Text="系统工具" Style="{StaticResource SidebarGroupHeaderStyle}"/>
             <RadioButton Tag="Optimization" Content="⚙  装机优化" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
+            <RadioButton Tag="Diagnostics" Content="◔  资源诊断" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
 
             <TextBlock Text="应用" Style="{StaticResource SidebarGroupHeaderStyle}"/>
             <RadioButton Tag="AppSettings" Content="⚙  通用设置" Style="{StaticResource SidebarNavButtonStyle}" Click="NavigationButton_Click"/>
@@ -170,7 +171,7 @@
               <StackPanel>
                 <StackPanel Orientation="Horizontal">
                   <Border Width="58" Height="58" CornerRadius="14" Background="{DynamicResource AccentBlueSoftBrush}" BorderBrush="{DynamicResource AccentIconBorderBrush}" BorderThickness="1" Margin="0,0,16,0">
-                    <Image Source="pack://application:,,,/Assets/AuraBarWin.ico" Width="42" Height="42" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Image Source="pack://application:,,,/Assets/AuraBarWin.png" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">

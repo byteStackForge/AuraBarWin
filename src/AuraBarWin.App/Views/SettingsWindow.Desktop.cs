@@ -47,21 +47,21 @@ public partial class SettingsWindow
             CreateColorRow("taskbar.normal.color", "常规状态颜色", "点击选择颜色，高级用户也可直接输入 RGB 代码。", (_, _) => ApplyTaskbarSettings()),
             CreateSliderRow("taskbar.normal.opacity", "常规状态不透明度", "0 为完全透明，255 为完全不透明。", 0, 255, 1, (_, _) => ApplyTaskbarSettings())));
 
-        page.Children.Add(CreateDynamicRuleCard("start", "打开开始菜单", "开始菜单打开时应用独立样式，默认保持透明。"));
-        page.Children.Add(CreateDynamicRuleCard("search", "打开小娜 / 搜索", "Windows 搜索界面打开时应用独立样式。"));
         var maximizedCard = CreateDynamicRuleCard("maximized", "窗口最大化", "窗口最大化时切换样式；默认保持透明，并支持悬停显示桌面时恢复常规。");
         ((StackPanel)maximizedCard.Child).Children.Add(CreateToggleRow("taskbar.maximized.regularpeek", "悬停显示桌面时恢复常规样式", "鼠标停留在任务栏最右侧「显示桌面」按钮触发桌面预览（Aero Peek）时，临时按常规状态渲染。", (_, _) => ApplyTaskbarSettings()));
         page.Children.Add(maximizedCard);
+        page.Children.Add(CreateDynamicRuleCard("start", "打开开始菜单", "开始菜单打开时应用独立样式，默认保持透明。"));
+        page.Children.Add(CreateDynamicRuleCard("search", "打开小娜 / 搜索", "Windows 搜索界面打开时应用独立样式。"));
         page.Children.Add(CreateDynamicRuleCard("taskview", "打开时间轴 / 任务视图", "任务视图打开时应用独立样式。"));
         page.Children.Add(CreateCard(
             CreateNote("高级任务栏选项：控制显示桌面按钮和副显示器。"),
+            CreateToggleRow("taskbar.secondary", "同步副显示器任务栏", "将当前样式同步到所有副屏任务栏。", (_, _) => ApplyTaskbarSettings()),
             CreateComboRow("taskbar.peek.mode", "显示桌面预览按钮", "控制任务栏最右侧「显示桌面」按钮。", [
                 ("Always", "总是显示"),
                 ("Dynamic", "动态（透明时隐藏）"),
                 ("Never", "从不显示"),
             ], (_, _) => ApplyTaskbarSettings()),
-            CreateToggleRow("taskbar.peek.onlymain", "仅考虑主显示器", "动态显示桌面预览按钮时仅参考主屏状态。", (_, _) => ApplyTaskbarSettings()),
-            CreateToggleRow("taskbar.secondary", "同步副显示器任务栏", "将当前样式同步到所有副屏任务栏。", (_, _) => ApplyTaskbarSettings())));
+            CreateToggleRow("taskbar.peek.onlymain", "仅考虑主显示器", "动态显示桌面预览按钮时仅参考主屏状态。", (_, _) => ApplyTaskbarSettings())));
         return page;
     }
 
@@ -148,13 +148,15 @@ public partial class SettingsWindow
     private UIElement BuildSpectrumPage()
     {
         var page = CreatePage();
+
+        // 1. 基础开关与运行策略
         page.Children.Add(CreateCard(
             CreateToggleRow("spectrum.enabled", "启用音频频谱", "实时采集系统播放音频并以 60fps 在任务栏绘制频谱柱，默认 120 根。持续运行会占用一定 CPU，建议保持开启「静音时淡出并休眠」。", (_, _) => ApplySpectrumSettings(), perfHint: "60fps 绘制"),
             CreateDivider(),
-            CreateSliderRow("spectrum.opacity", "整体不透明度", "控制频谱柱和峰值帽的整体不透明度，范围 20%–100%。", 20, 100, 5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.volume.link", "能量柱与系统音量联动", "开启后频谱幅度随 Windows 主音量同步缩放，系统静音时能量柱完全静止并进入休眠；关闭后始终按原始播放电平显示。", (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.fade.idle", "静音时淡出并休眠", "强烈建议开启：静音持续 1.5 秒后自动停止频谱 FFT 计算与 60fps 绘制；关闭后即使无声音也会持续消耗 CPU。", (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.pause.fullscreen", "全屏游戏时自动暂停", "避免频谱覆盖游戏画面。", (_, _) => ApplySpectrumSettings()),
-            CreateToggleRow("spectrum.fade.idle", "静音时淡出并休眠", "强烈建议开启：静音持续 1.5 秒后自动停止频谱 FFT 计算与 60fps 绘制；关闭后即使无声音也会持续消耗 CPU。", (_, _) => ApplySpectrumSettings())));
+            CreateSliderRow("spectrum.opacity", "整体不透明度", "控制频谱柱和峰值帽的整体不透明度，范围 20%–100%。", 20, 100, 1, (_, _) => ApplySpectrumSettings())));
 
         var visualCenterNotice = Register("spectrum.visualcenter.notice", new TextBlock
         {
@@ -166,6 +168,7 @@ public partial class SettingsWindow
             Visibility = Visibility.Collapsed,
         });
 
+        // 2. 位置与柱体形态
         page.Children.Add(CreateCard(
             CreateNote("位置与柱体：先选择定位方式，再调整柱体布局和生长方向。"),
             visualCenterNotice,
@@ -174,17 +177,24 @@ public partial class SettingsWindow
                 ("TaskbarLeftIdleArea", "任务栏左侧空闲区"),
                 ("TaskbarCenter", "任务栏居中"),
             ], (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.offset", "自定义 X 坐标", "仅自定义偏移模式生效；以任务栏左侧为起点，最大 10000 DIP，允许超出屏幕。其他定位模式下不可编辑并保留原值。", 0, 10000, 5, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.offset", "自定义 X 坐标", "仅自定义偏移模式生效；以任务栏左侧为起点，最大 10000 DIP，允许超出屏幕。其他定位模式下不可编辑并保留原值。", 0, 10000, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.offset.y", "自定义 Y 坐标", "相对任务栏顶部的偏移。", -20, 20, 1, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.count", "频谱柱数量", "推荐 80–120，最多 480。柱数超过 180 根后每帧绘制开销明显上升，会增加 CPU 占用；开启「任务栏图标 → 保持视野居中」后由系统自动对称调整并锁定编辑。", 2, 480, 1, (_, _) => ApplySpectrumSettings(), perfHint: "过高耗 CPU"),
             CreateSliderRow("spectrum.width", "柱体厚度", "每根频谱柱宽度（DIP）。", 1, 12, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.gap", "柱体间距", "相邻频谱柱之间的空隙。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.height", "峰值最大高度", "能量达到满量程时允许的最高柱体高度，并非所有柱子的固定高度；支持 12–120 像素，超出任务栏的部分向上延伸。调节时频谱区域会显示虚线高度标尺。", 12, 120, 1, (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.mirror", "左右镜像", "反转频段从左到右的排列顺序，让低频和高频位置互换。", (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.invert", "上下翻转", "让频谱柱和峰值帽从任务栏顶部向下生长。", (_, _) => ApplySpectrumSettings())));
+
+        // 3. 底部基线与峰值帽
+        page.Children.Add(CreateCard(
+            CreateNote("底部基线与峰值帽：可分别开关静音底部基线与顶部峰值保持下落线，并独立定制颜色和透明度。"),
             CreateToggleRow("spectrum.idle.visible", "静音时显示底部基线", "无声音时在每根能量柱底部保留一条细线（对应原插件 Idle 显示）；关闭后无信号柱体高度为 0。", (_, _) => ApplySpectrumSettings()),
             CreateSliderRow("spectrum.height.min", "底部基线高度", "开启底部基线后生效，支持 0–8 像素。", 0, 8, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.idle.customcolor", "底部基线使用自定义颜色", "关闭时自动跟随频谱主颜色；开启后可为静音底部基线单独设置颜色。", (_, _) => ApplySpectrumSettings()),
             CreateColorRow("spectrum.idle.color", "底部基线颜色", "点击选择底部基线颜色；不透明度由下方滑块控制。", (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.idle.opacity", "底部基线不透明度", "控制静音底部基线的独立不透明度（0%–100%）。", 0, 100, 5, (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.height", "峰值最大高度", "能量达到满量程时允许的最高柱体高度，并非所有柱子的固定高度；支持 12–120 像素，超出任务栏的部分向上延伸。调节时频谱区域会显示虚线高度标尺。", 12, 120, 1, (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.idle.opacity", "底部基线不透明度", "控制静音底部基线的独立不透明度（0%–100%）。", 0, 100, 1, (_, _) => ApplySpectrumSettings()),
+            CreateDivider(),
             CreateToggleRow("spectrum.peakcap.enabled", "显示峰值帽（峰值下落线）", "能量柱冲高回落后，在顶部保留一条短横线（经典频谱分析仪的峰值保持帽），短暂停留后按设定速度缓慢下落。会额外绘制一倍峰值线元素，略微增加绘制开销。", (_, _) => ApplySpectrumSettings(), perfHint: "略增绘制"),
             CreateSliderRow("spectrum.peakcap.height", "峰值帽厚度", "顶部峰值保持线的高度，支持 1–6 像素，默认 2 像素。", 1, 6, 0.5, (_, _) => ApplySpectrumSettings()),
             CreateComboRow("spectrum.peakcap.fall", "峰值帽下落速度", "控制峰值帽从满格落回底部所需的总时间，数值越大下落越缓慢柔和。", [
@@ -197,22 +207,22 @@ public partial class SettingsWindow
             ], (_, _) => ApplySpectrumSettings()),
             CreateToggleRow("spectrum.peakcap.customcolor", "峰值帽使用自定义颜色", "关闭时自动跟随频谱主颜色；开启后可为顶部峰值帽单独设置高亮颜色。", (_, _) => ApplySpectrumSettings()),
             CreateColorRow("spectrum.peakcap.color", "峰值帽颜色", "点击选择颜色，也支持输入 RGB 或 ARGB 十六进制代码。", (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.peakcap.opacity", "峰值帽不透明度", "控制峰值帽的独立不透明度（0%–100%，默认 100%）。", 0, 100, 5, (_, _) => ApplySpectrumSettings()),
-            CreateToggleRow("spectrum.mirror", "左右镜像", "反转频段从左到右的排列顺序，让低频和高频位置互换。", (_, _) => ApplySpectrumSettings()),
-            CreateToggleRow("spectrum.invert", "上下翻转", "让频谱柱和峰值帽从任务栏顶部向下生长。", (_, _) => ApplySpectrumSettings())));
+            CreateSliderRow("spectrum.peakcap.opacity", "峰值帽不透明度", "控制峰值帽的独立不透明度（0%–100%，默认 100%）。", 0, 100, 1, (_, _) => ApplySpectrumSettings())));
 
+        // 4. 颜色与渐变
+        page.Children.Add(CreateCard(
+            CreateNote("颜色与渐变：支持按深浅主题自动切换高对比度配色，或自定义主色与纵向双色渐变。"),
+            CreateComboRow("spectrum.themefollow", "颜色主题跟随方式", "与「自动暗模式」保持对应：可选择关闭（使用下方自定义颜色）、跟随 Windows 模式或跟随应用模式自动在深浅任务栏切换高对比度配色。", ThemeFollowOptions, (_, _) => ApplySpectrumSettings(), 200),
+            CreateColorRow("spectrum.color.primary", "主颜色", "点击选择颜色；不透明度由下方滑块控制。", (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.color.primary.opacity", "主颜色不透明度", "控制频谱柱主颜色的不透明度（0%–100%，默认 100%）。", 0, 100, 1, (_, _) => ApplySpectrumSettings()),
+            CreateToggleRow("spectrum.gradient", "启用双色渐变", "使用主颜色与第二颜色绘制纵向渐变。", (_, _) => ApplySpectrumSettings()),
+            CreateColorRow("spectrum.color.secondary", "渐变第二颜色", "启用渐变时生效；不透明度由下方滑块控制。", (_, _) => ApplySpectrumSettings()),
+            CreateSliderRow("spectrum.color.secondary.opacity", "第二颜色不透明度", "启用双色渐变后生效，控制渐变第二颜色的不透明度（0%–100%）。", 0, 100, 1, (_, _) => ApplySpectrumSettings())));
+
+        // 5. 音频分析与进阶参数
         page.Children.Add(CreateCard(
             CreateNote("音频分析：调整灵敏度、平滑滤波、响应速度与频段范围，悬停各选项可查看详细说明。"),
             CreateSliderRow("spectrum.sensitivity", "灵敏度（分贝 dB）", "控制微弱声音的可见程度（对应原插件 Sensitivity），默认 35 dB；数值越大越容易达到高能量。", 10, 60, 1, (_, _) => ApplySpectrumSettings()),
-            CreateComboRow("spectrum.average", "帧间平滑滤波", "对当前帧与前几帧的频谱能量取平均，抑制画面抖动（对应原插件 Filters）；实时模式响应最快。", [
-                ("0", "实时（不平滑）"),
-                ("1", "轻度平滑（+1 帧）"),
-                ("2", "较轻平滑（+2 帧）"),
-                ("3", "中度平滑（+3 帧）"),
-                ("4", "较强平滑（+4 帧）"),
-                ("5", "强平滑（+5 帧）"),
-                ("6", "极强平滑（+6 帧）"),
-            ], (_, _) => ApplySpectrumSettings()),
             CreateComboRow("spectrum.attack", "上升响应速度", "音量突然增强时频谱柱向上冲起的平滑时间（对应原插件 Attack rate）；时间越短越跟手。", [
                 ("0", "即时响应 · 0ms"),
                 ("62.5", "极快 · 62.5ms"),
@@ -229,6 +239,28 @@ public partial class SettingsWindow
                 ("500", "较慢 · 500ms"),
                 ("1000", "很慢 · 1000ms"),
             ], (_, _) => ApplySpectrumSettings()),
+            CreateComboRow("spectrum.average", "帧间平滑滤波", "对当前帧与前几帧的频谱能量取平均，抑制画面抖动（对应原插件 Filters）；实时模式响应最快。", [
+                ("0", "实时（不平滑）"),
+                ("1", "轻度平滑（+1 帧）"),
+                ("2", "较轻平滑（+2 帧）"),
+                ("3", "中度平滑（+3 帧）"),
+                ("4", "较强平滑（+4 帧）"),
+                ("5", "强平滑（+5 帧）"),
+                ("6", "极强平滑（+6 帧）"),
+            ], (_, _) => ApplySpectrumSettings()),
+            CreateTextRow("spectrum.freq.min", "最低频率（Hz）", "频谱最左侧对应的起始频率，默认约 29.135 Hz（覆盖深沉低音）。", (_, _) => ApplySpectrumSettings(), 140),
+            CreateTextRow("spectrum.freq.max", "最高频率（Hz）", "频谱最右侧对应的最高频率，默认 18799 Hz；请勿超过音频设备采样率的一半。", (_, _) => ApplySpectrumSettings(), 140),
+            CreateComboRow("spectrum.channel", "监听音频声道", "默认混合左右声道平均值，也可单独监听某一特定声道。", [
+                ("Sum", "混合（左右平均）"),
+                ("FrontLeft", "左声道（FL）"),
+                ("FrontRight", "右声道（FR）"),
+                ("Center", "中置声道（C）"),
+                ("LowFrequency", "低音炮（LFE）"),
+                ("BackLeft", "左后环绕（BL）"),
+                ("BackRight", "右后环绕（BR）"),
+                ("SideLeft", "左侧环绕（SL）"),
+                ("SideRight", "右侧环绕（SR）"),
+            ], (_, _) => ApplySpectrumSettings()),
             CreateComboRow("spectrum.fft.window", "采样窗口大小", "每次频谱分析读取的音频样本数；默认 2048 兼顾低延迟，窗口越大低频越稳但延迟略增。", [
                 ("1024", "1024 采样点（最低延迟）"),
                 ("2048", "2048 采样点（推荐）"),
@@ -243,29 +275,7 @@ public partial class SettingsWindow
                 ("8192", "8192"),
                 ("16384", "16384"),
                 ("32768", "32768"),
-            ], (_, _) => ApplySpectrumSettings(), perfHint: "高档耗 CPU/内存"),
-            CreateTextRow("spectrum.freq.min", "最低频率（Hz）", "频谱最左侧对应的起始频率，默认约 29.135 Hz（覆盖深沉低音）。", (_, _) => ApplySpectrumSettings(), 140),
-            CreateTextRow("spectrum.freq.max", "最高频率（Hz）", "频谱最右侧对应的最高频率，默认 18799 Hz；请勿超过音频设备采样率的一半。", (_, _) => ApplySpectrumSettings(), 140),
-            CreateComboRow("spectrum.channel", "监听音频声道", "默认混合左右声道平均值，也可单独监听某一特定声道。", [
-                ("Sum", "混合（左右平均）"),
-                ("FrontLeft", "左声道（FL）"),
-                ("FrontRight", "右声道（FR）"),
-                ("Center", "中置声道（C）"),
-                ("LowFrequency", "低音炮（LFE）"),
-                ("BackLeft", "左后环绕（BL）"),
-                ("BackRight", "右后环绕（BR）"),
-                ("SideLeft", "左侧环绕（SL）"),
-                ("SideRight", "右侧环绕（SR）"),
-            ], (_, _) => ApplySpectrumSettings())));
-
-        page.Children.Add(CreateCard(
-            CreateNote("颜色与渐变"),
-            CreateComboRow("spectrum.themefollow", "颜色主题跟随方式", "与「自动暗模式」保持对应：可选择关闭（使用下方自定义颜色）、跟随 Windows 模式或跟随应用模式自动在深浅任务栏切换高对比度配色。", ThemeFollowOptions, (_, _) => ApplySpectrumSettings(), 200),
-            CreateColorRow("spectrum.color.primary", "主颜色", "点击选择颜色；不透明度由下方滑块控制。", (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.color.primary.opacity", "主颜色不透明度", "控制频谱柱主颜色的不透明度（0%–100%，默认 100%）。", 0, 100, 5, (_, _) => ApplySpectrumSettings()),
-            CreateColorRow("spectrum.color.secondary", "渐变第二颜色", "启用渐变时生效；不透明度由下方滑块控制。", (_, _) => ApplySpectrumSettings()),
-            CreateSliderRow("spectrum.color.secondary.opacity", "第二颜色不透明度", "启用双色渐变后生效，控制渐变第二颜色的不透明度（0%–100%）。", 0, 100, 5, (_, _) => ApplySpectrumSettings()),
-            CreateToggleRow("spectrum.gradient", "启用双色渐变", "使用主颜色与第二颜色绘制纵向渐变。", (_, _) => ApplySpectrumSettings())));
+            ], (_, _) => ApplySpectrumSettings(), perfHint: "高档耗 CPU/内存")));
         return page;
     }
 

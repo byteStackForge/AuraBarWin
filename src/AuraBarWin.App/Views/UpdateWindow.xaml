@@ -11,7 +11,7 @@
     <StackPanel>
       <DockPanel Margin="0,0,0,14">
         <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="11" Background="{DynamicResource AccentBlueSoftBrush}" BorderBrush="{DynamicResource AccentIconBorderBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
-          <Image Source="pack://application:,,,/Assets/AuraBarWin.ico" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Image Source="pack://application:,,,/Assets/AuraBarWin.png" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>
         </Border>
         <Border x:Name="SourceBadgeBorder" DockPanel.Dock="Right" Background="{DynamicResource PillBackgroundBrush}" CornerRadius="6" Padding="8,3" VerticalAlignment="Top" Margin="8,0,0,0">
           <TextBlock x:Name="SourceBadgeText" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}"/>

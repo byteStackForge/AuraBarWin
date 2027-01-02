@@ -33,21 +33,23 @@ public partial class SettingsWindow
         adminStack.Children.Add(CreateNote("所有开关都可反向操作，具体含义以标题为准；悬停可查看作用、适用场景和副作用。说明按远景原帖整理，原帖发布较早，请结合自己的搜索、云同步和安全需求选择。"));
         page.Children.Add(adminCard);
 
-        var toolsCard = CreateCard(CreateNote("装机常用工具：永久激活检查、开机自动登录和 Windows.old 清理。"));
+        var toolsCard = CreateCard(CreateNote("装机常用工具：重启资源管理器使设置立即生效、清理磁盘/旧系统、开机自动登录与激活检查。"));
         var toolsStack = (StackPanel)toolsCard.Child;
         var buttons = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var activation = CreateButton("检查永久激活", (_, _) => CheckActivation());
-        activation.Margin = new Thickness(0, 0, 8, 6);
-        var netplwiz = CreateButton("自动登录向导", (_, _) => _optimizerService.LaunchNetplwiz());
-        netplwiz.Margin = new Thickness(0, 0, 8, 6);
-        var guide = CreateButton("查看原帖说明", (_, _) => OpenUrl("https://bbs.pcbeta.com/viewthread-1656891-1-3.html"));
-        guide.Margin = new Thickness(0, 0, 8, 6);
         var restartExplorer = CreateButton("重启资源管理器", (_, _) => RestartWindowsExplorer());
         restartExplorer.Margin = new Thickness(0, 0, 8, 6);
-        buttons.Children.Add(activation);
+        var diskCleanup = CreateButton("清理 C 盘 / Windows.old", (_, _) => _optimizerService.LaunchDiskCleanup());
+        diskCleanup.Margin = new Thickness(0, 0, 8, 6);
+        var netplwiz = CreateButton("自动登录向导", (_, _) => _optimizerService.LaunchNetplwiz());
+        netplwiz.Margin = new Thickness(0, 0, 8, 6);
+        var activation = CreateButton("检查永久激活", (_, _) => CheckActivation());
+        activation.Margin = new Thickness(0, 0, 8, 6);
+        var guide = CreateButton("查看原帖说明", (_, _) => OpenUrl("https://bbs.pcbeta.com/viewthread-1656891-1-3.html"));
+        guide.Margin = new Thickness(0, 0, 8, 6);
         buttons.Children.Add(restartExplorer);
-        buttons.Children.Add(CreateButton("清理 C 盘 / Windows.old", (_, _) => _optimizerService.LaunchDiskCleanup()));
+        buttons.Children.Add(diskCleanup);
         buttons.Children.Add(netplwiz);
+        buttons.Children.Add(activation);
         buttons.Children.Add(guide);
         toolsStack.Children.Add(buttons);
 

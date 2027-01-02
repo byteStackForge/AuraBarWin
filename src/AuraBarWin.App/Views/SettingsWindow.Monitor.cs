@@ -49,10 +49,13 @@ public partial class SettingsWindow
     private string? _bluetoothChoicesSignature;
     private string? _selectedMonitorColumnId;
     private bool _selectedMonitorCellTopRow = true;
+    private bool _monitorCellAdvancedExpanded;
 
     private UIElement BuildMonitorPage()
     {
         var page = CreatePage();
+
+        // 1. 基础开关与布局
         page.Children.Add(CreateCard(
             CreateToggleRow("monitor.enabled", "启用任务栏监控条", "按 TrafficMonitor 的固定样本宽度、双行布局和逐项绘制方式显示。", (_, _) => ApplyMonitorSettings()),
             CreateDivider(),
@@ -63,119 +66,11 @@ public partial class SettingsWindow
             CreateToggleRow("monitor.horizontal", "水平排列", "开启后每项单行横排；关闭后按列双行排列。", (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.wrap.single", "单项目列自动换行显示", "双行模式下，当某列仅显示 1 个项目时，标签显示在第一行、数值换行显示在第二行（与原版一致，适合最后一列单独展示如 CPU 频率）。", (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.colwidth.adjust", "全局列宽微调", "对所有未设置固定宽度的列统一增减像素宽度（-30 至 +80px），负数可让列更紧凑，也可在下方显示项目中单独设置每一列的宽度。", -30, 80, 1, (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.interval", "监控时间间隔", "200–30000 毫秒，默认 1000 毫秒。低于 500 毫秒会高频轮询底层硬件传感器，显著增加 CPU 占用。", 200, 30000, 100, (_, _) => ApplyMonitorSettings(), perfHint: "过短耗 CPU")));
-
-        page.Children.Add(CreateCard(
-            CreateNote("颜色和字体：标签与数值分开绘制，数据刷新不会改变区域宽度。"),
-            CreateFontRow("monitor.fontfamily", "字体", "从系统已安装字体中选择，也可手动填写字体名称。", (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.fontsize", "字体大小", "6–32。", 6, 32, 0.5, (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.fontweight", "字体粗细", "调整任务栏监控文字的字重（如常规、半粗、粗体），自动重新测量列宽避免文字裁切。", [
-                ("Light", "细体"),
-                ("Normal", "常规"),
-                ("Medium", "中等"),
-                ("SemiBold", "半粗"),
-                ("Bold", "粗体"),
-            ], (_, _) => ApplyMonitorSettings()),
-            CreateColorRow("monitor.textcolor", "深色主题文本颜色", "点击选择颜色，左侧色块显示当前预览。", (_, _) => ApplyMonitorSettings()),
-            CreateColorRow("monitor.textcolor.light", "浅色主题文本颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.text.opacity", "文本不透明度", "控制监控条文字的整体不透明度（10%–100%，默认 100%）。", 10, 100, 5, (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.themefollow", "文本主题跟随方式", "与「自动暗模式」保持对应：可选择关闭（固定使用深色配色）、跟随 Windows 模式（任务栏/开始菜单）或跟随应用模式（应用窗口）。", ThemeFollowOptions, (_, _) => ApplyMonitorSettings(), 200),
-            CreateToggleRow("monitor.background.transparent", "背景透明", "推荐在透明任务栏上开启；关闭后可配置背景颜色、不透明度与主题跟随。", (_, _) => ApplyMonitorSettings()),
-            CreateColorRow("monitor.background", "深色主题背景颜色", "关闭背景透明时生效。", (_, _) => ApplyMonitorSettings()),
-            CreateColorRow("monitor.background.light", "浅色主题背景颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.background.opacity", "背景不透明度", "关闭背景透明后生效，控制背景填充的不透明度（0%–100%）。", 0, 100, 5, (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.background.themefollow", "背景主题跟随方式", "关闭背景透明后生效：可关闭（跟随文本深浅主题）或独立跟随 Windows 模式 / 应用模式切换深浅背景。", ThemeFollowOptions, (_, _) => ApplyMonitorSettings(), 200),
-            CreateToggleRow("monitor.itemcolors", "指定每个项目的颜色", "在下方显示项目中分别设置标签和数值颜色。", (_, _) => { ApplyMonitorSettings(); RenderMonitorColumns(); }),
             CreateSliderRow("monitor.itemspacing", "项目间距", "列与列之间的像素间距。", 0, 100, 1, (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.verticalspacing", "垂直间距", "双行之间的额外像素间距。", 0, 30, 0.5, (_, _) => ApplyMonitorSettings()),
             CreateToggleRow("monitor.rightalign", "数值右对齐", "标签始终左对齐，数值只在固定区域内对齐。", (_, _) => ApplyMonitorSettings())));
 
-        page.Children.Add(CreateCard(
-            CreateNote("显示与单位：包含 TrafficMonitor 的简洁模式、数据位数、内存显示和隐藏单位选项。"),
-            CreateToggleRow("monitor.speedshort", "网速显示简洁模式", "减少小数位，单位不显示 B。", (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.speeddigits", "网速数据宽度", "用于固定数值区域的字符位数。", 1, 10, 1, (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.unitspace", "数值和单位用空格分隔", "例如 25 %、33 °C。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.hideunit", "不显示网速单位", "固定 KB/MB 时生效；自动单位仍显示。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.hidepercent", "不显示百分号", "仅隐藏 % 符号，不改变数值。", (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.speedunit", "网速单位", string.Empty, [
-                ("BytesPerSecond", "B（字节）"),
-                ("BitsPerSecond", "b（比特）"),
-            ], (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.speedscale", "单位选择", string.Empty, [
-                ("Auto", "自动"),
-                ("FixedKB", "固定 KB / Kb"),
-                ("FixedMB", "固定 MB / Mb"),
-            ], (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.memorydisplay", "内存显示方式", string.Empty, [
-                ("UsagePercentage", "已使用百分比"),
-                ("Used", "已使用内存"),
-                ("Available", "可用内存"),
-            ], (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.tooltip", "显示鼠标提示", "悬停查看实时网速、硬件状态、今日流量与本机 IP。", (_, _) => ApplyMonitorSettings())));
-
-        page.Children.Add(CreateCard(
-            CreateNote("资源占用图：与原版一致支持填充柱状图、横向滚动图、虚线框和独立网速量程。"),
-            CreateToggleRow("monitor.graph", "显示资源占用图", "用于占用率和温度项目。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.graph.network", "显示网速占用图", "用于上传、下载和总网速。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.graph.border", "显示虚线框", "可在每个显示项目中单独覆盖。", (_, _) => ApplyMonitorSettings()),
-            CreateToggleRow("monitor.graph.border.customcolor", "虚线框使用自定义颜色", "关闭时自动跟随占用图颜色；开启后可单独设置虚线框颜色。", (_, _) => ApplyMonitorSettings()),
-            CreateColorRow("monitor.graph.border.color", "虚线框颜色", "点击选择虚线框颜色；不透明度由下方滑块控制。", (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.graph.border.opacity", "虚线框不透明度", "控制虚线框的不透明度（0%–100%，默认 45%）。", 0, 100, 5, (_, _) => ApplyMonitorSettings()),
-            CreateTextRow("monitor.graph.network.max", "网速占用图最大值", "默认 512 KB。", (_, _) => ApplyMonitorSettings(), 100),
-            CreateComboRow("monitor.graph.network.unit", "网速量程单位", string.Empty, [
-                ("false", "KB"),
-                ("true", "MB"),
-            ], (_, _) => ApplyMonitorSettings(), 100),
-            CreateColorRow("monitor.graph.color", "占用图默认颜色", "常规负载下的柱状或曲线填充颜色；透明度由下方「占用图不透明度」统一控制。", (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.graph.opacity", "占用图不透明度", "控制资源占用图填充颜色的不透明度（0%–100%，默认 40%）。", 0, 100, 5, (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.graph.themefollow", "占用图主题跟随方式", "可选择关闭（使用上方默认颜色）、跟随 Windows 模式或跟随应用模式自动适配深浅主题强调色。", ThemeFollowOptions, (_, _) => ApplyMonitorSettings(), 200),
-            CreateToggleRow("monitor.graph.threshold.enabled", "启用占用图阈值变色", "开启后，当某项占用百分比达到警告或高负载阈值时，该项占用图自动切换对应颜色。", (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.graph.threshold.warning", "警告阈值（%）", "达到此占比时占用图切换为警告颜色，默认 60%。", 10, 99, 5, (_, _) => ApplyMonitorSettings()),
-            CreateColorRow("monitor.graph.threshold.warningcolor", "警告区间颜色", "占比介于警告阈值与高负载阈值之间时使用的填充颜色。", (_, _) => ApplyMonitorSettings()),
-            CreateSliderRow("monitor.graph.threshold.critical", "高负载阈值（%）", "达到此占比时占用图切换为高负载颜色，默认 85%。", 15, 100, 5, (_, _) => ApplyMonitorSettings()),
-            CreateColorRow("monitor.graph.threshold.criticalcolor", "高负载区间颜色", "占比达到高负载阈值及以上时使用的填充颜色。", (_, _) => ApplyMonitorSettings()),
-            CreateComboRow("monitor.graph.type", "占用图类型", "填充柱状图占用最低；横向滚动图会逐帧重绘历史曲线，略微增加 CPU 与内存开销。", [
-                ("Bar", "填充柱状图"),
-                ("Scrolling", "横向滚动图"),
-            ], (_, _) => ApplyMonitorSettings(), perfHint: "滚动图略耗性能")));
-
-        var sensorRestartButton = CreateButton("以管理员权限重启并读取温度", (_, _) => RestartAsAdministrator(), primary: true);
-        sensorRestartButton.HorizontalAlignment = HorizontalAlignment.Left;
-        sensorRestartButton.Margin = new Thickness(0, 0, 0, 12);
-        page.Children.Add(CreateCard(
-            CreateNote("硬件监控自动启动。温度来源取决于主板和传感器驱动；部分设备需要管理员权限。"),
-            Register("monitor.sensor.status", CreateNote("正在等待硬件传感器采样...")),
-            Register("monitor.sensor.restart", sensorRestartButton),
-            CreateToggleRow("monitor.cpu", "监控 CPU", "CPU 占用、温度和频率；启用底层硬件传感器轮询会带来一定内存与采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
-            CreateToggleRow("monitor.gpu", "监控显卡", "显卡占用和温度；不需要显卡温度时关闭可降低采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
-            CreateToggleRow("monitor.storage", "监控硬盘", "硬盘活动和温度；不需要硬盘温度时关闭可降低采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
-            CreateToggleRow("monitor.motherboard", "监控主板", "主板和超级 IO 温度；不需要主板温度时关闭可降低采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
-            CreateComboRow("monitor.disk", "选择监控的硬盘", "传感器列表在采样后自动刷新。", [("", "自动选择")], (_, _) => ApplyMonitorSettings(), 250),
-            CreateComboRow("monitor.cputemp", "选择 CPU 温度", "支持核心平均温度、封装温度和独立核心传感器。", [("Core Average", "自动（核心平均）")], (_, _) => ApplyMonitorSettings(), 250),
-            CreateComboRow("monitor.cpumethod", "CPU 使用率获取方式", "性能计数器不可用时自动回退到 CPU 时间。", [
-                ("PerformanceCounter", "使用性能计数器"),
-                ("SystemTimes", "基于 CPU 使用时间"),
-                ("HardwareMonitor", "使用硬件监控"),
-            ], (_, _) => ApplyMonitorSettings(), 220),
-            CreateToggleRow("monitor.network.all", "统计所有网络连接", "关闭后可只统计下方勾选的连接。", (_, _) => ApplyMonitorSettings())));
-        var networkCard = (StackPanel)((Border)page.Children[^1]).Child;
-        networkCard.Children.Add(Register("monitor.network.host", new StackPanel()));
-
-        page.Children.Add(CreateCard(
-            CreateNote("通知消息：每项独立启用，五分钟内不重复提醒。"),
-            CreateToggleRow("monitor.alert.traffic", "今日已使用流量达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
-            CreateTextRow("monitor.alert.traffic.value", "今日流量阈值（MB）", "默认 200 MB。", (_, _) => ApplyMonitorSettings(), 100),
-            CreateToggleRow("monitor.alert.mem", "内存利用率达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
-            CreateTextRow("monitor.alert.mem.value", "内存阈值（%）", string.Empty, (_, _) => ApplyMonitorSettings(), 100),
-            CreateToggleRow("monitor.alert.cpu", "CPU 温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
-            CreateTextRow("monitor.alert.cpu.value", "CPU 温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100),
-            CreateToggleRow("monitor.alert.gpu", "显卡温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
-            CreateTextRow("monitor.alert.gpu.value", "显卡温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100),
-            CreateToggleRow("monitor.alert.disk", "硬盘温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
-            CreateTextRow("monitor.alert.disk.value", "硬盘温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100),
-            CreateToggleRow("monitor.alert.motherboard", "主板温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
-            CreateTextRow("monitor.alert.motherboard.value", "主板温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100)));
-
+        // 2. 显示项目（列管理）
         var columnsCard = CreateCard(CreateNote("显示项目：点击一列进行编辑，支持添加/删除自定义列（含系统音量与蓝牙设备电量）；右侧按钮调整顺序或删除。"));
         var columnsStack = (StackPanel)columnsCard.Child;
         var columnToolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -194,7 +89,128 @@ public partial class SettingsWindow
         columnToolbar.Children.Add(resetButton);
         columnsStack.Children.Add(columnToolbar);
         columnsStack.Children.Add(Register("monitor.columns.host", new StackPanel()));
-        page.Children.Insert(1, columnsCard);
+        page.Children.Add(columnsCard);
+
+        // 3. 字体与文本样式
+        page.Children.Add(CreateCard(
+            CreateNote("字体与文本颜色：标签与数值分开绘制，数据刷新不会改变区域宽度。"),
+            CreateFontRow("monitor.fontfamily", "字体", "从系统已安装字体中选择，也可手动填写字体名称。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.fontsize", "字体大小", "6–32。", 6, 32, 0.5, (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.fontweight", "字体粗细", "调整任务栏监控文字的字重（如常规、半粗、粗体），自动重新测量列宽避免文字裁切。", [
+                ("Light", "细体"),
+                ("Normal", "常规"),
+                ("Medium", "中等"),
+                ("SemiBold", "半粗"),
+                ("Bold", "粗体"),
+            ], (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.themefollow", "文本主题跟随方式", "与「自动暗模式」保持对应：可选择关闭（固定使用深色配色）、跟随 Windows 模式（任务栏/开始菜单）或跟随应用模式（应用窗口）。", ThemeFollowOptions, (_, _) => ApplyMonitorSettings(), 200),
+            CreateColorRow("monitor.textcolor", "深色主题文本颜色", "点击选择颜色，左侧色块显示当前预览。", (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.textcolor.light", "浅色主题文本颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.text.opacity", "文本不透明度", "控制监控条文字的整体不透明度（10%–100%，默认 100%）。", 10, 100, 1, (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.itemcolors", "指定每个项目的颜色", "开启后可在上方「显示项目 → 高级样式」中分别设置标签和数值颜色。", (_, _) => { ApplyMonitorSettings(); RenderMonitorColumns(); })));
+
+        // 4. 背景样式
+        page.Children.Add(CreateCard(
+            CreateNote("背景样式：透明任务栏建议保持背景透明；关闭后可单独设置背景颜色、不透明度与深浅主题跟随。"),
+            CreateToggleRow("monitor.background.transparent", "背景透明", "推荐在透明任务栏上开启；关闭后可配置背景颜色、不透明度与主题跟随。", (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.background.themefollow", "背景主题跟随方式", "关闭背景透明后生效：可关闭（跟随文本深浅主题）或独立跟随 Windows 模式 / 应用模式切换深浅背景。", ThemeFollowOptions, (_, _) => ApplyMonitorSettings(), 200),
+            CreateColorRow("monitor.background", "深色主题背景颜色", "关闭背景透明时生效。", (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.background.light", "浅色主题背景颜色", "自动适应 Windows 主题时使用。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.background.opacity", "背景不透明度", "关闭背景透明后生效，控制背景填充的不透明度（0%–100%）。", 0, 100, 1, (_, _) => ApplyMonitorSettings())));
+
+        // 5. 数据格式与单位
+        page.Children.Add(CreateCard(
+            CreateNote("显示格式与单位：控制网速格式、内存口径、单位空格与鼠标提示。"),
+            CreateComboRow("monitor.memorydisplay", "内存显示方式", string.Empty, [
+                ("UsagePercentage", "已使用百分比"),
+                ("Used", "已使用内存"),
+                ("Available", "可用内存"),
+            ], (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.speedunit", "网速单位", string.Empty, [
+                ("BytesPerSecond", "B（字节）"),
+                ("BitsPerSecond", "b（比特）"),
+            ], (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.speedscale", "单位选择", string.Empty, [
+                ("Auto", "自动"),
+                ("FixedKB", "固定 KB / Kb"),
+                ("FixedMB", "固定 MB / Mb"),
+            ], (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.speedshort", "网速显示简洁模式", "减少小数位，单位不显示 B。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.speeddigits", "网速数据宽度", "用于固定数值区域的字符位数。", 1, 10, 1, (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.hideunit", "不显示网速单位", "固定 KB/MB 时生效；自动单位仍显示。", (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.hidepercent", "不显示百分号", "仅隐藏 % 符号，不改变数值。", (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.unitspace", "数值和单位用空格分隔", "例如 25 %、33 °C。", (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.tooltip", "显示鼠标提示", "悬停查看实时网速、硬件状态、今日流量与本机 IP。", (_, _) => ApplyMonitorSettings())));
+
+        // 6. 资源占用图与虚线框
+        page.Children.Add(CreateCard(
+            CreateNote("资源占用图：与原版一致支持填充柱状图、横向滚动图、虚线框和独立网速量程。"),
+            CreateToggleRow("monitor.graph", "显示资源占用图", "用于占用率和温度项目。", (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.graph.network", "显示网速占用图", "用于上传、下载和总网速。", (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.graph.type", "占用图类型", "填充柱状图占用最低；横向滚动图会逐帧重绘历史曲线，略微增加 CPU 与内存开销。", [
+                ("Bar", "填充柱状图"),
+                ("Scrolling", "横向滚动图"),
+            ], (_, _) => ApplyMonitorSettings(), perfHint: "滚动图略耗性能"),
+            CreateTextRow("monitor.graph.network.max", "网速占用图最大值", "默认 512 KB。", (_, _) => ApplyMonitorSettings(), 100),
+            CreateComboRow("monitor.graph.network.unit", "网速量程单位", string.Empty, [
+                ("false", "KB"),
+                ("true", "MB"),
+            ], (_, _) => ApplyMonitorSettings(), 100),
+            CreateDivider(),
+            CreateComboRow("monitor.graph.themefollow", "占用图主题跟随方式", "可选择关闭（使用下方默认颜色）、跟随 Windows 模式或跟随应用模式自动适配深浅主题强调色。", ThemeFollowOptions, (_, _) => ApplyMonitorSettings(), 200),
+            CreateColorRow("monitor.graph.color", "占用图默认颜色", "常规负载下的柱状或曲线填充颜色；透明度由下方「占用图不透明度」统一控制。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.graph.opacity", "占用图不透明度", "控制资源占用图填充颜色的不透明度（0%–100%，默认 40%）。", 0, 100, 1, (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.graph.threshold.enabled", "启用占用图阈值变色", "开启后，当某项占用百分比达到警告或高负载阈值时，该项占用图自动切换对应颜色。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.graph.threshold.warning", "警告阈值（%）", "达到此占比时占用图切换为警告颜色，默认 60%。", 10, 99, 1, (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.graph.threshold.warningcolor", "警告区间颜色", "占比介于警告阈值与高负载阈值之间时使用的填充颜色。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.graph.threshold.critical", "高负载阈值（%）", "达到此占比时占用图切换为高负载颜色，默认 85%。", 15, 100, 1, (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.graph.threshold.criticalcolor", "高负载区间颜色", "占比达到高负载阈值及以上时使用的填充颜色。", (_, _) => ApplyMonitorSettings()),
+            CreateDivider(),
+            CreateToggleRow("monitor.graph.border", "显示虚线框", "可在每个显示项目中单独覆盖。", (_, _) => ApplyMonitorSettings()),
+            CreateToggleRow("monitor.graph.border.customcolor", "虚线框使用自定义颜色", "关闭时自动跟随占用图颜色；开启后可单独设置虚线框颜色。", (_, _) => ApplyMonitorSettings()),
+            CreateColorRow("monitor.graph.border.color", "虚线框颜色", "点击选择虚线框颜色；不透明度由下方滑块控制。", (_, _) => ApplyMonitorSettings()),
+            CreateSliderRow("monitor.graph.border.opacity", "虚线框不透明度", "控制虚线框的不透明度（0%–100%，默认 45%）。", 0, 100, 1, (_, _) => ApplyMonitorSettings())));
+
+        // 7. 硬件传感器与采样
+        var sensorRestartButton = CreateButton("以管理员权限重启并读取温度", (_, _) => RestartAsAdministrator(), primary: true);
+        sensorRestartButton.HorizontalAlignment = HorizontalAlignment.Left;
+        sensorRestartButton.Margin = new Thickness(0, 0, 0, 12);
+        page.Children.Add(CreateCard(
+            CreateNote("硬件监控自动启动。温度来源取决于主板和传感器驱动；部分设备需要管理员权限。"),
+            Register("monitor.sensor.status", CreateNote("正在等待硬件传感器采样...")),
+            Register("monitor.sensor.restart", sensorRestartButton),
+            CreateSliderRow("monitor.interval", "监控时间间隔", "200–30000 毫秒，默认 1000 毫秒。低于 500 毫秒会高频轮询底层硬件传感器，显著增加 CPU 占用。", 200, 30000, 2, (_, _) => ApplyMonitorSettings(), perfHint: "过短耗 CPU"),
+            CreateToggleRow("monitor.cpu", "监控 CPU", "CPU 占用、温度和频率；启用底层硬件传感器轮询会带来一定内存与采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
+            CreateToggleRow("monitor.gpu", "监控显卡", "显卡占用和温度；不需要显卡温度时关闭可降低采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
+            CreateToggleRow("monitor.storage", "监控硬盘", "硬盘活动和温度；不需要硬盘温度时关闭可降低采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
+            CreateToggleRow("monitor.motherboard", "监控主板", "主板和超级 IO 温度；不需要主板温度时关闭可降低采样开销。", (_, _) => ApplyMonitorSettings(), perfHint: "传感器轮询"),
+            CreateComboRow("monitor.cputemp", "选择 CPU 温度", "支持核心平均温度、封装温度和独立核心传感器。", [("Core Average", "自动（核心平均）")], (_, _) => ApplyMonitorSettings(), 250),
+            CreateComboRow("monitor.disk", "选择监控的硬盘", "传感器列表在采样后自动刷新。", [("", "自动选择")], (_, _) => ApplyMonitorSettings(), 250),
+            CreateComboRow("monitor.cpumethod", "CPU 使用率获取方式", "性能计数器不可用时自动回退到 CPU 时间。", [
+                ("PerformanceCounter", "使用性能计数器"),
+                ("SystemTimes", "基于 CPU 使用时间"),
+                ("HardwareMonitor", "使用硬件监控"),
+            ], (_, _) => ApplyMonitorSettings(), 220),
+            CreateToggleRow("monitor.network.all", "统计所有网络连接", "关闭后可只统计下方勾选的连接。", (_, _) => ApplyMonitorSettings())));
+        var networkCard = (StackPanel)((Border)page.Children[^1]).Child;
+        networkCard.Children.Add(Register("monitor.network.host", new StackPanel()));
+
+        // 8. 阈值提醒通知
+        page.Children.Add(CreateCard(
+            CreateNote("通知消息：每项独立启用，五分钟内不重复提醒。"),
+            CreateToggleRow("monitor.alert.traffic", "今日已使用流量达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
+            CreateTextRow("monitor.alert.traffic.value", "今日流量阈值（MB）", "默认 200 MB。", (_, _) => ApplyMonitorSettings(), 100),
+            CreateToggleRow("monitor.alert.mem", "内存利用率达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
+            CreateTextRow("monitor.alert.mem.value", "内存阈值（%）", string.Empty, (_, _) => ApplyMonitorSettings(), 100),
+            CreateToggleRow("monitor.alert.cpu", "CPU 温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
+            CreateTextRow("monitor.alert.cpu.value", "CPU 温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100),
+            CreateToggleRow("monitor.alert.gpu", "显卡温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
+            CreateTextRow("monitor.alert.gpu.value", "显卡温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100),
+            CreateToggleRow("monitor.alert.disk", "硬盘温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
+            CreateTextRow("monitor.alert.disk.value", "硬盘温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100),
+            CreateToggleRow("monitor.alert.motherboard", "主板温度达到阈值时通知", string.Empty, (_, _) => ApplyMonitorSettings()),
+            CreateTextRow("monitor.alert.motherboard.value", "主板温度阈值（°C）", string.Empty, (_, _) => ApplyMonitorSettings(), 100)));
+
         return page;
     }
 
@@ -808,12 +824,16 @@ public partial class SettingsWindow
 
         advancedPanel.Children.Add(CreateCellOverrideEditor("占用图", config.ShowGraph, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ShowGraph = value })));
         advancedPanel.Children.Add(CreateCellOverrideEditor("虚线外框", config.ShowGraphBorder, value => UpdateMonitorCell(columnId, topRow, cell => cell with { ShowGraphBorder = value })));
-        panel.Children.Add(new Expander
+        var advancedExpander = new Expander
         {
             Header = "高级样式",
             Content = advancedPanel,
+            IsExpanded = _monitorCellAdvancedExpanded,
             Margin = new Thickness(0, 2, 0, 4),
-        });
+        };
+        advancedExpander.Expanded += (_, _) => _monitorCellAdvancedExpanded = true;
+        advancedExpander.Collapsed += (_, _) => _monitorCellAdvancedExpanded = false;
+        panel.Children.Add(advancedExpander);
         border.Child = panel;
         return border;
     }

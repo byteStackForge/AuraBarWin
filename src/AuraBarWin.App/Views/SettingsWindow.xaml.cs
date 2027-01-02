@@ -72,6 +72,7 @@ public partial class SettingsWindow : Window
         _modulePages["Monitor"] = BuildMonitorPage();
         _modulePages["Theme"] = BuildThemePage();
         _modulePages["Optimization"] = BuildOptimizationPage();
+        _modulePages["Diagnostics"] = BuildDiagnosticsPage();
 
         SyncControlsFromStore();
         RenderSavedProfiles();
@@ -103,6 +104,7 @@ public partial class SettingsWindow : Window
             "Monitor" => "任务栏监控",
             "Theme" => "自动暗模式",
             "Optimization" => "装机优化与系统工具",
+            "Diagnostics" => "资源占用诊断",
             "About" => "关于 AuraBarWin",
             _ => "通用设置",
         };
@@ -123,6 +125,40 @@ public partial class SettingsWindow : Window
         else if (pageId == "Optimization")
         {
             RenderSystemTweaks();
+        }
+        else if (pageId == "Diagnostics")
+        {
+            RenderDiagnosticsView();
+        }
+    }
+
+    private void SelectSidebarRadio(string pageId)
+    {
+        foreach (var radio in FindVisualChildren<RadioButton>(this))
+        {
+            if (string.Equals(radio.Tag as string, pageId, StringComparison.Ordinal))
+            {
+                radio.IsChecked = true;
+                return;
+            }
+        }
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T matched)
+            {
+                yield return matched;
+            }
+
+            foreach (var nested in FindVisualChildren<T>(child))
+            {
+                yield return nested;
+            }
         }
     }
 

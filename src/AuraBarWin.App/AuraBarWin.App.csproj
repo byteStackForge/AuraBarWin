@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\AuraBarWin.ico" />
+    <Resource Include="Assets\AuraBarWin.png" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AuraBarWin.Core\AuraBarWin.Core.csproj" />
