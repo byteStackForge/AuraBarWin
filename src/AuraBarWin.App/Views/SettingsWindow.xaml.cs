@@ -618,6 +618,7 @@ public partial class SettingsWindow : Window
                 return;
             }
 
+            SynchronizeOptimizationSnapshot();
             _store.SaveCurrentAsProfile(customName);
             RenderSavedProfiles();
         }
@@ -662,6 +663,12 @@ public partial class SettingsWindow : Window
         Func<bool, string> buildFileName,
         Action<string, bool> saveAction)
     {
+        if (ReferenceEquals(snapshot, _store.Portable))
+        {
+            SynchronizeOptimizationSnapshot();
+            snapshot = _store.Portable;
+        }
+
         var containsSecrets = SettingsTransferDocument.ContainsSecrets(snapshot);
         var includeSecrets = false;
         if (containsSecrets)

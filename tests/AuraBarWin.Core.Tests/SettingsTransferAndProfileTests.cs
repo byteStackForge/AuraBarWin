@@ -1,6 +1,7 @@
 using AuraBarWin.Core.Brightness;
 using AuraBarWin.Core.Localization;
 using AuraBarWin.Core.Monitoring;
+using AuraBarWin.Core.Optimization;
 using AuraBarWin.Core.Settings;
 using AuraBarWin.Core.Translation;
 using Xunit;
@@ -84,6 +85,10 @@ public sealed class SettingsTransferAndProfileTests
                 IdleMinutes = 10,
                 IdleDimBrightnessPercent = 20,
             },
+            SystemOptimization = new SystemOptimizationSettings
+            {
+                EnabledTweakIds = ["show-file-extensions", "disable-start-bing-search"],
+            },
         };
 
         var json = SettingsTransferDocument.CreateFrom(original, "0.1.0").ToJson();
@@ -141,6 +146,7 @@ public sealed class SettingsTransferAndProfileTests
         Assert.Equal(BrightnessOsdMode.ForceTopMost, imported.Preferences.DisplayBrightness.OsdMode);
         Assert.True(imported.Preferences.DisplayBrightness.ScheduleSmoothTransition);
         Assert.Equal(20, imported.Preferences.DisplayBrightness.IdleDimBrightnessPercent);
+        Assert.Equal(["show-file-extensions", "disable-start-bing-search"], imported.Preferences.SystemOptimization.EnabledTweakIds);
     }
 
     [Fact]

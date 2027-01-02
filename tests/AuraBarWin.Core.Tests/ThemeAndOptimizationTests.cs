@@ -53,14 +53,92 @@ public sealed class ThemeAndOptimizationTests
         {
             "disable-defrag-task",
             "enable-ssd-trim",
-            "disable-hibernation",
             "enable-fast-startup",
             "disable-onedrive",
             "fast-shutdown",
             "show-taskbar-seconds",
             "unlock-netplwiz-autologon",
+            "show-file-extensions",
+            "explorer-open-this-pc",
+            "disable-start-bing-search",
+            "disable-windows-ads",
+            "disable-sticky-keys-prompt",
+            "enable-long-paths",
+            "disable-update-auto-restart",
         };
         Assert.Equal(expected, recommended);
+        Assert.Equal("enable-fast-startup", SystemTweakCatalog.AllTweaks.Single(item => item.Id == "disable-hibernation").MutuallyExclusiveTweakId);
+        Assert.Equal("disable-hibernation", SystemTweakCatalog.AllTweaks.Single(item => item.Id == "enable-fast-startup").MutuallyExclusiveTweakId);
+    }
+
+    [Fact]
+    public void OptimizationPlanner_ExpandsMutualExclusionsAndOrdersDisableBeforeEnable()
+    {
+        var states = SystemTweakCatalog.AllTweaks
+            .Select(definition => new SystemTweakState(definition, definition.Id == "disable-hibernation", string.Empty))
+            .ToList();
+        var desired = new[]
+        {
+            new SystemTweakPresetChange("enable-fast-startup", true),
+        };
+
+        var changes = SystemOptimizationPlanner.GetRequiredChanges(states, desired);
+
+        Assert.Equal(2, changes.Count);
+        Assert.Equal(new SystemTweakPresetChange("disable-hibernation", false), changes[0]);
+        Assert.Equal(new SystemTweakPresetChange("enable-fast-startup", true), changes[1]);
+    }
+
+    [Fact]
+    public void OptimizationPlanner_IgnoresUnknownIdsAndUnchangedStates()
+    {
+        var states = SystemTweakCatalog.AllTweaks
+            .Select(definition => new SystemTweakState(definition, definition.Id == "show-file-extensions", string.Empty))
+            .ToList();
+        var desired = new[]
+        {
+            new SystemTweakPresetChange("show-file-extensions", true),
+            new SystemTweakPresetChange("missing-tweak", true),
+        };
+
+        Assert.Empty(SystemOptimizationPlanner.GetRequiredChanges(states, desired));
+        Assert.DoesNotContain(SystemOptimizationPresetCatalog.AllPresets.Single(item => item.Id == "clean-daily").Changes,
+            change => change.TweakId is "disable-hibernation" or "enable-fast-startup" or "disable-windows-update" or "disable-firewall-profiles");
+    }
+
+    [Theory]
+    [InlineData("NTFS DisableDeleteNotify = 0\r\nReFS DisableDeleteNotify = 1", true)]
+    [InlineData("NTFS DisableDeleteNotify = 1\r\nReFS DisableDeleteNotify = 0", false)]
+    [InlineData("DisableDeleteNotify = 0", true)]
+    [InlineData("DisableDeleteNotify = 1", false)]
+    [InlineData("unexpected", false)]
+    public void TrimStatusParser_ReadsNtfsStateWithoutBeingConfusedByRefs(string output, bool expected)
+    {
+        Assert.Equal(expected, TrimStatusParser.IsNtfsTrimEnabled(output));
+    }
+
+    [Fact]
+    public void PowerPlanParser_FindsLocalizedUltimatePlanAndActiveGuid()
+    {
+        const string listOutput = """
+        现有电源使用方案 (* 表示活动)
+        电源方案 GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (平衡) *
+        电源方案 GUID: e9a42b02-d5df-448d-aa00-03f14749eb61  (卓越性能)
+        """;
+        const string activeOutput = "现有电源使用方案: e9a42b02-d5df-448d-aa00-03f14749eb61  (卓越性能)";
+
+        Assert.Equal("e9a42b02-d5df-448d-aa00-03f14749eb61", PowerPlanParser.FindUltimatePerformanceGuid(listOutput));
+        Assert.Equal("381b4222-f694-41f0-9685-ff5bb260df2e", PowerPlanParser.GetActiveSchemeGuid(listOutput));
+        Assert.Equal("e9a42b02-d5df-448d-aa00-03f14749eb61", PowerPlanParser.GetActiveSchemeGuid(activeOutput));
+    }
+
+    [Fact]
+    public void StickyKeysFlagsParser_PreservesOtherAccessibilityFlags()
+    {
+        Assert.False(StickyKeysFlagsParser.IsPromptDisabled("510"));
+        Assert.Equal("506", StickyKeysFlagsParser.SetPromptDisabled("510", true));
+        Assert.True(StickyKeysFlagsParser.IsPromptDisabled("506"));
+        Assert.Equal("510", StickyKeysFlagsParser.SetPromptDisabled("506", false));
     }
 
     [Fact]

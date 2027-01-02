@@ -366,7 +366,7 @@
                 </StackPanel>
                 <TextBlock Text="已保存的配置" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <StackPanel x:Name="SavedProfilesPanel"/>
-                <TextBlock Text="开机启动项、硬件传感器授权和系统优化状态不会迁移，已保存的方案仅保留在本机。" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,10,0,0"/>
+                <TextBlock Text="开机启动项与硬件传感器授权不会迁移；装机优化仅保存开关清单，换机后需在「装机优化」中确认应用，不会自动修改系统。" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,10,0,0"/>
               </StackPanel>
             </Border>
           </StackPanel>

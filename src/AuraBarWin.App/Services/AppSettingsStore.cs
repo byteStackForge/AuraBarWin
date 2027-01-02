@@ -4,6 +4,7 @@ using AuraBarWin.Core;
 using AuraBarWin.Core.Brightness;
 using AuraBarWin.Core.Clipboard;
 using AuraBarWin.Core.Modules;
+using AuraBarWin.Core.Optimization;
 using AuraBarWin.Core.Settings;
 using AuraBarWin.Core.Translation;
 
@@ -252,6 +253,7 @@ public sealed class AppSettingsStore
         var brightnessSchedule = brightness.ScheduleEntries?.ToList() ?? [];
         var clipboard = snapshot.Clipboard ?? new ClipboardSettings();
         var translation = snapshot.Translation ?? new TranslationSettings();
+        var systemOptimization = snapshot.SystemOptimization ?? new SystemOptimizationSettings();
 
         return snapshot with
         {
@@ -327,6 +329,13 @@ public sealed class AppSettingsStore
                 Services = translation.Services?.Count > 0 ? translation.Services.ToList() : TranslationSettings.CreateDefaultServices(),
                 OcrServices = translation.OcrServices?.Count > 0 ? translation.OcrServices.ToList() : TranslationSettings.CreateDefaultOcrServices(),
                 Favorites = translation.Favorites?.ToList() ?? [],
+            },
+            SystemOptimization = systemOptimization with
+            {
+                EnabledTweakIds = systemOptimization.EnabledTweakIds?
+                    .Where(id => SystemTweakCatalog.AllTweaks.Any(tweak => string.Equals(tweak.Id, id, StringComparison.OrdinalIgnoreCase)))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList() ?? [],
             },
         };
     }
