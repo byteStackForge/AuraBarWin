@@ -107,10 +107,13 @@ public sealed class AppSettingsStore
         return profile;
     }
 
-    public void ApplyProfile(Guid profileId)
+    public void ApplyProfile(Guid profileId, bool preserveCurrentSecrets = false)
     {
         var profile = ProfileLibrary.ActivateProfile(profileId);
-        Portable = NormalizePortableSettings(profile.Snapshot);
+        var nextSnapshot = preserveCurrentSecrets
+            ? SettingsTransferDocument.PreserveSecretsFrom(profile.Snapshot, Portable)
+            : profile.Snapshot;
+        Portable = NormalizePortableSettings(nextSnapshot);
         SaveJson(_portableFilePath, Portable);
         SaveProfiles();
         SettingsChanged?.Invoke();
@@ -133,16 +136,36 @@ public sealed class AppSettingsStore
 
     public void ExportToFile(string filePath, bool includeSecrets = true)
     {
-        var document = SettingsTransferDocument.CreateFrom(Portable, includeSecrets: includeSecrets);
+        ExportSnapshotToFile(Portable, filePath, includeSecrets: includeSecrets);
+    }
+
+    public void ExportProfileToFile(Guid profileId, string filePath, bool includeSecrets = true)
+    {
+        var profile = ProfileLibrary.Profiles.FirstOrDefault(item => item.Id == profileId)
+            ?? throw new SettingsTransferException(SettingsTransferErrorCode.ProfileNotFound, "Profile not found.");
+        ExportSnapshotToFile(profile.Snapshot, filePath, includeSecrets: includeSecrets);
+    }
+
+    public static void ExportSnapshotToFile(PortableSettingsSnapshot snapshot, string filePath, bool includeSecrets = true)
+    {
+        var document = SettingsTransferDocument.CreateFrom(snapshot, includeSecrets: includeSecrets);
         File.WriteAllText(filePath, document.ToJson());
     }
 
-    public SettingsProfile ImportFromFile(string filePath, string profileName)
+    public SettingsProfile ImportFromFile(string filePath, string profileName, bool preserveCurrentSecrets = false)
     {
         var json = File.ReadAllText(filePath);
         var document = SettingsTransferDocument.FromJson(json);
+        return ImportDocument(document, profileName, preserveCurrentSecrets);
+    }
+
+    public SettingsProfile ImportDocument(SettingsTransferDocument document, string profileName, bool preserveCurrentSecrets = false)
+    {
         var profile = ProfileLibrary.ImportDocumentAsProfile(profileName, document);
-        Portable = NormalizePortableSettings(profile.Snapshot);
+        var nextSnapshot = preserveCurrentSecrets
+            ? SettingsTransferDocument.PreserveSecretsFrom(profile.Snapshot, Portable)
+            : profile.Snapshot;
+        Portable = NormalizePortableSettings(nextSnapshot);
         SaveJson(_portableFilePath, Portable);
         SaveProfiles();
         SettingsChanged?.Invoke();

@@ -354,7 +354,8 @@ public partial class App : System.Windows.Application
     private bool TryAcquireSingleInstanceMutex(string[]? args)
     {
         var waitForPrevious = args is not null && args.Any(arg =>
-            string.Equals(arg, "--elevated-restart", StringComparison.OrdinalIgnoreCase));
+            string.Equals(arg, "--elevated-restart", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(arg, "--restart", StringComparison.OrdinalIgnoreCase));
         var attempts = waitForPrevious ? 25 : 1;
         for (var i = 0; i < attempts; i++)
         {
@@ -1275,8 +1276,53 @@ public partial class App : System.Windows.Application
             TrayMenuEntry.Item("检查更新", () => _ = RunManualUpdateCheckAsync()),
             TrayMenuEntry.Item("打开设置", () => ShowSettingsWindow()),
             TrayMenuEntry.Separator(),
+            TrayMenuEntry.Item("重启程序", RestartApplication),
             TrayMenuEntry.Item("退出程序", () => Shutdown()),
         ]);
+    }
+
+    private void RestartApplication()
+    {
+        var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            ShowBalloon("重启失败", "未能定位当前程序路径。");
+            return;
+        }
+
+        try
+        {
+            _singleInstanceMutex?.ReleaseMutex();
+        }
+        catch
+        {
+        }
+
+        _singleInstanceMutex?.Dispose();
+        _singleInstanceMutex = null;
+
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = "--restart",
+                WorkingDirectory = Path.GetDirectoryName(exePath) ?? Environment.CurrentDirectory,
+                UseShellExecute = true,
+            };
+            var started = Process.Start(startInfo);
+            if (started is null)
+            {
+                throw new InvalidOperationException("未能启动新的程序实例。");
+            }
+
+            Shutdown();
+        }
+        catch (Exception ex)
+        {
+            _singleInstanceMutex = new Mutex(true, "AuraBarWin_SingleInstance_Mutex", out _);
+            ShowBalloon("重启失败", ex.Message);
+        }
     }
 
     private void HandleClipboardCaptured(ClipboardItem captured)
@@ -1459,6 +1505,7 @@ public partial class App : System.Windows.Application
             }),
             TrayMenuEntry.Item("打开设置", () => ShowSettingsWindow("Brightness")),
             TrayMenuEntry.Separator(),
+            TrayMenuEntry.Item("重启程序", RestartApplication),
             TrayMenuEntry.Item("退出程序", () => Shutdown()),
         ]);
     }

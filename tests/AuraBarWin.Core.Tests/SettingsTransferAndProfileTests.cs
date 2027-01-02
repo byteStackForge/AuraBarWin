@@ -2,6 +2,7 @@ using AuraBarWin.Core.Brightness;
 using AuraBarWin.Core.Localization;
 using AuraBarWin.Core.Monitoring;
 using AuraBarWin.Core.Settings;
+using AuraBarWin.Core.Translation;
 using Xunit;
 
 namespace AuraBarWin.Core.Tests;
@@ -192,5 +193,173 @@ public sealed class SettingsTransferAndProfileTests
         var imported = library.ImportDocumentAsProfile("迁移配置", doc);
         Assert.Equal(imported.Id, library.ActiveProfileId);
         Assert.Equal(TaskbarAccentMode.Acrylic, imported.Snapshot.TaskbarAppearance.NormalState);
+    }
+
+    [Fact]
+    public void ShouldPromptSecretChoice_OnlyWhenCurrentHasSecretsAndDiffersFromTarget()
+    {
+        var emptySnapshot = PortableSettingsSnapshot.CreateDefault();
+        var withSecrets = CreateSnapshotWithSecrets("youdao-key", "youdao-secret", "ocr-key", "ocr-secret");
+        var sanitized = SettingsTransferDocument.SanitizeSecrets(withSecrets);
+        var sameSecretsDifferentAppearance = withSecrets with
+        {
+            TaskbarAppearance = new TaskbarAppearanceSettings { NormalState = TaskbarAccentMode.Blur },
+        };
+        var differentSecrets = CreateSnapshotWithSecrets("other-key", "other-secret", "ocr-key", "ocr-secret");
+
+        Assert.False(SettingsTransferDocument.ShouldPromptSecretChoice(emptySnapshot, withSecrets));
+        Assert.False(SettingsTransferDocument.ShouldPromptSecretChoice(emptySnapshot, sanitized));
+        Assert.False(SettingsTransferDocument.ShouldPromptSecretChoice(withSecrets, sameSecretsDifferentAppearance));
+        Assert.True(SettingsTransferDocument.ShouldPromptSecretChoice(withSecrets, sanitized));
+        Assert.True(SettingsTransferDocument.ShouldPromptSecretChoice(withSecrets, differentSecrets));
+    }
+
+    [Fact]
+    public void PreserveSecretsFrom_RestoresTranslationAndOcrSecretsIntoSanitizedTargetWithoutMutatingTarget()
+    {
+        var current = CreateSnapshotWithSecrets("my-trans-key", "my-trans-secret", "my-ocr-key", "my-ocr-secret");
+        var sanitizedTarget = SettingsTransferDocument.SanitizeSecrets(current) with
+        {
+            Language = AppLanguage.English,
+            AudioSpectrum = new AudioSpectrumSettings { BarCount = 72 },
+        };
+
+        var merged = SettingsTransferDocument.PreserveSecretsFrom(sanitizedTarget, current);
+
+        Assert.Equal(AppLanguage.English, merged.Language);
+        Assert.Equal(72, merged.AudioSpectrum.BarCount);
+        var mergedTrans = Assert.Single(merged.Translation.Services, svc => svc.Id == "svc-youdao-api");
+        Assert.Equal("my-trans-key", mergedTrans.ApiKey);
+        Assert.Equal("my-trans-secret", mergedTrans.ApiSecret);
+        var mergedOcr = Assert.Single(merged.Translation.OcrServices, svc => svc.Id == "ocr-baidu");
+        Assert.Equal("my-ocr-key", mergedOcr.ApiKey);
+        Assert.Equal("my-ocr-secret", mergedOcr.ApiSecret);
+
+        Assert.False(SettingsTransferDocument.ContainsSecrets(sanitizedTarget));
+    }
+
+    [Fact]
+    public void PreserveSecretsFrom_FallsBackToUniqueKindAndEndpointWhenIdDiffersAndSkipsAmbiguousMatches()
+    {
+        var current = PortableSettingsSnapshot.CreateDefault() with
+        {
+            Translation = new TranslationSettings
+            {
+                Services =
+                [
+                    new TranslationServiceConfig
+                    {
+                        Id = "local-openai-1",
+                        Name = "DeepSeek",
+                        Kind = TranslationProviderKind.OpenAiCompatible,
+                        EndpointUrl = "https://api.deepseek.com/v1/chat/completions/",
+                        ApiKey = "sk-deepseek-local",
+                    },
+                    new TranslationServiceConfig
+                    {
+                        Id = "ambig-1",
+                        Name = "OpenAI A",
+                        Kind = TranslationProviderKind.OpenAiCompatible,
+                        EndpointUrl = "https://api.openai.com/v1/chat/completions",
+                        ApiKey = "sk-a",
+                    },
+                    new TranslationServiceConfig
+                    {
+                        Id = "ambig-2",
+                        Name = "OpenAI B",
+                        Kind = TranslationProviderKind.OpenAiCompatible,
+                        EndpointUrl = "https://api.openai.com/v1/chat/completions",
+                        ApiKey = "sk-b",
+                    },
+                ],
+                OcrServices =
+                [
+                    new OcrServiceConfig
+                    {
+                        Id = "local-vision-1",
+                        Name = "Vision",
+                        Kind = OcrProviderKind.OpenAiVisionOcr,
+                        EndpointUrl = "https://api.openai.com/v1/chat/completions",
+                        ApiKey = "sk-vision-local",
+                    },
+                ],
+            },
+        };
+
+        var target = PortableSettingsSnapshot.CreateDefault() with
+        {
+            Translation = new TranslationSettings
+            {
+                Services =
+                [
+                    new TranslationServiceConfig
+                    {
+                        Id = "imported-openai-new-id",
+                        Name = "DeepSeek Imported",
+                        Kind = TranslationProviderKind.OpenAiCompatible,
+                        EndpointUrl = "https://api.deepseek.com/v1/chat/completions",
+                        ApiKey = string.Empty,
+                    },
+                    new TranslationServiceConfig
+                    {
+                        Id = "imported-ambig-new-id",
+                        Name = "OpenAI Imported",
+                        Kind = TranslationProviderKind.OpenAiCompatible,
+                        EndpointUrl = "https://api.openai.com/v1/chat/completions",
+                        ApiKey = string.Empty,
+                    },
+                ],
+                OcrServices =
+                [
+                    new OcrServiceConfig
+                    {
+                        Id = "imported-vision-new-id",
+                        Name = "Vision Imported",
+                        Kind = OcrProviderKind.OpenAiVisionOcr,
+                        EndpointUrl = "https://api.openai.com/v1/chat/completions/",
+                        ApiKey = string.Empty,
+                    },
+                ],
+            },
+        };
+
+        var merged = SettingsTransferDocument.PreserveSecretsFrom(target, current);
+
+        var deepseek = Assert.Single(merged.Translation.Services, svc => svc.Id == "imported-openai-new-id");
+        Assert.Equal("sk-deepseek-local", deepseek.ApiKey);
+
+        var ambiguous = Assert.Single(merged.Translation.Services, svc => svc.Id == "imported-ambig-new-id");
+        Assert.Equal(string.Empty, ambiguous.ApiKey);
+
+        var vision = Assert.Single(merged.Translation.OcrServices, svc => svc.Id == "imported-vision-new-id");
+        Assert.Equal("sk-vision-local", vision.ApiKey);
+    }
+
+    private static PortableSettingsSnapshot CreateSnapshotWithSecrets(
+        string transApiKey,
+        string transApiSecret,
+        string ocrApiKey,
+        string ocrApiSecret)
+    {
+        var defaults = PortableSettingsSnapshot.CreateDefault();
+        var services = defaults.Translation.Services
+            .Select(svc => svc.Id == "svc-youdao-api"
+                ? svc with { ApiKey = transApiKey, ApiSecret = transApiSecret, Enabled = true }
+                : svc)
+            .ToList();
+        var ocrServices = defaults.Translation.OcrServices
+            .Select(svc => svc.Id == "ocr-baidu"
+                ? svc with { ApiKey = ocrApiKey, ApiSecret = ocrApiSecret, Enabled = true }
+                : svc)
+            .ToList();
+
+        return defaults with
+        {
+            Translation = defaults.Translation with
+            {
+                Services = services,
+                OcrServices = ocrServices,
+            },
+        };
     }
 }

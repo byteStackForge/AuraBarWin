@@ -63,6 +63,58 @@ public sealed class SettingsTransferDocument
                translation.OcrServices.Any(svc => !string.IsNullOrWhiteSpace(svc.ApiKey) || !string.IsNullOrWhiteSpace(svc.ApiSecret));
     }
 
+    public static bool ShouldPromptSecretChoice(PortableSettingsSnapshot current, PortableSettingsSnapshot target)
+    {
+        return ContainsSecrets(current) && HasSecretDifferences(current, target);
+    }
+
+    public static bool HasSecretDifferences(PortableSettingsSnapshot current, PortableSettingsSnapshot target)
+    {
+        var currentServices = ExtractTranslationSecretEntries(current);
+        var targetServices = ExtractTranslationSecretEntries(target);
+        if (!currentServices.SequenceEqual(targetServices))
+        {
+            return true;
+        }
+
+        var currentOcr = ExtractOcrSecretEntries(current);
+        var targetOcr = ExtractOcrSecretEntries(target);
+        return !currentOcr.SequenceEqual(targetOcr);
+    }
+
+    public static PortableSettingsSnapshot PreserveSecretsFrom(PortableSettingsSnapshot target, PortableSettingsSnapshot current)
+    {
+        var currentTranslation = current.Translation;
+        if (currentTranslation is null || !ContainsSecrets(current))
+        {
+            return target;
+        }
+
+        var targetTranslation = target.Translation ?? new AuraBarWin.Core.Translation.TranslationSettings();
+        var currentServicesWithSecrets = (currentTranslation.Services ?? [])
+            .Where(HasServiceSecret)
+            .ToList();
+        var currentOcrWithSecrets = (currentTranslation.OcrServices ?? [])
+            .Where(HasOcrSecret)
+            .ToList();
+
+        var mergedServices = (targetTranslation.Services ?? [])
+            .Select(svc => MergeTranslationServiceSecret(svc, currentServicesWithSecrets))
+            .ToList();
+        var mergedOcrServices = (targetTranslation.OcrServices ?? [])
+            .Select(svc => MergeOcrServiceSecret(svc, currentOcrWithSecrets))
+            .ToList();
+
+        return target with
+        {
+            Translation = targetTranslation with
+            {
+                Services = mergedServices,
+                OcrServices = mergedOcrServices,
+            },
+        };
+    }
+
     public static PortableSettingsSnapshot SanitizeSecrets(PortableSettingsSnapshot snapshot)
     {
         var translation = snapshot.Translation;
@@ -82,6 +134,126 @@ public sealed class SettingsTransferDocument
                     .Select(svc => svc with { ApiKey = string.Empty, ApiSecret = string.Empty })
                     .ToList(),
             },
+        };
+    }
+
+    private static bool HasServiceSecret(AuraBarWin.Core.Translation.TranslationServiceConfig service) =>
+        !string.IsNullOrWhiteSpace(service.ApiKey) || !string.IsNullOrWhiteSpace(service.ApiSecret);
+
+    private static bool HasOcrSecret(AuraBarWin.Core.Translation.OcrServiceConfig service) =>
+        !string.IsNullOrWhiteSpace(service.ApiKey) || !string.IsNullOrWhiteSpace(service.ApiSecret);
+
+    private static string NormalizeSecretValue(string? value) => (value ?? string.Empty).Trim();
+
+    private static string NormalizeEndpoint(string? endpoint) => (endpoint ?? string.Empty).Trim().TrimEnd('/');
+
+    private static List<(string Id, AuraBarWin.Core.Translation.TranslationProviderKind Kind, string ApiKey, string ApiSecret)> ExtractTranslationSecretEntries(PortableSettingsSnapshot snapshot)
+    {
+        var services = snapshot.Translation?.Services;
+        if (services is null)
+        {
+            return [];
+        }
+
+        return services
+            .Where(HasServiceSecret)
+            .Select(svc => (
+                Id: (svc.Id ?? string.Empty).Trim().ToLowerInvariant(),
+                svc.Kind,
+                ApiKey: NormalizeSecretValue(svc.ApiKey),
+                ApiSecret: NormalizeSecretValue(svc.ApiSecret)))
+            .OrderBy(item => item.Id, StringComparer.Ordinal)
+            .ThenBy(item => item.Kind)
+            .ThenBy(item => item.ApiKey, StringComparer.Ordinal)
+            .ThenBy(item => item.ApiSecret, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static List<(string Id, AuraBarWin.Core.Translation.OcrProviderKind Kind, string ApiKey, string ApiSecret)> ExtractOcrSecretEntries(PortableSettingsSnapshot snapshot)
+    {
+        var services = snapshot.Translation?.OcrServices;
+        if (services is null)
+        {
+            return [];
+        }
+
+        return services
+            .Where(HasOcrSecret)
+            .Select(svc => (
+                Id: (svc.Id ?? string.Empty).Trim().ToLowerInvariant(),
+                svc.Kind,
+                ApiKey: NormalizeSecretValue(svc.ApiKey),
+                ApiSecret: NormalizeSecretValue(svc.ApiSecret)))
+            .OrderBy(item => item.Id, StringComparer.Ordinal)
+            .ThenBy(item => item.Kind)
+            .ThenBy(item => item.ApiKey, StringComparer.Ordinal)
+            .ThenBy(item => item.ApiSecret, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static AuraBarWin.Core.Translation.TranslationServiceConfig MergeTranslationServiceSecret(
+        AuraBarWin.Core.Translation.TranslationServiceConfig targetService,
+        List<AuraBarWin.Core.Translation.TranslationServiceConfig> currentServicesWithSecrets)
+    {
+        var matched = currentServicesWithSecrets.FirstOrDefault(item =>
+            !string.IsNullOrWhiteSpace(targetService.Id) &&
+            string.Equals(item.Id, targetService.Id, StringComparison.OrdinalIgnoreCase));
+
+        if (matched is null)
+        {
+            var targetEndpoint = NormalizeEndpoint(targetService.EndpointUrl);
+            var candidates = currentServicesWithSecrets
+                .Where(item => item.Kind == targetService.Kind &&
+                               string.Equals(NormalizeEndpoint(item.EndpointUrl), targetEndpoint, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (candidates.Count == 1)
+            {
+                matched = candidates[0];
+            }
+        }
+
+        if (matched is null)
+        {
+            return targetService;
+        }
+
+        return targetService with
+        {
+            ApiKey = !string.IsNullOrWhiteSpace(matched.ApiKey) ? matched.ApiKey : targetService.ApiKey,
+            ApiSecret = !string.IsNullOrWhiteSpace(matched.ApiSecret) ? matched.ApiSecret : targetService.ApiSecret,
+        };
+    }
+
+    private static AuraBarWin.Core.Translation.OcrServiceConfig MergeOcrServiceSecret(
+        AuraBarWin.Core.Translation.OcrServiceConfig targetService,
+        List<AuraBarWin.Core.Translation.OcrServiceConfig> currentServicesWithSecrets)
+    {
+        var matched = currentServicesWithSecrets.FirstOrDefault(item =>
+            !string.IsNullOrWhiteSpace(targetService.Id) &&
+            string.Equals(item.Id, targetService.Id, StringComparison.OrdinalIgnoreCase));
+
+        if (matched is null)
+        {
+            var targetEndpoint = NormalizeEndpoint(targetService.EndpointUrl);
+            var candidates = currentServicesWithSecrets
+                .Where(item => item.Kind == targetService.Kind &&
+                               string.Equals(NormalizeEndpoint(item.EndpointUrl), targetEndpoint, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (candidates.Count == 1)
+            {
+                matched = candidates[0];
+            }
+        }
+
+        if (matched is null)
+        {
+            return targetService;
+        }
+
+        return targetService with
+        {
+            ApiKey = !string.IsNullOrWhiteSpace(matched.ApiKey) ? matched.ApiKey : targetService.ApiKey,
+            ApiSecret = !string.IsNullOrWhiteSpace(matched.ApiSecret) ? matched.ApiSecret : targetService.ApiSecret,
         };
     }
 

@@ -3,8 +3,10 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using AuraBarWin.App.Services;
 using AuraBarWin.Core;
 using AuraBarWin.Core.Brightness;
@@ -627,10 +629,44 @@ public partial class SettingsWindow : Window
 
     private void ExportProfileButton_Click(object sender, RoutedEventArgs e)
     {
+        ExportSnapshotWithChoice(
+            snapshot: _store.Portable,
+            profileDisplayName: null,
+            buildFileName: includeSecrets => includeSecrets
+                ? $"AuraBarWin-settings-private-{DateTime.Now:yyyyMMdd}.json"
+                : $"AuraBarWin-settings-{DateTime.Now:yyyyMMdd}.json",
+            saveAction: (filePath, includeSecrets) => _store.ExportToFile(filePath, includeSecrets: includeSecrets));
+    }
+
+    private void ExportSavedProfile(SettingsProfile profile)
+    {
+        var safeName = SanitizeFileName(profile.Name);
+        ExportSnapshotWithChoice(
+            snapshot: profile.Snapshot,
+            profileDisplayName: profile.Name,
+            buildFileName: includeSecrets =>
+            {
+                if (includeSecrets && !safeName.EndsWith("-private", StringComparison.OrdinalIgnoreCase))
+                {
+                    return $"{safeName}-private.json";
+                }
+
+                return $"{safeName}.json";
+            },
+            saveAction: (filePath, includeSecrets) => _store.ExportProfileToFile(profile.Id, filePath, includeSecrets: includeSecrets));
+    }
+
+    private void ExportSnapshotWithChoice(
+        PortableSettingsSnapshot snapshot,
+        string? profileDisplayName,
+        Func<bool, string> buildFileName,
+        Action<string, bool> saveAction)
+    {
+        var containsSecrets = SettingsTransferDocument.ContainsSecrets(snapshot);
         var includeSecrets = false;
-        if (SettingsTransferDocument.ContainsSecrets(_store.Portable))
+        if (containsSecrets)
         {
-            var choice = ShowExportSecretChoiceDialog();
+            var choice = ShowExportSecretChoiceDialog(profileDisplayName);
             if (!choice.HasValue)
             {
                 return;
@@ -642,9 +678,7 @@ public partial class SettingsWindow : Window
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Filter = "AuraBarWin 配置 (*.json)|*.json",
-            FileName = includeSecrets
-                ? $"AuraBarWin-settings-private-{DateTime.Now:yyyyMMdd}.json"
-                : $"AuraBarWin-settings-{DateTime.Now:yyyyMMdd}.json",
+            FileName = buildFileName(includeSecrets),
         };
         if (dialog.ShowDialog(this) != true)
         {
@@ -653,11 +687,17 @@ public partial class SettingsWindow : Window
 
         try
         {
-            _store.ExportToFile(dialog.FileName, includeSecrets: includeSecrets);
+            saveAction(dialog.FileName, includeSecrets);
             var tip = includeSecrets
                 ? $"已导出完整配置（含 API 秘钥，请勿分享给他人）：\n{dialog.FileName}"
-                : $"已导出配置（已自动脱敏清空所有 API 秘钥）：\n{dialog.FileName}";
+                : containsSecrets
+                    ? $"已导出配置（已自动脱敏清空所有 API 秘钥）：\n{dialog.FileName}"
+                    : $"已导出配置：\n{dialog.FileName}";
             System.Windows.MessageBox.Show(this, tip, AppMetadata.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (SettingsTransferException exception)
+        {
+            ShowWarning(FormatProfileTransferError(exception));
         }
         catch (Exception exception)
         {
@@ -665,13 +705,126 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private bool? ShowExportSecretChoiceDialog()
+    private static string SanitizeFileName(string rawName)
     {
-        bool? includeSecretsResult = null;
+        var invalidChars = Path.GetInvalidFileNameChars();
+        var cleaned = new string((rawName ?? string.Empty).Trim().Select(ch => invalidChars.Contains(ch) ? '-' : ch).ToArray()).Trim('.');
+        return string.IsNullOrWhiteSpace(cleaned) ? $"AuraBarWin-profile-{DateTime.Now:yyyyMMdd}" : cleaned;
+    }
+
+    private bool? ShowExportSecretChoiceDialog(string? profileDisplayName = null)
+    {
+        var heading = string.IsNullOrWhiteSpace(profileDisplayName)
+            ? "检测到已填写翻译或 OCR 服务的 API 秘钥"
+            : $"方案「{profileDisplayName}」包含翻译或 OCR 服务的 API 秘钥";
+        return ShowTwoOptionChoiceDialog(
+            windowTitle: "选择配置导出方式",
+            heading: heading,
+            subtitle: "请根据使用场景选择导出方式，两种模式导出内容差异如下：",
+            defaultOptionValue: false,
+            firstOption: new SecretChoiceOption(
+                Value: false,
+                Title: "脱敏导出",
+                BadgeText: "推荐 · 适合分享",
+                BadgeBg: (Brush)FindResource("AccentBlueSoftBrush"),
+                BadgeFg: (Brush)FindResource("AccentBlueBrush"),
+                InvertBadgeOnSelect: true,
+                PrimaryLine: "• 保留：全部任务栏/亮度/主题/监控设置、剪贴板设置与快捷回复、翻译/OCR 服务列表（名称、接口地址、模型、Prompt）与收藏夹。",
+                SecondaryLine: "• 差异：自动清空所有翻译与 OCR 服务中的 APP Key / APP Secret / API Key，发给他人不会泄露个人额度。"),
+            secondOption: new SecretChoiceOption(
+                Value: true,
+                Title: "含秘钥完整导出",
+                BadgeText: "仅限本人迁移",
+                BadgeBg: (Brush)FindResource("EditionBadgeBgBrush"),
+                BadgeFg: (Brush)FindResource("EditionBadgeFgBrush"),
+                InvertBadgeOnSelect: false,
+                PrimaryLine: "• 保留：上述全部配置内容，并额外保留你已填写的 APP Key / APP Secret / API Key。",
+                SecondaryLine: "• 差异：换电脑或重装后导入可直接生效无需重填；文件名自动追加 -private 标识，切勿分享给他人。"));
+    }
+
+    private bool? ShowApplySecretChoiceDialog(string profileName, bool targetContainsSecrets, bool isImport)
+    {
+        var actionLabel = isImport ? "导入并应用" : "切换到";
+        var accentBrush = (Brush)FindResource("AccentBlueBrush");
+        var accentSoftBrush = (Brush)FindResource("AccentBlueSoftBrush");
+        var editionBadgeBg = (Brush)FindResource("EditionBadgeBgBrush");
+        var editionBadgeFg = (Brush)FindResource("EditionBadgeFgBrush");
+
+        if (!targetContainsSecrets)
+        {
+            return ShowTwoOptionChoiceDialog(
+                windowTitle: "选择 API 秘钥处理方式",
+                heading: $"方案「{profileName}」不包含 API 秘钥",
+                subtitle: $"本机当前已填写翻译或 OCR 服务的 API 秘钥，{actionLabel}该无秘钥方案时希望如何处理？",
+                defaultOptionValue: true,
+                firstOption: new SecretChoiceOption(
+                    Value: true,
+                    Title: "保留本机现有秘钥",
+                    BadgeText: "推荐",
+                    BadgeBg: accentSoftBrush,
+                    BadgeFg: accentBrush,
+                    InvertBadgeOnSelect: true,
+                    PrimaryLine: "• 行为：应用该方案的外观、功能、服务列表等其余全部配置，同时自动保留本机已填写的翻译与 OCR 秘钥。",
+                    SecondaryLine: "• 说明：仅作用于当前生效配置，不会修改已保存方案的原始脱敏快照。"),
+                secondOption: new SecretChoiceOption(
+                    Value: false,
+                    Title: "使用配置文件中的秘钥（清空秘钥）",
+                    BadgeText: "完全覆盖",
+                    BadgeBg: editionBadgeBg,
+                    BadgeFg: editionBadgeFg,
+                    InvertBadgeOnSelect: false,
+                    PrimaryLine: "• 行为：完全按该方案生效，所有翻译与 OCR 服务的 APP Key / APP Secret / API Key 将被清空。",
+                    SecondaryLine: "• 说明：适用于希望重置秘钥或严格按脱敏方案运行的场景，后续需重新填写才能调用付费接口。"));
+        }
+
+        return ShowTwoOptionChoiceDialog(
+            windowTitle: "选择 API 秘钥处理方式",
+            heading: $"方案「{profileName}」包含与本机不同的 API 秘钥",
+            subtitle: $"{actionLabel}该方案时，请选择要使用的翻译与 OCR 服务秘钥来源：",
+            defaultOptionValue: false,
+            firstOption: new SecretChoiceOption(
+                Value: false,
+                Title: "使用配置文件中的秘钥",
+                BadgeText: "完整切换",
+                BadgeBg: accentSoftBrush,
+                BadgeFg: accentBrush,
+                InvertBadgeOnSelect: true,
+                PrimaryLine: "• 行为：连同该方案中保存的翻译与 OCR API 秘钥一并切换生效，覆盖本机当前秘钥。",
+                SecondaryLine: "• 说明：适用于在多套账号/环境配置之间完整切换的场景。"),
+            secondOption: new SecretChoiceOption(
+                Value: true,
+                Title: "保留本机现有秘钥",
+                BadgeText: "仅切外观与功能",
+                BadgeBg: editionBadgeBg,
+                BadgeFg: editionBadgeFg,
+                InvertBadgeOnSelect: false,
+                PrimaryLine: "• 行为：应用该方案的其余全部设置，但继续沿用本机当前已填写的翻译与 OCR 秘钥。",
+                SecondaryLine: "• 说明：仅作用于当前生效配置，不会改写该方案中原本保存的秘钥。"));
+    }
+
+    private sealed record SecretChoiceOption(
+        bool Value,
+        string Title,
+        string BadgeText,
+        Brush BadgeBg,
+        Brush BadgeFg,
+        bool InvertBadgeOnSelect,
+        string PrimaryLine,
+        string SecondaryLine);
+
+    private bool? ShowTwoOptionChoiceDialog(
+        string windowTitle,
+        string heading,
+        string subtitle,
+        bool defaultOptionValue,
+        SecretChoiceOption firstOption,
+        SecretChoiceOption secondOption)
+    {
+        bool? selectedValue = defaultOptionValue;
         var dialog = new Window
         {
             Owner = this,
-            Title = "选择配置导出方式",
+            Title = windowTitle,
             Width = 490,
             SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
@@ -683,106 +836,202 @@ public partial class SettingsWindow : Window
         var root = new StackPanel { Margin = new Thickness(20, 18, 20, 18) };
         root.Children.Add(new TextBlock
         {
-            Text = "检测到已填写翻译或 OCR 服务的 API 秘钥",
+            Text = heading,
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 6),
         });
         root.Children.Add(new TextBlock
         {
-            Text = "请根据使用场景选择导出方式，两种模式导出内容差异如下：",
+            Text = subtitle,
             FontSize = 12,
             Foreground = (Brush)FindResource("SecondaryTextBrush"),
+            TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 12),
         });
 
-        Border MakeOptionBox(string title, string badgeText, Brush badgeBg, Brush badgeFg, string retained, string diffNote)
+        var accentBrush = (Brush)FindResource("AccentBlueBrush");
+        var accentSoftBrush = (Brush)FindResource("AccentBlueSoftBrush");
+        var cardBgBrush = (Brush)FindResource("CardBackgroundBrush");
+        var cardBorderBrush = (Brush)FindResource("CardBorderBrush");
+        var secondaryTextBrush = (Brush)FindResource("SecondaryTextBrush");
+
+        Button? okBtn = null;
+        var optionCards = new List<(bool OptionValue, Border Card, Border RadioOuter, Border RadioDot, Border Badge, TextBlock BadgeText, Brush NormalBadgeBg, Brush NormalBadgeFg, bool InvertBadgeOnSelect)>();
+
+        void UpdateSelectionVisuals()
+        {
+            foreach (var item in optionCards)
+            {
+                var isSelected = selectedValue == item.OptionValue;
+                item.Card.Background = isSelected ? accentSoftBrush : cardBgBrush;
+                item.Card.BorderBrush = isSelected ? accentBrush : cardBorderBrush;
+                item.RadioOuter.BorderBrush = isSelected ? accentBrush : secondaryTextBrush;
+                item.RadioDot.Visibility = isSelected ? Visibility.Visible : Visibility.Collapsed;
+                if (item.InvertBadgeOnSelect)
+                {
+                    item.Badge.Background = isSelected ? accentBrush : item.NormalBadgeBg;
+                    item.BadgeText.Foreground = isSelected ? Brushes.White : item.NormalBadgeFg;
+                }
+            }
+
+            if (okBtn is not null)
+            {
+                okBtn.IsEnabled = selectedValue.HasValue;
+            }
+        }
+
+        Border MakeOptionCard(SecretChoiceOption option)
         {
             var box = new Border
             {
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(12, 10, 12, 10),
                 Margin = new Thickness(0, 0, 0, 10),
-                Background = (Brush)FindResource("CardBackgroundBrush"),
-                BorderBrush = (Brush)FindResource("CardBorderBrush"),
-                BorderThickness = new Thickness(1),
+                Background = cardBgBrush,
+                BorderBrush = cardBorderBrush,
+                BorderThickness = new Thickness(1.5),
+                Cursor = Cursors.Hand,
             };
-            var stack = new StackPanel();
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
-            head.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            head.Children.Add(new Border
+
+            var radioDot = new Border
+            {
+                Width = 8,
+                Height = 8,
+                CornerRadius = new CornerRadius(4),
+                Background = accentBrush,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed,
+            };
+            var radioOuter = new Border
+            {
+                Width = 16,
+                Height = 16,
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1.5),
+                BorderBrush = secondaryTextBrush,
+                Background = cardBgBrush,
+                Margin = new Thickness(0, 2, 10, 0),
+                VerticalAlignment = VerticalAlignment.Top,
+                Child = radioDot,
+            };
+
+            var badgeTextBlock = new TextBlock
+            {
+                Text = option.BadgeText,
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = option.BadgeFg,
+            };
+            var badge = new Border
             {
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(6, 1, 6, 1),
                 Margin = new Thickness(8, 0, 0, 0),
-                Background = badgeBg,
-                Child = new TextBlock { Text = badgeText, FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = badgeFg },
-            });
-            stack.Children.Add(head);
-            stack.Children.Add(new TextBlock
+                Background = option.BadgeBg,
+                Child = badgeTextBlock,
+            };
+
+            var contentStack = new StackPanel();
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
+            head.Children.Add(new TextBlock { Text = option.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(badge);
+            contentStack.Children.Add(head);
+            contentStack.Children.Add(new TextBlock
             {
-                Text = retained,
+                Text = option.PrimaryLine,
                 FontSize = 11.5,
                 Foreground = (Brush)FindResource("PrimaryTextBrush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 3),
             });
-            stack.Children.Add(new TextBlock
+            contentStack.Children.Add(new TextBlock
             {
-                Text = diffNote,
+                Text = option.SecondaryLine,
                 FontSize = 11.5,
-                Foreground = (Brush)FindResource("SecondaryTextBrush"),
+                Foreground = secondaryTextBrush,
                 TextWrapping = TextWrapping.Wrap,
             });
-            box.Child = stack;
+
+            var layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(radioOuter, 0);
+            Grid.SetColumn(contentStack, 1);
+            layout.Children.Add(radioOuter);
+            layout.Children.Add(contentStack);
+            box.Child = layout;
+
+            box.MouseLeftButtonDown += (_, args) =>
+            {
+                selectedValue = option.Value;
+                UpdateSelectionVisuals();
+                if (args.ClickCount == 2)
+                {
+                    dialog.DialogResult = true;
+                }
+            };
+            box.MouseEnter += (_, _) =>
+            {
+                if (selectedValue != option.Value)
+                {
+                    box.BorderBrush = accentBrush;
+                }
+            };
+            box.MouseLeave += (_, _) =>
+            {
+                if (selectedValue != option.Value)
+                {
+                    box.BorderBrush = cardBorderBrush;
+                }
+            };
+
+            optionCards.Add((option.Value, box, radioOuter, radioDot, badge, badgeTextBlock, option.BadgeBg, option.BadgeFg, option.InvertBadgeOnSelect));
             return box;
         }
 
-        root.Children.Add(MakeOptionBox(
-            "脱敏导出",
-            "推荐 · 适合分享",
-            (Brush)FindResource("AccentBlueSoftBrush"),
-            (Brush)FindResource("AccentBlueBrush"),
-            "• 保留：全部任务栏/亮度/主题/监控设置、剪贴板设置与快捷回复、翻译/OCR 服务列表（名称、接口地址、模型、Prompt）与收藏夹。",
-            "• 差异：自动清空所有翻译与 OCR 服务中的 APP Key / APP Secret / API Key，发给他人不会泄露个人额度。"));
-
-        root.Children.Add(MakeOptionBox(
-            "含秘钥完整导出",
-            "仅限本人迁移",
-            (Brush)FindResource("EditionBadgeBgBrush"),
-            (Brush)FindResource("EditionBadgeFgBrush"),
-            "• 保留：上述全部配置内容，并额外保留你已填写的 APP Key / APP Secret / API Key。",
-            "• 差异：换电脑或重装后导入可直接生效无需重填；文件名自动追加 -private 标识，切勿分享给他人。"));
+        root.Children.Add(MakeOptionCard(firstOption));
+        root.Children.Add(MakeOptionCard(secondOption));
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 6, 0, 0) };
-        var sanitizedBtn = CreateButton("脱敏导出（推荐）", (_, _) =>
+        var cancelBtn = CreateButton("取消", (_, _) => dialog.DialogResult = false);
+        cancelBtn.IsCancel = true;
+        cancelBtn.Margin = new Thickness(0, 0, 8, 0);
+
+        okBtn = CreateButton("确定", (_, _) =>
         {
-            includeSecretsResult = false;
-            dialog.Close();
+            if (selectedValue.HasValue)
+            {
+                dialog.DialogResult = true;
+            }
         }, primary: true);
-        sanitizedBtn.Margin = new Thickness(0, 0, 8, 0);
+        okBtn.IsDefault = true;
 
-        var fullBtn = CreateButton("含秘钥完整导出", (_, _) =>
-        {
-            includeSecretsResult = true;
-            dialog.Close();
-        });
-        fullBtn.Margin = new Thickness(0, 0, 8, 0);
-
-        var cancelBtn = CreateButton("取消", (_, _) =>
-        {
-            includeSecretsResult = null;
-            dialog.Close();
-        });
-
-        buttons.Children.Add(sanitizedBtn);
-        buttons.Children.Add(fullBtn);
         buttons.Children.Add(cancelBtn);
+        buttons.Children.Add(okBtn);
         root.Children.Add(buttons);
 
+        dialog.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key == Key.Up)
+            {
+                selectedValue = firstOption.Value;
+                UpdateSelectionVisuals();
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Down)
+            {
+                selectedValue = secondOption.Value;
+                UpdateSelectionVisuals();
+                args.Handled = true;
+            }
+        };
+
+        UpdateSelectionVisuals();
         dialog.Content = root;
-        dialog.ShowDialog();
-        return includeSecretsResult;
+        return dialog.ShowDialog() == true ? selectedValue : null;
     }
 
     private void ImportProfileButton_Click(object sender, RoutedEventArgs e)
@@ -795,6 +1044,7 @@ public partial class SettingsWindow : Window
 
         try
         {
+            var document = SettingsTransferDocument.FromJson(File.ReadAllText(dialog.FileName));
             var baseName = Path.GetFileNameWithoutExtension(dialog.FileName);
             var suggested = _store.ProfileLibrary.Profiles.Any(p => string.Equals(p.Name, baseName, StringComparison.OrdinalIgnoreCase))
                 ? $"{baseName}-{DateTime.Now:HHmmss}"
@@ -805,7 +1055,22 @@ public partial class SettingsWindow : Window
                 return;
             }
 
-            _store.ImportFromFile(dialog.FileName, customName);
+            var preserveCurrentSecrets = false;
+            if (SettingsTransferDocument.ShouldPromptSecretChoice(_store.Portable, document.Preferences))
+            {
+                var choice = ShowApplySecretChoiceDialog(
+                    customName,
+                    targetContainsSecrets: SettingsTransferDocument.ContainsSecrets(document.Preferences),
+                    isImport: true);
+                if (!choice.HasValue)
+                {
+                    return;
+                }
+
+                preserveCurrentSecrets = choice.Value;
+            }
+
+            _store.ImportDocument(document, customName, preserveCurrentSecrets: preserveCurrentSecrets);
             SyncControlsFromStore();
             RenderSavedProfiles();
         }
@@ -832,44 +1097,60 @@ public partial class SettingsWindow : Window
         foreach (var profile in _store.ProfileLibrary.Profiles)
         {
             var active = _store.ProfileLibrary.ActiveProfileId == profile.Id;
+            var hasSecrets = SettingsTransferDocument.ContainsSecrets(profile.Snapshot);
             var row = new DockPanel { Margin = new Thickness(0, 5, 0, 5) };
             var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
             DockPanel.SetDock(actions, Dock.Right);
 
             var apply = CreateButton("使用", (_, _) =>
             {
-                _store.ApplyProfile(profile.Id);
+                var preserveCurrentSecrets = false;
+                if (SettingsTransferDocument.ShouldPromptSecretChoice(_store.Portable, profile.Snapshot))
+                {
+                    var choice = ShowApplySecretChoiceDialog(
+                        profile.Name,
+                        targetContainsSecrets: hasSecrets,
+                        isImport: false);
+                    if (!choice.HasValue)
+                    {
+                        return;
+                    }
+
+                    preserveCurrentSecrets = choice.Value;
+                }
+
+                _store.ApplyProfile(profile.Id, preserveCurrentSecrets: preserveCurrentSecrets);
                 SyncControlsFromStore();
                 RenderSavedProfiles();
             });
             apply.Margin = new Thickness(0, 0, 6, 0);
-            var rename = CreateButton("重命名", (_, _) =>
-            {
-                var newName = PromptProfileName("重命名配置方案", "请输入新的方案名称（1–60 个字符）：", profile.Name, excludeProfileId: profile.Id);
-                if (newName is null || string.Equals(newName, profile.Name, StringComparison.Ordinal))
+            var moreButton = CreateProfileMoreMenuButton(
+                onRename: () =>
                 {
-                    return;
-                }
+                    var newName = PromptProfileName("重命名配置方案", "请输入新的方案名称（1–60 个字符）：", profile.Name, excludeProfileId: profile.Id);
+                    if (newName is null || string.Equals(newName, profile.Name, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
 
-                try
+                    try
+                    {
+                        _store.RenameProfile(profile.Id, newName);
+                        RenderSavedProfiles();
+                    }
+                    catch (SettingsTransferException exception)
+                    {
+                        ShowWarning(FormatProfileTransferError(exception));
+                    }
+                },
+                onExport: () => ExportSavedProfile(profile),
+                onDelete: () =>
                 {
-                    _store.RenameProfile(profile.Id, newName);
+                    _store.DeleteProfile(profile.Id);
                     RenderSavedProfiles();
-                }
-                catch (SettingsTransferException exception)
-                {
-                    ShowWarning(FormatProfileTransferError(exception));
-                }
-            });
-            rename.Margin = new Thickness(0, 0, 6, 0);
-            var delete = CreateButton("删除", (_, _) =>
-            {
-                _store.DeleteProfile(profile.Id);
-                RenderSavedProfiles();
-            });
+                });
             actions.Children.Add(apply);
-            actions.Children.Add(rename);
-            actions.Children.Add(delete);
+            actions.Children.Add(moreButton);
             row.Children.Add(actions);
 
             var info = new StackPanel();
@@ -880,16 +1161,190 @@ public partial class SettingsWindow : Window
                 title.Children.Add(new TextBlock { Text = "最近使用", FontSize = 11.5, Foreground = (System.Windows.Media.Brush)FindResource("AccentGreenBrush") });
             }
             info.Children.Add(title);
-            info.Children.Add(new TextBlock
+
+            var metaRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
+            metaRow.Children.Add(new TextBlock
             {
                 Text = $"保存于 {profile.UpdatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}",
                 FontSize = 11,
                 Foreground = (System.Windows.Media.Brush)FindResource("SecondaryTextBrush"),
-                Margin = new Thickness(0, 2, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
             });
+            var secretBadge = new Border
+            {
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(6, 1, 6, 1),
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = hasSecrets
+                    ? (Brush)FindResource("EditionBadgeBgBrush")
+                    : (Brush)FindResource("InputBackgroundBrush"),
+                BorderBrush = hasSecrets
+                    ? Brushes.Transparent
+                    : (Brush)FindResource("CardBorderBrush"),
+                BorderThickness = new Thickness(hasSecrets ? 0 : 1),
+                ToolTip = hasSecrets
+                    ? "此方案包含翻译或 OCR 服务的 API 秘钥"
+                    : "此方案不含 API 秘钥（可能是脱敏导入或保存时尚未填写）",
+                Child = new TextBlock
+                {
+                    Text = hasSecrets ? "含秘钥" : "无秘钥",
+                    FontSize = 10,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = hasSecrets
+                        ? (Brush)FindResource("EditionBadgeFgBrush")
+                        : (Brush)FindResource("SecondaryTextBrush"),
+                },
+            };
+            metaRow.Children.Add(secretBadge);
+            info.Children.Add(metaRow);
             row.Children.Add(info);
             SavedProfilesPanel.Children.Add(row);
         }
+    }
+
+    private Button CreateProfileMoreMenuButton(Action onRename, Action onExport, Action onDelete)
+    {
+        var secondaryBrush = (Brush)FindResource("SecondaryTextBrush");
+        var primaryBrush = (Brush)FindResource("PrimaryTextBrush");
+        var borderBrush = (Brush)FindResource("CardBorderBrush");
+        var inputBgBrush = (Brush)FindResource("InputBackgroundBrush");
+        var accentBrush = (Brush)FindResource("AccentBlueBrush");
+        var accentSoftBrush = (Brush)FindResource("AccentBlueSoftBrush");
+        var cardBgBrush = (Brush)FindResource("CardBackgroundBrush");
+
+        var dotsText = new TextBlock
+        {
+            Text = "⋯",
+            FontSize = 14,
+            FontWeight = FontWeights.Bold,
+            Foreground = secondaryBrush,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, -1, 0, 0),
+        };
+        var circleBorder = new Border
+        {
+            Width = 28,
+            Height = 28,
+            CornerRadius = new CornerRadius(14),
+            Background = inputBgBrush,
+            BorderBrush = borderBrush,
+            BorderThickness = new Thickness(1),
+            Child = dotsText,
+        };
+
+        var moreButton = new Button
+        {
+            Width = 28,
+            Height = 28,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "更多操作",
+            Content = circleBorder,
+        };
+
+        var buttonTemplate = new ControlTemplate(typeof(Button));
+        var presenterFactory = new FrameworkElementFactory(typeof(ContentPresenter));
+        buttonTemplate.VisualTree = presenterFactory;
+        moreButton.Template = buttonTemplate;
+
+        moreButton.MouseEnter += (_, _) =>
+        {
+            circleBorder.BorderBrush = accentBrush;
+            dotsText.Foreground = primaryBrush;
+        };
+        moreButton.MouseLeave += (_, _) =>
+        {
+            circleBorder.BorderBrush = borderBrush;
+            dotsText.Foreground = secondaryBrush;
+        };
+
+        var popup = new Popup
+        {
+            PlacementTarget = moreButton,
+            Placement = PlacementMode.Bottom,
+            HorizontalOffset = -96,
+            VerticalOffset = 6,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            PopupAnimation = PopupAnimation.Fade,
+        };
+
+        Border BuildMenuItem(string label, Action action, bool isDestructive = false)
+        {
+            var labelText = new TextBlock
+            {
+                Text = label,
+                FontSize = 12.5,
+                Foreground = isDestructive ? (Brush)FindResource("EditionBadgeFgBrush") : primaryBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var itemBorder = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 7, 12, 7),
+                Background = Brushes.Transparent,
+                Cursor = Cursors.Hand,
+                Child = labelText,
+            };
+            itemBorder.MouseEnter += (_, _) =>
+            {
+                itemBorder.Background = isDestructive
+                    ? (Brush)FindResource("EditionBadgeBgBrush")
+                    : accentSoftBrush;
+                if (!isDestructive)
+                {
+                    labelText.Foreground = accentBrush;
+                }
+            };
+            itemBorder.MouseLeave += (_, _) =>
+            {
+                itemBorder.Background = Brushes.Transparent;
+                labelText.Foreground = isDestructive ? (Brush)FindResource("EditionBadgeFgBrush") : primaryBrush;
+            };
+            itemBorder.MouseLeftButtonUp += (_, _) =>
+            {
+                popup.IsOpen = false;
+                action();
+            };
+            return itemBorder;
+        }
+
+        var menuStack = new StackPanel { MinWidth = 116 };
+        menuStack.Children.Add(BuildMenuItem("重命名...", onRename));
+        menuStack.Children.Add(BuildMenuItem("导出...", onExport));
+        menuStack.Children.Add(new Border
+        {
+            Height = 1,
+            Background = borderBrush,
+            Margin = new Thickness(8, 4, 8, 4),
+        });
+        menuStack.Children.Add(BuildMenuItem("删除", onDelete, isDestructive: true));
+
+        popup.Child = new Border
+        {
+            Margin = new Thickness(8),
+            Padding = new Thickness(4),
+            CornerRadius = new CornerRadius(10),
+            Background = cardBgBrush,
+            BorderBrush = borderBrush,
+            BorderThickness = new Thickness(1),
+            Effect = new DropShadowEffect
+            {
+                BlurRadius = 14,
+                ShadowDepth = 3,
+                Opacity = UiThemeManager.CurrentUseLightTheme ? 0.14 : 0.36,
+                Color = Colors.Black,
+            },
+            Child = menuStack,
+        };
+
+        moreButton.Click += (_, _) => popup.IsOpen = !popup.IsOpen;
+        return moreButton;
     }
 
     private string? PromptProfileName(string title, string promptText, string defaultName, Guid? excludeProfileId = null)
