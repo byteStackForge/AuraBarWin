@@ -234,7 +234,8 @@ public partial class App : System.Windows.Application
                 Dispatcher.BeginInvoke(() => HandleProductivityAction(action));
 
             _monitorBarWindow.LeftNeighborBoundsProvider = () => _spectrumWindow?.GetLeftTaskbarOccupiedBounds();
-            _monitorBarWindow.OpenSettingsRequested += () => ShowSettingsWindow();
+            _monitorBarWindow.ClickActionRequested += action =>
+                Dispatcher.BeginInvoke(() => HandleMonitorBarClickAction(action));
             _themeSwitchService.ThemeSwitched += isLight =>
                 Dispatcher.BeginInvoke(() => ShowBalloon("自动暗模式", isLight ? "已自动切换至浅色主题。" : "已自动切换至深色主题。"));
 
@@ -1266,9 +1267,10 @@ public partial class App : System.Windows.Application
 
     private void ShowMainTrayMenu()
     {
+        var previousHwnd = ClipboardNativeService.CaptureForegroundWindow();
         _trayMenuWindow?.ShowAtCursor(
         [
-            TrayMenuEntry.Item("历史剪贴板", () => _clipboardPanelWindow?.TogglePanel(ClipboardNativeService.CaptureForegroundWindow())),
+            TrayMenuEntry.Item("历史剪贴板", () => _clipboardPanelWindow?.TogglePanel(previousHwnd)),
             TrayMenuEntry.Item("打开翻译弹窗", () => _translatePopupWindow?.OpenAndTranslate(null, TranslateTriggerSource.Input)),
             TrayMenuEntry.Item("截图翻译", () => _ = RunSnipTranslateAsync()),
             TrayMenuEntry.Item("截图识别 (OCR)", () => _ = RunSnipOcrAsync(silent: false)),
@@ -1279,6 +1281,111 @@ public partial class App : System.Windows.Application
             TrayMenuEntry.Item("重启程序", RestartApplication),
             TrayMenuEntry.Item("退出程序", () => Shutdown()),
         ]);
+    }
+
+    private void ShowMonitorContextMenu()
+    {
+        var previousHwnd = ClipboardNativeService.CaptureForegroundWindow();
+        _trayMenuWindow?.ShowAtCursor(
+        [
+            TrayMenuEntry.Item("历史剪贴板", () => _clipboardPanelWindow?.TogglePanel(previousHwnd)),
+            TrayMenuEntry.Item("打开翻译弹窗", () => _translatePopupWindow?.OpenAndTranslate(null, TranslateTriggerSource.Input)),
+            TrayMenuEntry.Item("截图翻译", () => _ = RunSnipTranslateAsync()),
+            TrayMenuEntry.Item("截图识别 (OCR)", () => _ = RunSnipOcrAsync(silent: false)),
+            TrayMenuEntry.Item("亮度调节面板", () => _brightnessFlyoutWindow?.ToggleNearTray()),
+            TrayMenuEntry.Separator(),
+            TrayMenuEntry.Item("任务管理器", OpenTaskManager),
+            TrayMenuEntry.Item("监控条设置", () => ShowSettingsWindow("Monitor")),
+            TrayMenuEntry.Item("打开设置中心", () => ShowSettingsWindow()),
+            TrayMenuEntry.Item("检查更新", () => _ = RunManualUpdateCheckAsync()),
+            TrayMenuEntry.Separator(),
+            TrayMenuEntry.Item("重启程序", RestartApplication),
+            TrayMenuEntry.Item("退出程序", () => Shutdown()),
+        ]);
+    }
+
+    private void HandleMonitorBarClickAction(MonitorBarClickAction action)
+    {
+        if (_settingsStore is null || action == MonitorBarClickAction.None)
+        {
+            return;
+        }
+
+        if (action == MonitorBarClickAction.ShowContextMenu)
+        {
+            if (_trayMenuWindow?.IsVisible == true)
+            {
+                _trayMenuWindow.Hide();
+            }
+            else
+            {
+                ShowMonitorContextMenu();
+            }
+
+            return;
+        }
+
+        if (_trayMenuWindow?.IsVisible == true)
+        {
+            _trayMenuWindow.Hide();
+        }
+
+        switch (action)
+        {
+            case MonitorBarClickAction.OpenSettings:
+                ShowSettingsWindow();
+                break;
+            case MonitorBarClickAction.OpenMonitorSettings:
+                ShowSettingsWindow("Monitor");
+                break;
+            case MonitorBarClickAction.OpenBrightnessPopup:
+                _brightnessFlyoutWindow?.ToggleNearTray();
+                break;
+            case MonitorBarClickAction.OpenClipboardPanel:
+                _clipboardPanelWindow?.TogglePanel(ClipboardNativeService.CaptureForegroundWindow());
+                break;
+            case MonitorBarClickAction.OpenTranslateWindow:
+                _translatePopupWindow?.OpenAndTranslate(null, TranslateTriggerSource.Input);
+                break;
+            case MonitorBarClickAction.SnipTranslate:
+                _ = RunSnipTranslateAsync();
+                break;
+            case MonitorBarClickAction.SnipOcr:
+                _ = RunSnipOcrAsync(silent: false);
+                break;
+            case MonitorBarClickAction.OpenTaskManager:
+                OpenTaskManager();
+                break;
+            case MonitorBarClickAction.ToggleSpectrum:
+                _settingsStore.UpdatePortable(current => current with
+                {
+                    AudioSpectrum = current.AudioSpectrum with { Enabled = !current.AudioSpectrum.Enabled },
+                });
+                break;
+            case MonitorBarClickAction.ToggleDarkMode:
+                _settingsStore.UpdatePortable(current => current with
+                {
+                    ThemeSwitch = current.ThemeSwitch with
+                    {
+                        Enabled = true,
+                        WindowsMode = current.ThemeSwitch.WindowsMode == ThemeModePolicy.AlwaysLight
+                            ? ThemeModePolicy.AlwaysDark
+                            : ThemeModePolicy.AlwaysLight,
+                    },
+                });
+                break;
+        }
+    }
+
+    private static void OpenTaskManager()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
+        }
+        catch
+        {
+        }
     }
 
     private void RestartApplication()

@@ -43,6 +43,22 @@ public partial class SettingsWindow
         ("FollowAppMode", "跟随应用模式"),
     ];
 
+    private static readonly (string Tag, string Text)[] MonitorClickActionOptions =
+    [
+        ("None", "无操作（不响应点击）"),
+        ("ShowContextMenu", "弹出快捷菜单（展开面板）"),
+        ("OpenSettings", "打开设置中心"),
+        ("OpenMonitorSettings", "打开监控条设置"),
+        ("OpenBrightnessPopup", "打开亮度调节面板"),
+        ("OpenClipboardPanel", "打开历史剪贴板"),
+        ("OpenTranslateWindow", "打开翻译弹窗"),
+        ("SnipTranslate", "截图翻译"),
+        ("SnipOcr", "截图识别 (OCR)"),
+        ("OpenTaskManager", "打开任务管理器"),
+        ("ToggleSpectrum", "开关音频频谱"),
+        ("ToggleDarkMode", "切换深浅主题"),
+    ];
+
     private string? _diskSensorChoicesSignature;
     private string? _cpuSensorChoicesSignature;
     private string? _networkChoicesSignature;
@@ -59,7 +75,8 @@ public partial class SettingsWindow
         page.Children.Add(CreateCard(
             CreateToggleRow("monitor.enabled", "启用任务栏监控条", "按 TrafficMonitor 的固定样本宽度、双行布局和逐项绘制方式显示。", (_, _) => ApplyMonitorSettings()),
             CreateDivider(),
-            CreateToggleRow("monitor.rightclick.settings", "右键单击打开设置面板", "开启后，在任务栏监控区域单击鼠标右键可直接打开 AuraBarWin 设置窗口；关闭时保持纯查看不响应点击。", (_, _) => ApplyMonitorSettings()),
+            CreateComboRow("monitor.leftclick.action", "左键单击操作", "设置鼠标左键单击任务栏监控区域时执行的动作；选择「无操作」时不响应左键点击。", MonitorClickActionOptions, (_, _) => ApplyMonitorSettings(), 230),
+            CreateComboRow("monitor.rightclick.action", "右键单击操作", "设置鼠标右键单击任务栏监控区域时执行的动作；支持弹出与托盘图标类似的快捷展开面板、打开设置等。", MonitorClickActionOptions, (_, _) => ApplyMonitorSettings(), 230),
             CreateComboRow("monitor.targetdisplay", "显示任务栏窗口的显示器", "按 Windows 显示器设备名选择。", BuildMonitorOptions(), (_, _) => ApplyMonitorSettings(), 230),
             CreateToggleRow("monitor.alignleft", "任务栏窗口显示在左侧", "关闭时贴齐通知区域左侧。", (_, _) => ApplyMonitorSettings()),
             CreateSliderRow("monitor.offset.left", "窗口左侧偏移", "相对自动位置的 DIP 偏移。", -300, 300, 1, (_, _) => ApplyMonitorSettings()),
@@ -219,7 +236,8 @@ public partial class SettingsWindow
     {
         var settings = _store.Portable.MonitorBar;
         SetToggle("monitor.enabled", settings.Enabled);
-        SetToggle("monitor.rightclick.settings", settings.RightClickOpensSettings);
+        SetCombo("monitor.leftclick.action", settings.ClickAction.ToString());
+        SetCombo("monitor.rightclick.action", settings.ResolveRightClickAction().ToString());
         SetToggle("monitor.alignleft", settings.AlignLeft);
         SetCombo("monitor.targetdisplay", settings.TargetMonitorDeviceName);
         SetToggle("monitor.horizontal", settings.HorizontalArrangement);
@@ -319,14 +337,18 @@ public partial class SettingsWindow
         Control<TextBlock>("monitor.offset.top.text").Text = $"{GetSlider("monitor.offset.top"):0}px";
         Control<TextBlock>("monitor.speeddigits.text").Text = ((int)GetSlider("monitor.speeddigits")).ToString();
 
+        var leftClickAction = Enum.Parse<MonitorBarClickAction>(GetCombo("monitor.leftclick.action") ?? current.ClickAction.ToString());
+        var rightClickAction = Enum.Parse<MonitorBarClickAction>(GetCombo("monitor.rightclick.action") ?? current.ResolveRightClickAction().ToString());
+
         _store.UpdatePortable(snapshot => snapshot with
         {
             MonitorBar = current with
             {
                 Enabled = GetToggle("monitor.enabled"),
-                ClickAction = MonitorBarClickAction.None,
+                ClickAction = leftClickAction,
                 DoubleClickAction = MonitorDoubleClickAction.None,
-                RightClickOpensSettings = GetToggle("monitor.rightclick.settings"),
+                RightClickAction = rightClickAction,
+                RightClickOpensSettings = rightClickAction == MonitorBarClickAction.OpenSettings,
                 AlignLeft = GetToggle("monitor.alignleft"),
                 TargetMonitorDeviceName = GetCombo("monitor.targetdisplay") ?? string.Empty,
                 HorizontalArrangement = GetToggle("monitor.horizontal"),

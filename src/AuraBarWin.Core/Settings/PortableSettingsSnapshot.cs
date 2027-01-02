@@ -38,6 +38,15 @@ public enum MonitorBarClickAction
     None = 0,
     OpenSettings = 1,
     OpenBrightnessPopup = 2,
+    ShowContextMenu = 3,
+    OpenClipboardPanel = 4,
+    OpenTranslateWindow = 5,
+    SnipTranslate = 6,
+    SnipOcr = 7,
+    ToggleSpectrum = 8,
+    ToggleDarkMode = 9,
+    OpenTaskManager = 10,
+    OpenMonitorSettings = 11,
 }
 
 public enum SpectrumAlignment
@@ -277,6 +286,7 @@ public sealed record TaskbarMonitorBarSettings
     public MonitorDoubleClickAction DoubleClickAction { get; init; } = MonitorDoubleClickAction.OpenNetworkConnections;
     public string DoubleClickCustomPath { get; init; } = string.Empty;
     public bool RightClickOpensSettings { get; init; } = false;
+    public MonitorBarClickAction? RightClickAction { get; init; }
     public bool AlignLeft { get; init; } = false;
     public string TargetMonitorDeviceName { get; init; } = string.Empty;
     public bool HorizontalArrangement { get; init; } = false;
@@ -408,6 +418,12 @@ public sealed record TaskbarMonitorBarSettings
             BottomRow = new() { Kind = MetricKind.TodayTraffic, Label = "今日流量:", Visible = false },
         },
     ];
+
+    public MonitorBarClickAction ResolveRightClickAction() =>
+        RightClickAction ?? (RightClickOpensSettings ? MonitorBarClickAction.OpenSettings : MonitorBarClickAction.None);
+
+    public bool HasAnyClickAction() =>
+        ClickAction != MonitorBarClickAction.None || ResolveRightClickAction() != MonitorBarClickAction.None;
 }
 
 public sealed record TaskbarIconSettings

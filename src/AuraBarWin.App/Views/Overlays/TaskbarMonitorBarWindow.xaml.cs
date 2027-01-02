@@ -45,11 +45,13 @@ public partial class TaskbarMonitorBarWindow : Window
     private bool _isPositionedOnRightSide;
 
     public Func<TaskbarOverlayBounds?>? LeftNeighborBoundsProvider { get; set; }
-    public event Action? OpenSettingsRequested;
+    public event Action<MonitorBarClickAction>? ClickActionRequested;
 
     public TaskbarMonitorBarWindow()
     {
         InitializeComponent();
+        MouseLeftButtonDown += OnMonitorMouseLeftButtonDown;
+        MouseLeftButtonUp += OnMonitorMouseLeftButtonUp;
         MouseRightButtonDown += OnMonitorMouseRightButtonDown;
         MouseRightButtonUp += OnMonitorMouseRightButtonUp;
         SourceInitialized += (_, _) =>
@@ -60,9 +62,29 @@ public partial class TaskbarMonitorBarWindow : Window
         };
     }
 
+    private void OnMonitorMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_settings.ClickAction != MonitorBarClickAction.None)
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnMonitorMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        var action = _settings.ClickAction;
+        if (action == MonitorBarClickAction.None)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        ClickActionRequested?.Invoke(action);
+    }
+
     private void OnMonitorMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_settings.RightClickOpensSettings)
+        if (_settings.ResolveRightClickAction() != MonitorBarClickAction.None)
         {
             e.Handled = true;
         }
@@ -70,13 +92,14 @@ public partial class TaskbarMonitorBarWindow : Window
 
     private void OnMonitorMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (!_settings.RightClickOpensSettings)
+        var action = _settings.ResolveRightClickAction();
+        if (action == MonitorBarClickAction.None)
         {
             return;
         }
 
         e.Handled = true;
-        OpenSettingsRequested?.Invoke();
+        ClickActionRequested?.Invoke(action);
     }
 
     public void ApplySettings(TaskbarMonitorBarSettings settings)
@@ -579,7 +602,7 @@ public partial class TaskbarMonitorBarWindow : Window
     {
         if (_settings.BackgroundTransparent)
         {
-            return _settings.RightClickOpensSettings
+            return _settings.HasAnyClickAction()
                 ? new SolidColorBrush(MediaColor.FromArgb(1, 0, 0, 0))
                 : MediaBrushes.Transparent;
         }

@@ -146,6 +146,31 @@ public sealed class UpdateAndMonitoringPolicyTests
         Assert.Equal(120, defaults.AudioSpectrum.BarCount);
         Assert.Equal(20, defaults.ThemeSwitch.DarkStartHour);
         Assert.Equal(MonitorBarClickAction.None, defaults.MonitorBar.ClickAction);
+        Assert.Equal(MonitorBarClickAction.None, defaults.MonitorBar.ResolveRightClickAction());
+        Assert.False(defaults.MonitorBar.HasAnyClickAction());
         Assert.Equal(TrayRightClickAction.ShowContextMenu, defaults.TrayRightClickAction);
+    }
+
+    [Fact]
+    public void MonitorBarClickActions_ResolveLegacyAndCustomRoundTrip()
+    {
+        var legacyEnabled = new TaskbarMonitorBarSettings { RightClickOpensSettings = true };
+        Assert.Equal(MonitorBarClickAction.OpenSettings, legacyEnabled.ResolveRightClickAction());
+        Assert.True(legacyEnabled.HasAnyClickAction());
+
+        var custom = new TaskbarMonitorBarSettings
+        {
+            ClickAction = MonitorBarClickAction.OpenTaskManager,
+            RightClickAction = MonitorBarClickAction.ShowContextMenu,
+            RightClickOpensSettings = false,
+        };
+        Assert.Equal(MonitorBarClickAction.ShowContextMenu, custom.ResolveRightClickAction());
+        Assert.True(custom.HasAnyClickAction());
+
+        var snapshot = PortableSettingsSnapshot.CreateDefault() with { MonitorBar = custom };
+        var json = SettingsTransferDocument.CreateFrom(snapshot, "1.4.5").ToJson();
+        var imported = SettingsTransferDocument.FromJson(json);
+        Assert.Equal(MonitorBarClickAction.OpenTaskManager, imported.Preferences.MonitorBar.ClickAction);
+        Assert.Equal(MonitorBarClickAction.ShowContextMenu, imported.Preferences.MonitorBar.ResolveRightClickAction());
     }
 }

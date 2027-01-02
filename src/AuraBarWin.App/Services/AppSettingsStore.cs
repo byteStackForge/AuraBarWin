@@ -237,6 +237,13 @@ public sealed class AppSettingsStore
         var columns = snapshot.MonitorBar.Columns.Count > 0
             ? snapshot.MonitorBar.Columns.ToList()
             : TaskbarMonitorBarSettings.CreateDefaultColumns().ToList();
+        var leftClickAction = Enum.IsDefined(snapshot.MonitorBar.ClickAction)
+            ? snapshot.MonitorBar.ClickAction
+            : MonitorBarClickAction.None;
+        var rawRightClickAction = snapshot.MonitorBar.ResolveRightClickAction();
+        var rightClickAction = Enum.IsDefined(rawRightClickAction)
+            ? rawRightClickAction
+            : MonitorBarClickAction.None;
         var brightness = snapshot.DisplayBrightness ?? new DisplayBrightnessSettings();
         var hotkeys = brightness.Hotkeys is not null
             ? brightness.Hotkeys.ToList()
@@ -286,7 +293,9 @@ public sealed class AppSettingsStore
                 GraphBorderOpacityPercent = Math.Clamp(snapshot.MonitorBar.GraphBorderOpacityPercent, 0, 100),
                 GraphWarningThreshold = Math.Clamp(snapshot.MonitorBar.GraphWarningThreshold, 0, 100),
                 GraphCriticalThreshold = Math.Clamp(snapshot.MonitorBar.GraphCriticalThreshold, 0, 100),
-                ClickAction = MonitorBarClickAction.None,
+                ClickAction = leftClickAction,
+                RightClickAction = rightClickAction,
+                RightClickOpensSettings = rightClickAction == MonitorBarClickAction.OpenSettings,
                 DoubleClickAction = MonitorDoubleClickAction.None,
             },
             Clipboard = clipboard with
