@@ -1387,21 +1387,28 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        await Task.Delay(120);
+        await Task.Delay(80);
         var snip = new ScreenSnipOverlayWindow("截图翻译");
-        if (snip.ShowDialog() != true || snip.CapturedPngBytes is null)
+        var capturedPng = await snip.CaptureAsync();
+        if (capturedPng is null)
         {
             return;
         }
 
-        var ocrResult = await _ocrService.RecognizeAsync(snip.CapturedPngBytes, _settingsStore.Portable.Translation);
+        var activeOcr = _settingsStore.Portable.Translation.OcrServices.FirstOrDefault(s => s.Enabled)?.Name ?? "OCR";
+        _translatePopupWindow.OpenPendingStatus("正在识别截图文字...", $"当前 OCR 引擎：{activeOcr}");
+
+        var ocrResult = await _ocrService.RecognizeAsync(capturedPng, _settingsStore.Portable.Translation);
         if (ocrResult.Success && !string.IsNullOrWhiteSpace(ocrResult.FormattedText))
         {
             _translatePopupWindow.OpenAndTranslate(ocrResult.FormattedText, TranslateTriggerSource.Snip);
         }
         else
         {
-            ShowBalloon("截图翻译", ocrResult.ErrorMessage ?? "未识别到可用文字。");
+            _translatePopupWindow.ShowStatusError(
+                ocrResult.Success ? "截图区域未识别到文字" : $"截图 OCR 识别失败（{ocrResult.ProviderName}）",
+                ocrResult.ErrorMessage ?? "可以放大截图区域重试，或在「翻译与 OCR → OCR 文本识别」切换更高精度的在线/大模型 OCR 服务。",
+                offerOcrSettings: true);
         }
     }
 
@@ -1412,14 +1419,15 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        await Task.Delay(120);
+        await Task.Delay(80);
         var snip = new ScreenSnipOverlayWindow(silent ? "静默截图 OCR" : "截图 OCR");
-        if (snip.ShowDialog() != true || snip.CapturedPngBytes is null)
+        var capturedPng = await snip.CaptureAsync();
+        if (capturedPng is null)
         {
             return;
         }
 
-        var ocrResult = await _ocrService.RecognizeAsync(snip.CapturedPngBytes, _settingsStore.Portable.Translation);
+        var ocrResult = await _ocrService.RecognizeAsync(capturedPng, _settingsStore.Portable.Translation);
         if (silent)
         {
             if (ocrResult.Success && !string.IsNullOrWhiteSpace(ocrResult.FormattedText))
@@ -1435,7 +1443,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _ocrResultWindow.ShowResult(snip.CapturedPngBytes, ocrResult);
+        _ocrResultWindow.ShowResult(capturedPng, ocrResult);
     }
 
     private void ShowBrightnessTrayMenu()
@@ -1654,7 +1662,7 @@ public partial class App : System.Windows.Application
     private void ShowSettingsWindow(string? pageId = null, string? subTab = null)
     {
         if (_settingsStore is null || _fullscreenDetector is null || _releaseChecker is null || _optimizerService is null || _themeSwitchService is null || _brightnessService is null ||
-            _clipboardHistoryStore is null || _translationHistoryStore is null || _translationEngineHub is null)
+            _clipboardHistoryStore is null || _translationHistoryStore is null || _translationEngineHub is null || _ocrService is null)
         {
             return;
         }
@@ -1677,6 +1685,7 @@ public partial class App : System.Windows.Application
                 _clipboardHistoryStore,
                 _translationHistoryStore,
                 _translationEngineHub,
+                _ocrService,
                 () => _clipboardPanelWindow?.TogglePanel(ClipboardNativeService.CaptureForegroundWindow()),
                 () => _clipboardStackWindow?.ToggleVisibility(),
                 () => _quickReplyWindow?.Toggle(ClipboardNativeService.CaptureForegroundWindow()),

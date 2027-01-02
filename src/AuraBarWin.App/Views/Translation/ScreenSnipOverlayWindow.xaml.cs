@@ -1,9 +1,11 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using AuraBarWin.Native.Services;
@@ -13,9 +15,14 @@ namespace AuraBarWin.App.Views.Translation;
 
 public partial class ScreenSnipOverlayWindow : Window
 {
+    private static readonly IntPtr HwndTopMost = new(-1);
+    private const uint SwpShowWindow = 0x0040;
+
     private readonly Bitmap _frozenBitmap;
     private readonly Rectangle _virtualBoundsPx;
+    private readonly TaskCompletionSource<byte[]?> _captureTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isDragging;
+    private bool _completed;
     private Point _startPointDip;
     private Point _currentPointDip;
 
@@ -28,15 +35,24 @@ public partial class ScreenSnipOverlayWindow : Window
         _frozenBitmap = WindowsOcrService.CaptureVirtualScreen(out _virtualBoundsPx);
         FrozenScreenImage.Source = ConvertBitmapToImageSource(_frozenBitmap);
 
+        SourceInitialized += (_, _) =>
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                SetWindowPos(
+                    hwnd,
+                    HwndTopMost,
+                    _virtualBoundsPx.Left,
+                    _virtualBoundsPx.Top,
+                    _virtualBoundsPx.Width,
+                    _virtualBoundsPx.Height,
+                    SwpShowWindow);
+            }
+        };
+
         Loaded += (_, _) =>
         {
-            var dpi = VisualTreeHelper.GetDpi(this);
-            var sx = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
-            var sy = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
-            Left = _virtualBoundsPx.Left / sx;
-            Top = _virtualBoundsPx.Top / sy;
-            Width = _virtualBoundsPx.Width / sx;
-            Height = _virtualBoundsPx.Height / sy;
             Activate();
             Focus();
         };
@@ -45,13 +61,42 @@ public partial class ScreenSnipOverlayWindow : Window
         {
             if (e.Key == Key.Escape)
             {
-                CapturedPngBytes = null;
-                DialogResult = false;
-                Close();
+                CompleteAndClose(null);
             }
         };
 
-        Closed += (_, _) => _frozenBitmap.Dispose();
+        Closed += (_, _) =>
+        {
+            _captureTcs.TrySetResult(CapturedPngBytes);
+            _frozenBitmap.Dispose();
+        };
+    }
+
+    public Task<byte[]?> CaptureAsync()
+    {
+        Show();
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            SetForegroundWindow(hwnd);
+        }
+
+        Activate();
+        Focus();
+        return _captureTcs.Task;
+    }
+
+    private void CompleteAndClose(byte[]? pngBytes)
+    {
+        if (_completed)
+        {
+            return;
+        }
+
+        _completed = true;
+        CapturedPngBytes = pngBytes;
+        _captureTcs.TrySetResult(pngBytes);
+        Close();
     }
 
     private void OverlayCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -89,9 +134,7 @@ public partial class ScreenSnipOverlayWindow : Window
         var rectDip = ComputeSelectionDipRect();
         if (rectDip.Width < 8 || rectDip.Height < 8)
         {
-            CapturedPngBytes = null;
-            DialogResult = false;
-            Close();
+            CompleteAndClose(null);
             return;
         }
 
@@ -106,16 +149,12 @@ public partial class ScreenSnipOverlayWindow : Window
         using var cropped = _frozenBitmap.Clone(new Rectangle(x, y, w, h), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var ms = new MemoryStream();
         cropped.Save(ms, ImageFormat.Png);
-        CapturedPngBytes = ms.ToArray();
-        DialogResult = true;
-        Close();
+        CompleteAndClose(ms.ToArray());
     }
 
     private void OverlayCanvas_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        CapturedPngBytes = null;
-        DialogResult = false;
-        Close();
+        CompleteAndClose(null);
     }
 
     private Rect ComputeSelectionDipRect()
@@ -157,4 +196,12 @@ public partial class ScreenSnipOverlayWindow : Window
         img.Freeze();
         return img;
     }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 }

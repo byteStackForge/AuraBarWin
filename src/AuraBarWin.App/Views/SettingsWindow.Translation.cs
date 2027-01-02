@@ -115,18 +115,19 @@ public partial class SettingsWindow
         }
 
         var split = new Grid();
-        split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
+        split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(270) });
         split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
         split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var listPanel = new StackPanel();
-        listPanel.Children.Add(new TextBlock { Text = "已配置翻译源（勾选并发）", FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+        listPanel.Children.Add(new TextBlock { Text = "已配置翻译源（开启即并发）", FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
 
         for (var idx = 0; idx < cfg.Services.Count; idx++)
         {
             var svc = cfg.Services[idx];
             var currentIdx = idx;
             var isSelected = svc.Id == _selectedTranslationServiceId;
+            var requiresKey = IsKeyRequiredProvider(svc.Kind);
             var row = new Border
             {
                 CornerRadius = new CornerRadius(8),
@@ -139,36 +140,47 @@ public partial class SettingsWindow
             };
 
             var dp = new DockPanel();
-            var movePanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(movePanel, Dock.Right);
+            var rightPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(rightPanel, Dock.Right);
+
+            rightPanel.Children.Add(CreateServiceKindBadge(requiresKey));
+
+            var toggle = new CheckBox
+            {
+                Style = (Style)FindResource("AppleToggleSwitchStyle"),
+                IsChecked = svc.Enabled,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(5, 0, 2, 0),
+            };
+            toggle.Click += (_, e) =>
+            {
+                e.Handled = true;
+                UpdateTranslationService(svc.Id, item => item with { Enabled = toggle.IsChecked == true });
+            };
+            rightPanel.Children.Add(toggle);
+            dp.Children.Add(rightPanel);
+
+            var moveCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
             if (currentIdx > 0)
             {
-                var upBtn = new Button { Content = "↑", Width = 20, Height = 20, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
+                var upBtn = new Button { Content = "▲", FontSize = 8, Width = 14, Height = 12, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = (Brush)FindResource("MutedTextBrush"), Cursor = Cursors.Hand };
                 upBtn.Click += (_, e) => { e.Handled = true; MoveTranslationService(currentIdx, currentIdx - 1); };
-                movePanel.Children.Add(upBtn);
+                moveCol.Children.Add(upBtn);
             }
 
             if (currentIdx < cfg.Services.Count - 1)
             {
-                var downBtn = new Button { Content = "↓", Width = 20, Height = 20, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
+                var downBtn = new Button { Content = "▼", FontSize = 8, Width = 14, Height = 12, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = (Brush)FindResource("MutedTextBrush"), Cursor = Cursors.Hand };
                 downBtn.Click += (_, e) => { e.Handled = true; MoveTranslationService(currentIdx, currentIdx + 1); };
-                movePanel.Children.Add(downBtn);
+                moveCol.Children.Add(downBtn);
             }
 
-            dp.Children.Add(movePanel);
-
-            var check = new CheckBox { IsChecked = svc.Enabled, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            check.Click += (_, e) =>
-            {
-                e.Handled = true;
-                UpdateTranslationService(svc.Id, item => item with { Enabled = check.IsChecked == true });
-            };
-            DockPanel.SetDock(check, Dock.Left);
-            dp.Children.Add(check);
+            DockPanel.SetDock(moveCol, Dock.Left);
+            dp.Children.Add(moveCol);
 
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             info.Children.Add(new TextBlock { Text = svc.Name, FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            info.Children.Add(new TextBlock { Text = FormatProviderLabel(svc.Kind), FontSize = 10, Foreground = (Brush)FindResource("MutedTextBrush") });
+            info.Children.Add(new TextBlock { Text = FormatProviderLabel(svc.Kind), FontSize = 10, Foreground = (Brush)FindResource("MutedTextBrush"), TextTrimming = TextTrimming.CharacterEllipsis });
             dp.Children.Add(info);
 
             row.Child = dp;
@@ -220,8 +232,8 @@ public partial class SettingsWindow
         {
             detailStack.Children.Add(CreateSectionMiniHeader("🌐", "#007AFF", $"{selected.Name} · {FormatProviderLabel(selected.Kind)}"));
             var nameBox = new TextBox { Text = selected.Name };
-            var apiKeyBox = new TextBox { Text = selected.ApiKey };
-            var apiSecretBox = new TextBox { Text = selected.ApiSecret };
+            var (apiKeyControl, getApiKey) = CreateSecretInputBox(selected.ApiKey);
+            var (apiSecretControl, getApiSecret) = CreateSecretInputBox(selected.ApiSecret);
             var endpointBox = new TextBox { Text = selected.EndpointUrl };
             var modelBox = new TextBox { Text = selected.ModelName };
             var promptBox = new TextBox { Text = selected.CustomSystemPrompt, AcceptsReturn = true, Height = 64, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Top };
@@ -239,17 +251,21 @@ public partial class SettingsWindow
 
             if (selected.Kind is TranslationProviderKind.YoudaoApi or TranslationProviderKind.BaiduApi or TranslationProviderKind.TencentApi)
             {
-                AddLabeledField(selected.Kind == TranslationProviderKind.TencentApi ? "SecretId" : "App ID / AppKey", apiKeyBox);
-                AddLabeledField(selected.Kind == TranslationProviderKind.TencentApi ? "SecretKey" : "应用密钥 (Secret)", apiSecretBox);
+                AddLabeledField(selected.Kind == TranslationProviderKind.TencentApi ? "SecretId" : "APP Key（需用户自行申请填写）", apiKeyControl);
+                AddLabeledField(selected.Kind == TranslationProviderKind.TencentApi ? "SecretKey" : "APP Secret（需用户自行申请填写）", apiSecretControl);
             }
             else if (selected.Kind is TranslationProviderKind.DeepLApi or TranslationProviderKind.OpenAiCompatible or TranslationProviderKind.CustomHttp)
             {
-                AddLabeledField("API Key / Token", apiKeyBox);
+                AddLabeledField("API Key / Token", apiKeyControl);
                 AddLabeledField("接口地址 (Endpoint URL)", endpointBox);
             }
             else if (selected.Kind == TranslationProviderKind.GoogleFree)
             {
                 AddLabeledField("接口域名（可替换为自定义镜像地址）", endpointBox);
+            }
+            else
+            {
+                detailStack.Children.Add(CreateNote("内置免秘钥体验源，无需填写秘钥即可使用；如需使用个人有道/百度/大模型官方额度，请在左侧开启或添加带「秘钥」标签的官方 API 服务并自行填写 APP Key / Secret。"));
             }
 
             if (selected.Kind == TranslationProviderKind.OpenAiCompatible)
@@ -264,8 +280,8 @@ public partial class SettingsWindow
             TranslationServiceConfig CaptureEdited() => selected with
             {
                 Name = string.IsNullOrWhiteSpace(nameBox.Text) ? selected.Name : nameBox.Text.Trim(),
-                ApiKey = apiKeyBox.Text.Trim(),
-                ApiSecret = apiSecretBox.Text.Trim(),
+                ApiKey = getApiKey().Trim(),
+                ApiSecret = getApiSecret().Trim(),
                 EndpointUrl = endpointBox.Text.Trim(),
                 ModelName = modelBox.Text.Trim(),
                 CustomSystemPrompt = promptBox.Text.Trim(),
@@ -284,7 +300,7 @@ public partial class SettingsWindow
             }, primary: true);
             saveBtn.Margin = new Thickness(0, 0, 8, 4);
 
-            var testBtn = CreateButton("测试连通性", async (_, _) =>
+            var testBtn = CreateButton("验证", async (_, _) =>
             {
                 var edited = CaptureEdited();
                 UpdateTranslationService(selected.Id, _ => edited);
@@ -407,19 +423,22 @@ public partial class SettingsWindow
         var nativeLangSummary = nativeLangs.Count > 0 ? string.Join(", ", nativeLangs) : "将在 Windows 运行时自动检测";
 
         var split = new Grid();
-        split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+        split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(270) });
         split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
         split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var listPanel = new StackPanel();
-        listPanel.Children.Add(new TextBlock { Text = "OCR 识别引擎（单选启用的首个）", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
-        foreach (var svc in cfg.OcrServices)
+        listPanel.Children.Add(new TextBlock { Text = "已配置 OCR 引擎（启用 1 个生效）", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+        for (var idx = 0; idx < cfg.OcrServices.Count; idx++)
         {
+            var svc = cfg.OcrServices[idx];
+            var currentIdx = idx;
             var isSel = svc.Id == _selectedOcrServiceId;
+            var requiresKey = svc.Kind != OcrProviderKind.WindowsOfflineOcr;
             var row = new Border
             {
                 CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(8, 7, 8, 7),
+                Padding = new Thickness(8, 7, 6, 7),
                 Margin = new Thickness(0, 0, 0, 5),
                 BorderThickness = new Thickness(1),
                 Background = isSel ? (Brush)FindResource("AccentBlueSoftBrush") : (Brush)FindResource("InputBackgroundBrush"),
@@ -427,8 +446,19 @@ public partial class SettingsWindow
                 Cursor = Cursors.Hand,
             };
             var dp = new DockPanel();
-            var rb = new RadioButton { GroupName = "ActiveOcrEngine", IsChecked = svc.Enabled, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            rb.Click += (_, e) =>
+
+            var rightPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(rightPanel, Dock.Right);
+            rightPanel.Children.Add(CreateServiceKindBadge(requiresKey));
+
+            var toggle = new CheckBox
+            {
+                Style = (Style)FindResource("AppleToggleSwitchStyle"),
+                IsChecked = svc.Enabled,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(5, 0, 2, 0),
+            };
+            toggle.Click += (_, e) =>
             {
                 e.Handled = true;
                 _store.UpdatePortable(c => c with
@@ -440,9 +470,31 @@ public partial class SettingsWindow
                 });
                 RenderTranslationSubPage();
             };
-            DockPanel.SetDock(rb, Dock.Left);
-            dp.Children.Add(rb);
-            dp.Children.Add(new TextBlock { Text = svc.Name, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            rightPanel.Children.Add(toggle);
+            dp.Children.Add(rightPanel);
+
+            var moveCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
+            if (currentIdx > 0)
+            {
+                var upBtn = new Button { Content = "▲", FontSize = 8, Width = 14, Height = 12, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = (Brush)FindResource("MutedTextBrush"), Cursor = Cursors.Hand };
+                upBtn.Click += (_, e) => { e.Handled = true; MoveOcrService(currentIdx, currentIdx - 1); };
+                moveCol.Children.Add(upBtn);
+            }
+
+            if (currentIdx < cfg.OcrServices.Count - 1)
+            {
+                var downBtn = new Button { Content = "▼", FontSize = 8, Width = 14, Height = 12, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = (Brush)FindResource("MutedTextBrush"), Cursor = Cursors.Hand };
+                downBtn.Click += (_, e) => { e.Handled = true; MoveOcrService(currentIdx, currentIdx + 1); };
+                moveCol.Children.Add(downBtn);
+            }
+
+            DockPanel.SetDock(moveCol, Dock.Left);
+            dp.Children.Add(moveCol);
+
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            info.Children.Add(new TextBlock { Text = svc.Name, FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            info.Children.Add(new TextBlock { Text = FormatOcrProviderLabel(svc.Kind), FontSize = 10, Foreground = (Brush)FindResource("MutedTextBrush"), TextTrimming = TextTrimming.CharacterEllipsis });
+            dp.Children.Add(info);
             row.Child = dp;
             row.MouseLeftButtonUp += (_, _) =>
             {
@@ -452,6 +504,32 @@ public partial class SettingsWindow
             listPanel.Children.Add(row);
         }
 
+        listPanel.Children.Add(CreateDivider());
+        var addOcrCombo = new ComboBox { Height = 28, Margin = new Thickness(0, 4, 0, 6) };
+        foreach (OcrProviderKind kind in Enum.GetValues<OcrProviderKind>())
+        {
+            addOcrCombo.Items.Add(new ComboBoxItem { Tag = kind.ToString(), Content = FormatOcrProviderLabel(kind) });
+        }
+
+        addOcrCombo.SelectedIndex = 0;
+        var addOcrBtn = CreateButton("+ 添加 OCR 服务", (_, _) =>
+        {
+            if (SelectedTag(addOcrCombo) is { } tag && Enum.TryParse<OcrProviderKind>(tag, out var kind))
+            {
+                var created = CreateTemplateOcrService(kind);
+                _store.UpdatePortable(c =>
+                {
+                    var list = c.Translation.OcrServices.ToList();
+                    list.Add(created);
+                    return c with { Translation = c.Translation with { OcrServices = list } };
+                });
+                _selectedOcrServiceId = created.Id;
+                RenderTranslationSubPage();
+            }
+        }, primary: true);
+        listPanel.Children.Add(addOcrCombo);
+        listPanel.Children.Add(addOcrBtn);
+
         var leftCard = CreateCard(listPanel);
         Grid.SetColumn(leftCard, 0);
         split.Children.Add(leftCard);
@@ -460,46 +538,128 @@ public partial class SettingsWindow
         var rightStack = new StackPanel();
         if (selectedOcr is not null)
         {
-            rightStack.Children.Add(CreateSectionMiniHeader("📷", "#0EA5E9", selectedOcr.Name));
+            rightStack.Children.Add(CreateSectionMiniHeader("📷", "#0EA5E9", $"{selectedOcr.Name} · {FormatOcrProviderLabel(selectedOcr.Kind)}"));
+            var nameBox = new TextBox { Text = selectedOcr.Name };
+            var (keyControl, getKey) = CreateSecretInputBox(selectedOcr.ApiKey);
+            var (secretControl, getSecret) = CreateSecretInputBox(selectedOcr.ApiSecret);
+            var epBox = new TextBox { Text = selectedOcr.EndpointUrl };
+            var modelBox = new TextBox { Text = selectedOcr.ModelName };
+            var promptBox = new TextBox { Text = selectedOcr.CustomSystemPrompt, AcceptsReturn = true, Height = 58, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Top };
+            var langBox = new TextBox { Text = string.IsNullOrWhiteSpace(selectedOcr.LanguageTag) ? "auto" : selectedOcr.LanguageTag, Width = 140, HorizontalAlignment = HorizontalAlignment.Left };
+            var timeoutBox = new TextBox { Text = selectedOcr.TimeoutSeconds.ToString(), Width = 80, HorizontalAlignment = HorizontalAlignment.Left };
+            var highAccCheck = new CheckBox { Content = "使用高精度接口（准确率更高，适合小字/中英混排）", IsChecked = selectedOcr.UseHighAccuracy, Margin = new Thickness(0, 6, 0, 6) };
+            var upscaleCheck = new CheckBox { Content = "小尺寸截图自动 2x 高清放大与白边留白（显著提升离线准确度）", IsChecked = selectedOcr.UpscaleSmallImages, Margin = new Thickness(0, 6, 0, 6) };
+            var testResultText = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Foreground = (Brush)FindResource("SecondaryTextBrush") };
+
+            void AddOcrField(string label, FrameworkElement field)
+            {
+                rightStack.Children.Add(new TextBlock { Text = label, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("SecondaryTextBrush"), Margin = new Thickness(0, 6, 0, 3) });
+                rightStack.Children.Add(field);
+            }
+
+            AddOcrField("显示名称", nameBox);
+
             if (selectedOcr.Kind == OcrProviderKind.WindowsOfflineOcr)
             {
-                rightStack.Children.Add(CreateNote($"调用 Windows 10/11 原生 Windows.Media.Ocr 引擎，完全离线、零流量、毫秒级识别。已检测语言包：{nativeLangSummary}"));
+                rightStack.Children.Add(CreateNote($"调用 Windows 10/11 原生离线 OCR 引擎（零流量）。已安装语言包：{nativeLangSummary}；如需更高准确率，可启用左侧有道/百度/腾讯高精度或视觉大模型 OCR，或点击「+ 添加 OCR 服务」自由配置。"));
+                AddOcrField("首选语言标签（auto / zh-Hans-CN / en-US）", langBox);
+                rightStack.Children.Add(upscaleCheck);
             }
-            else
+            else if (selectedOcr.Kind is OcrProviderKind.YoudaoOcrApi or OcrProviderKind.BaiduOcrApi or OcrProviderKind.TencentOcrApi)
             {
-                var keyBox = new TextBox { Text = selectedOcr.ApiKey, Margin = new Thickness(0, 0, 0, 6) };
-                var secretBox = new TextBox { Text = selectedOcr.ApiSecret, Margin = new Thickness(0, 0, 0, 6) };
-                var epBox = new TextBox { Text = selectedOcr.EndpointUrl, Margin = new Thickness(0, 0, 0, 6) };
-                var modelBox = new TextBox { Text = selectedOcr.ModelName, Margin = new Thickness(0, 0, 0, 8) };
-                rightStack.Children.Add(new TextBlock { Text = "API Key", FontSize = 11.5 });
-                rightStack.Children.Add(keyBox);
-                if (selectedOcr.Kind == OcrProviderKind.BaiduOcrApi)
+                AddOcrField(selectedOcr.Kind == OcrProviderKind.TencentOcrApi ? "SecretId" : (selectedOcr.Kind == OcrProviderKind.YoudaoOcrApi ? "APP Key" : "API Key"), keyControl);
+                AddOcrField(selectedOcr.Kind == OcrProviderKind.TencentOcrApi ? "SecretKey" : (selectedOcr.Kind == OcrProviderKind.YoudaoOcrApi ? "APP Secret" : "Secret Key"), secretControl);
+                if (selectedOcr.Kind is OcrProviderKind.BaiduOcrApi or OcrProviderKind.TencentOcrApi)
                 {
-                    rightStack.Children.Add(new TextBlock { Text = "Secret Key", FontSize = 11.5 });
-                    rightStack.Children.Add(secretBox);
+                    rightStack.Children.Add(highAccCheck);
+                }
+            }
+            else if (selectedOcr.Kind == OcrProviderKind.OpenAiVisionOcr)
+            {
+                AddOcrField("API Key / Token", keyControl);
+                AddOcrField("Endpoint URL（支持 OpenAI / 通义千问 DashScope / 豆包 / Ollama）", epBox);
+                AddOcrField("视觉模型名称（如 gpt-4o-mini / qwen-vl-plus / glm-4v-flash）", modelBox);
+                AddOcrField("识别提示词 (Prompt)", promptBox);
+            }
+            else if (selectedOcr.Kind == OcrProviderKind.CustomHttpOcr)
+            {
+                rightStack.Children.Add(CreateNote("以 POST JSON 发送 { \"image_base64\": \"...\" }，自动解析返回 JSON 中的 text / lines / result / data 字段（可直接对接本地 PaddleOCR / RapidOCR）。"));
+                AddOcrField("自定义 OCR 接口 URL", epBox);
+                AddOcrField("Bearer Token（可选）", keyControl);
+            }
+
+            AddOcrField("超时时间（秒）", timeoutBox);
+
+            OcrServiceConfig CaptureOcrEdited() => selectedOcr with
+            {
+                Name = string.IsNullOrWhiteSpace(nameBox.Text) ? selectedOcr.Name : nameBox.Text.Trim(),
+                ApiKey = getKey().Trim(),
+                ApiSecret = getSecret().Trim(),
+                EndpointUrl = epBox.Text.Trim(),
+                ModelName = modelBox.Text.Trim(),
+                CustomSystemPrompt = promptBox.Text.Trim(),
+                LanguageTag = string.IsNullOrWhiteSpace(langBox.Text) ? "auto" : langBox.Text.Trim(),
+                UseHighAccuracy = highAccCheck.IsChecked == true,
+                UpscaleSmallImages = upscaleCheck.IsChecked == true,
+                TimeoutSeconds = int.TryParse(timeoutBox.Text, out var sec) ? Math.Clamp(sec, 5, 60) : selectedOcr.TimeoutSeconds,
+            };
+
+            var btnRow = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var saveBtn = CreateButton("保存 OCR 配置", (_, _) =>
+            {
+                var edited = CaptureOcrEdited();
+                UpdateOcrService(selectedOcr.Id, _ => edited);
+                testResultText.Text = "✓ 已保存配置（随 JSON 配置文件同步导出）。";
+                testResultText.Foreground = (Brush)FindResource("AccentGreenBrush");
+                RenderTranslationSubPage();
+            }, primary: true);
+            saveBtn.Margin = new Thickness(0, 0, 8, 4);
+
+            var testBtn = CreateButton("验证", async (_, _) =>
+            {
+                var edited = CaptureOcrEdited();
+                UpdateOcrService(selectedOcr.Id, _ => edited);
+                testResultText.Text = "正在生成中英文样例图并验证识别...";
+                testResultText.Foreground = (Brush)FindResource("SecondaryTextBrush");
+                var res = await _ocrService.TestServiceAsync(edited);
+                if (res.Success && !string.IsNullOrWhiteSpace(res.FormattedText))
+                {
+                    testResultText.Text = $"✓ 验证成功 ({res.ElapsedMs}ms)：{res.FormattedText.Replace(Environment.NewLine, " / ")}";
+                    testResultText.Foreground = (Brush)FindResource("AccentGreenBrush");
                 }
                 else
                 {
-                    rightStack.Children.Add(new TextBlock { Text = "Endpoint URL", FontSize = 11.5 });
-                    rightStack.Children.Add(epBox);
-                    rightStack.Children.Add(new TextBlock { Text = "视觉模型名称（如 gpt-4o-mini / qwen-vl-plus）", FontSize = 11.5 });
-                    rightStack.Children.Add(modelBox);
+                    testResultText.Text = $"✕ 验证失败 ({res.ElapsedMs}ms)：{res.ErrorMessage ?? "未识别出文字"}";
+                    testResultText.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68));
                 }
+            });
+            testBtn.Margin = new Thickness(0, 0, 8, 4);
 
-                rightStack.Children.Add(CreateButton("保存 OCR 服务配置", (_, _) =>
+            btnRow.Children.Add(saveBtn);
+            btnRow.Children.Add(testBtn);
+
+            if (cfg.OcrServices.Count > 1)
+            {
+                var delBtn = CreateButton("删除此服务", (_, _) =>
                 {
-                    _store.UpdatePortable(c => c with
+                    _store.UpdatePortable(c =>
                     {
-                        Translation = c.Translation with
+                        var remaining = c.Translation.OcrServices.Where(o => o.Id != selectedOcr.Id).ToList();
+                        if (remaining.Count > 0 && remaining.All(o => !o.Enabled))
                         {
-                            OcrServices = c.Translation.OcrServices.Select(o => o.Id == selectedOcr.Id
-                                ? o with { ApiKey = keyBox.Text.Trim(), ApiSecret = secretBox.Text.Trim(), EndpointUrl = epBox.Text.Trim(), ModelName = modelBox.Text.Trim() }
-                                : o).ToList(),
-                        },
+                            remaining[0] = remaining[0] with { Enabled = true };
+                        }
+
+                        return c with { Translation = c.Translation with { OcrServices = remaining } };
                     });
-                    MessageBox.Show(this, "OCR 服务配置已保存。", "OCR 设置", MessageBoxButton.OK, MessageBoxImage.Information);
-                }, primary: true));
+                    _selectedOcrServiceId = null;
+                    RenderTranslationSubPage();
+                });
+                btnRow.Children.Add(delBtn);
             }
+
+            rightStack.Children.Add(btnRow);
+            rightStack.Children.Add(testResultText);
         }
 
         var rightCard = CreateCard(rightStack);
@@ -647,6 +807,142 @@ public partial class SettingsWindow
         });
     }
 
+    private void MoveOcrService(int fromIdx, int toIdx)
+    {
+        _store.UpdatePortable(c =>
+        {
+            var list = c.Translation.OcrServices.ToList();
+            if (fromIdx < 0 || toIdx < 0 || fromIdx >= list.Count || toIdx >= list.Count) return c;
+            (list[fromIdx], list[toIdx]) = (list[toIdx], list[fromIdx]);
+            return c with { Translation = c.Translation with { OcrServices = list } };
+        });
+        RenderTranslationSubPage();
+    }
+
+    private void UpdateOcrService(string id, Func<OcrServiceConfig, OcrServiceConfig> mutator)
+    {
+        _store.UpdatePortable(c => c with
+        {
+            Translation = c.Translation with
+            {
+                OcrServices = c.Translation.OcrServices.Select(s => s.Id == id ? mutator(s) : s).ToList(),
+            },
+        });
+    }
+
+    private static bool IsKeyRequiredProvider(TranslationProviderKind kind) => kind switch
+    {
+        TranslationProviderKind.YoudaoWebDict => false,
+        TranslationProviderKind.IcibaDict => false,
+        TranslationProviderKind.GoogleFree => false,
+        _ => true,
+    };
+
+    private static Border CreateServiceKindBadge(bool requiresKey)
+    {
+        var bg = requiresKey ? Color.FromRgb(56, 189, 248) : Color.FromRgb(52, 211, 153);
+        return new Border
+        {
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(6, 1.5, 6, 1.5),
+            Background = new SolidColorBrush(bg),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = requiresKey ? "秘钥" : "内置",
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brushes.White,
+            },
+        };
+    }
+
+    private (FrameworkElement Control, Func<string> GetValue) CreateSecretInputBox(string initialValue)
+    {
+        var panel = new DockPanel();
+        var isRevealed = false;
+        var passwordBox = new PasswordBox
+        {
+            Password = initialValue ?? string.Empty,
+            Height = 30,
+            Padding = new Thickness(8, 4, 8, 4),
+            FontSize = 12.5,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Background = (Brush)FindResource("InputBackgroundBrush"),
+            BorderBrush = (Brush)FindResource("InputBorderBrush"),
+            Foreground = (Brush)FindResource("PrimaryTextBrush"),
+        };
+        var plainBox = new TextBox
+        {
+            Text = initialValue ?? string.Empty,
+            Height = 30,
+            Visibility = Visibility.Collapsed,
+        };
+        var eyeBtn = new Button
+        {
+            Content = "👁",
+            Width = 34,
+            Height = 30,
+            Padding = new Thickness(0),
+            Margin = new Thickness(6, 0, 0, 0),
+            ToolTip = "显示 / 隐藏秘钥",
+            Style = (Style)FindResource("SecondaryPillButtonStyle"),
+        };
+        eyeBtn.Click += (_, _) =>
+        {
+            if (!isRevealed)
+            {
+                plainBox.Text = passwordBox.Password;
+                passwordBox.Visibility = Visibility.Collapsed;
+                plainBox.Visibility = Visibility.Visible;
+                isRevealed = true;
+            }
+            else
+            {
+                passwordBox.Password = plainBox.Text;
+                plainBox.Visibility = Visibility.Collapsed;
+                passwordBox.Visibility = Visibility.Visible;
+                isRevealed = false;
+            }
+        };
+        DockPanel.SetDock(eyeBtn, Dock.Right);
+        panel.Children.Add(eyeBtn);
+        var host = new Grid();
+        host.Children.Add(passwordBox);
+        host.Children.Add(plainBox);
+        panel.Children.Add(host);
+        return (panel, () => isRevealed ? plainBox.Text : passwordBox.Password);
+    }
+
+    private static OcrServiceConfig CreateTemplateOcrService(OcrProviderKind kind) => kind switch
+    {
+        OcrProviderKind.WindowsOfflineOcr => new() { Name = "Windows 离线文本识别", Kind = kind, Enabled = false, UpscaleSmallImages = true },
+        OcrProviderKind.YoudaoOcrApi => new() { Name = "有道智云 OCR", Kind = kind, Enabled = false },
+        OcrProviderKind.BaiduOcrApi => new() { Name = "百度智能云高精度 OCR", Kind = kind, Enabled = false, UseHighAccuracy = true },
+        OcrProviderKind.TencentOcrApi => new() { Name = "腾讯云高精度 OCR", Kind = kind, Enabled = false, UseHighAccuracy = true },
+        OcrProviderKind.OpenAiVisionOcr => new()
+        {
+            Name = "多模态大模型 OCR",
+            Kind = kind,
+            Enabled = false,
+            EndpointUrl = "https://api.openai.com/v1/chat/completions",
+            ModelName = "gpt-4o-mini",
+            CustomSystemPrompt = "请准确识别图片中的全部文字，按原文顺序输出，不要附加解释。",
+        },
+        _ => new() { Name = "自定义 HTTP OCR", Kind = kind, Enabled = false },
+    };
+
+    private static string FormatOcrProviderLabel(OcrProviderKind kind) => kind switch
+    {
+        OcrProviderKind.WindowsOfflineOcr => "Windows 原生离线识别",
+        OcrProviderKind.YoudaoOcrApi => "有道智云 OCR API",
+        OcrProviderKind.BaiduOcrApi => "百度智能云 OCR API",
+        OcrProviderKind.TencentOcrApi => "腾讯云 OCR API",
+        OcrProviderKind.OpenAiVisionOcr => "多模态大模型视觉 OCR",
+        OcrProviderKind.CustomHttpOcr => "自定义 HTTP OCR 接口",
+        _ => kind.ToString(),
+    };
+
     private static TranslationServiceConfig CreateTemplateService(TranslationProviderKind kind) => kind switch
     {
         TranslationProviderKind.YoudaoWebDict => new() { Name = "有道词典翻译", Kind = kind, Enabled = true },
@@ -670,8 +966,8 @@ public partial class SettingsWindow
 
     private static string FormatProviderLabel(TranslationProviderKind kind) => kind switch
     {
-        TranslationProviderKind.YoudaoWebDict => "有道词典（免密钥·含音标）",
-        TranslationProviderKind.YoudaoApi => "有道智云官方 API",
+        TranslationProviderKind.YoudaoWebDict => "有道词典（免秘钥体验版）",
+        TranslationProviderKind.YoudaoApi => "有道翻译官方 API（APP Key + 秘钥）",
         TranslationProviderKind.BaiduApi => "百度翻译官方 API",
         TranslationProviderKind.IcibaDict => "金山词霸词典（免密钥）",
         TranslationProviderKind.GoogleFree => "Google 翻译",

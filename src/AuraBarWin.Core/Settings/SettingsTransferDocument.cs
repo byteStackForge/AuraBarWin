@@ -40,14 +40,48 @@ public sealed class SettingsTransferDocument
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    public static SettingsTransferDocument CreateFrom(PortableSettingsSnapshot snapshot, string? appVersion = null)
+    public static SettingsTransferDocument CreateFrom(PortableSettingsSnapshot snapshot, string? appVersion = null, bool includeSecrets = true)
     {
         return new SettingsTransferDocument
         {
             SchemaVersion = CurrentSchemaVersion,
             ExportedAtUtc = DateTimeOffset.UtcNow,
             AppVersion = appVersion ?? AppMetadata.Version,
-            Preferences = snapshot,
+            Preferences = includeSecrets ? snapshot : SanitizeSecrets(snapshot),
+        };
+    }
+
+    public static bool ContainsSecrets(PortableSettingsSnapshot snapshot)
+    {
+        var translation = snapshot.Translation;
+        if (translation is null)
+        {
+            return false;
+        }
+
+        return translation.Services.Any(svc => !string.IsNullOrWhiteSpace(svc.ApiKey) || !string.IsNullOrWhiteSpace(svc.ApiSecret)) ||
+               translation.OcrServices.Any(svc => !string.IsNullOrWhiteSpace(svc.ApiKey) || !string.IsNullOrWhiteSpace(svc.ApiSecret));
+    }
+
+    public static PortableSettingsSnapshot SanitizeSecrets(PortableSettingsSnapshot snapshot)
+    {
+        var translation = snapshot.Translation;
+        if (translation is null)
+        {
+            return snapshot;
+        }
+
+        return snapshot with
+        {
+            Translation = translation with
+            {
+                Services = translation.Services
+                    .Select(svc => svc with { ApiKey = string.Empty, ApiSecret = string.Empty })
+                    .ToList(),
+                OcrServices = translation.OcrServices
+                    .Select(svc => svc with { ApiKey = string.Empty, ApiSecret = string.Empty })
+                    .ToList(),
+            },
         };
     }
 

@@ -182,4 +182,98 @@ public sealed class ClipboardAndTranslationTests
         Assert.Equal(400, resetTranslation.Translation.WindowWidthPx);
         Assert.Equal(ClipboardPanelStyle.Horizontal, resetTranslation.Clipboard.PanelStyle);
     }
+
+    [Fact]
+    public void DefaultTranslationAndOcrServices_ContainNoPrefilledSecrets_AndRoundTripCustomOcr()
+    {
+        var defaults = new TranslationSettings();
+        Assert.All(defaults.Services, svc =>
+        {
+            Assert.Equal(string.Empty, svc.ApiKey);
+            Assert.Equal(string.Empty, svc.ApiSecret);
+        });
+        Assert.All(defaults.OcrServices, svc =>
+        {
+            Assert.Equal(string.Empty, svc.ApiKey);
+            Assert.Equal(string.Empty, svc.ApiSecret);
+        });
+        Assert.Contains(defaults.Services, svc => svc.Kind == TranslationProviderKind.YoudaoApi);
+        Assert.Contains(defaults.OcrServices, svc => svc.Kind == OcrProviderKind.YoudaoOcrApi);
+
+        var custom = PortableSettingsSnapshot.CreateDefault() with
+        {
+            Translation = defaults with
+            {
+                OcrServices =
+                [
+                    new OcrServiceConfig
+                    {
+                        Id = "ocr-custom-1",
+                        Name = "本地 PaddleOCR",
+                        Kind = OcrProviderKind.CustomHttpOcr,
+                        Enabled = true,
+                        EndpointUrl = "http://127.0.0.1:8866/ocr",
+                        TimeoutSeconds = 12,
+                    },
+                ],
+            },
+        };
+
+        var json = SettingsTransferDocument.CreateFrom(custom, "1.4.0").ToJson();
+        var imported = SettingsTransferDocument.FromJson(json).Preferences.Translation;
+        Assert.Single(imported.OcrServices);
+        Assert.Equal(OcrProviderKind.CustomHttpOcr, imported.OcrServices[0].Kind);
+        Assert.Equal("http://127.0.0.1:8866/ocr", imported.OcrServices[0].EndpointUrl);
+        Assert.Equal(12, imported.OcrServices[0].TimeoutSeconds);
+    }
+
+    [Fact]
+    public void SettingsTransferDocument_SanitizesTranslationAndOcrSecretsWhenIncludeSecretsIsFalse()
+    {
+        var snapshot = PortableSettingsSnapshot.CreateDefault() with
+        {
+            Translation = new TranslationSettings
+            {
+                Services =
+                [
+                    new TranslationServiceConfig
+                    {
+                        Id = "yd",
+                        Name = "有道翻译",
+                        Kind = TranslationProviderKind.YoudaoApi,
+                        Enabled = true,
+                        ApiKey = "my-app-key",
+                        ApiSecret = "my-app-secret",
+                        EndpointUrl = "https://openapi.youdao.com/api",
+                    },
+                ],
+                OcrServices =
+                [
+                    new OcrServiceConfig
+                    {
+                        Id = "bd-ocr",
+                        Name = "百度高精度 OCR",
+                        Kind = OcrProviderKind.BaiduOcrApi,
+                        Enabled = true,
+                        ApiKey = "ocr-key",
+                        ApiSecret = "ocr-secret",
+                    },
+                ],
+            },
+        };
+
+        Assert.True(SettingsTransferDocument.ContainsSecrets(snapshot));
+
+        var sanitizedJson = SettingsTransferDocument.CreateFrom(snapshot, "1.4.0", includeSecrets: false).ToJson();
+        var imported = SettingsTransferDocument.FromJson(sanitizedJson).Preferences;
+
+        Assert.False(SettingsTransferDocument.ContainsSecrets(imported));
+        Assert.Equal("有道翻译", imported.Translation.Services[0].Name);
+        Assert.Equal("https://openapi.youdao.com/api", imported.Translation.Services[0].EndpointUrl);
+        Assert.Equal(string.Empty, imported.Translation.Services[0].ApiKey);
+        Assert.Equal(string.Empty, imported.Translation.Services[0].ApiSecret);
+        Assert.Equal("百度高精度 OCR", imported.Translation.OcrServices[0].Name);
+        Assert.Equal(string.Empty, imported.Translation.OcrServices[0].ApiKey);
+        Assert.Equal(string.Empty, imported.Translation.OcrServices[0].ApiSecret);
+    }
 }

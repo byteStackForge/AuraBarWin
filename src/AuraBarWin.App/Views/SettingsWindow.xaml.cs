@@ -45,6 +45,7 @@ public partial class SettingsWindow : Window
     private readonly ClipboardHistoryStore _clipboardHistoryStore;
     private readonly TranslationHistoryStore _translationHistoryStore;
     private readonly TranslationEngineHub _translationEngineHub;
+    private readonly WindowsOcrService _ocrService;
     private readonly Action _openClipboardPanel;
     private readonly Action _toggleClipboardStack;
     private readonly Action _openQuickReplyPanel;
@@ -76,6 +77,7 @@ public partial class SettingsWindow : Window
         ClipboardHistoryStore clipboardHistoryStore,
         TranslationHistoryStore translationHistoryStore,
         TranslationEngineHub translationEngineHub,
+        WindowsOcrService ocrService,
         Action openClipboardPanel,
         Action toggleClipboardStack,
         Action openQuickReplyPanel,
@@ -98,6 +100,7 @@ public partial class SettingsWindow : Window
         _clipboardHistoryStore = clipboardHistoryStore;
         _translationHistoryStore = translationHistoryStore;
         _translationEngineHub = translationEngineHub;
+        _ocrService = ocrService;
         _openClipboardPanel = openClipboardPanel;
         _toggleClipboardStack = toggleClipboardStack;
         _openQuickReplyPanel = openQuickReplyPanel;
@@ -624,10 +627,24 @@ public partial class SettingsWindow : Window
 
     private void ExportProfileButton_Click(object sender, RoutedEventArgs e)
     {
+        var includeSecrets = false;
+        if (SettingsTransferDocument.ContainsSecrets(_store.Portable))
+        {
+            var choice = ShowExportSecretChoiceDialog();
+            if (!choice.HasValue)
+            {
+                return;
+            }
+
+            includeSecrets = choice.Value;
+        }
+
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Filter = "AuraBarWin 配置 (*.json)|*.json",
-            FileName = $"AuraBarWin-settings-{DateTime.Now:yyyyMMdd}.json",
+            FileName = includeSecrets
+                ? $"AuraBarWin-settings-private-{DateTime.Now:yyyyMMdd}.json"
+                : $"AuraBarWin-settings-{DateTime.Now:yyyyMMdd}.json",
         };
         if (dialog.ShowDialog(this) != true)
         {
@@ -636,13 +653,136 @@ public partial class SettingsWindow : Window
 
         try
         {
-            _store.ExportToFile(dialog.FileName);
-            System.Windows.MessageBox.Show(this, $"已导出到：{dialog.FileName}", AppMetadata.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+            _store.ExportToFile(dialog.FileName, includeSecrets: includeSecrets);
+            var tip = includeSecrets
+                ? $"已导出完整配置（含 API 秘钥，请勿分享给他人）：\n{dialog.FileName}"
+                : $"已导出配置（已自动脱敏清空所有 API 秘钥）：\n{dialog.FileName}";
+            System.Windows.MessageBox.Show(this, tip, AppMetadata.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception exception)
         {
             ShowWarning(exception.Message);
         }
+    }
+
+    private bool? ShowExportSecretChoiceDialog()
+    {
+        bool? includeSecretsResult = null;
+        var dialog = new Window
+        {
+            Owner = this,
+            Title = "选择配置导出方式",
+            Width = 490,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (Brush)FindResource("ContentBackgroundBrush"),
+        };
+        UiThemeManager.ApplyWindowTheme(dialog, UiThemeManager.CurrentUseLightTheme);
+
+        var root = new StackPanel { Margin = new Thickness(20, 18, 20, 18) };
+        root.Children.Add(new TextBlock
+        {
+            Text = "检测到已填写翻译或 OCR 服务的 API 秘钥",
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 6),
+        });
+        root.Children.Add(new TextBlock
+        {
+            Text = "请根据使用场景选择导出方式，两种模式导出内容差异如下：",
+            FontSize = 12,
+            Foreground = (Brush)FindResource("SecondaryTextBrush"),
+            Margin = new Thickness(0, 0, 0, 12),
+        });
+
+        Border MakeOptionBox(string title, string badgeText, Brush badgeBg, Brush badgeFg, string retained, string diffNote)
+        {
+            var box = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 0, 0, 10),
+                Background = (Brush)FindResource("CardBackgroundBrush"),
+                BorderBrush = (Brush)FindResource("CardBorderBrush"),
+                BorderThickness = new Thickness(1),
+            };
+            var stack = new StackPanel();
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
+            head.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(6, 1, 6, 1),
+                Margin = new Thickness(8, 0, 0, 0),
+                Background = badgeBg,
+                Child = new TextBlock { Text = badgeText, FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = badgeFg },
+            });
+            stack.Children.Add(head);
+            stack.Children.Add(new TextBlock
+            {
+                Text = retained,
+                FontSize = 11.5,
+                Foreground = (Brush)FindResource("PrimaryTextBrush"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 3),
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = diffNote,
+                FontSize = 11.5,
+                Foreground = (Brush)FindResource("SecondaryTextBrush"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            box.Child = stack;
+            return box;
+        }
+
+        root.Children.Add(MakeOptionBox(
+            "脱敏导出",
+            "推荐 · 适合分享",
+            (Brush)FindResource("AccentBlueSoftBrush"),
+            (Brush)FindResource("AccentBlueBrush"),
+            "• 保留：全部任务栏/亮度/主题/监控设置、剪贴板设置与快捷回复、翻译/OCR 服务列表（名称、接口地址、模型、Prompt）与收藏夹。",
+            "• 差异：自动清空所有翻译与 OCR 服务中的 APP Key / APP Secret / API Key，发给他人不会泄露个人额度。"));
+
+        root.Children.Add(MakeOptionBox(
+            "含秘钥完整导出",
+            "仅限本人迁移",
+            (Brush)FindResource("EditionBadgeBgBrush"),
+            (Brush)FindResource("EditionBadgeFgBrush"),
+            "• 保留：上述全部配置内容，并额外保留你已填写的 APP Key / APP Secret / API Key。",
+            "• 差异：换电脑或重装后导入可直接生效无需重填；文件名自动追加 -private 标识，切勿分享给他人。"));
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 6, 0, 0) };
+        var sanitizedBtn = CreateButton("脱敏导出（推荐）", (_, _) =>
+        {
+            includeSecretsResult = false;
+            dialog.Close();
+        }, primary: true);
+        sanitizedBtn.Margin = new Thickness(0, 0, 8, 0);
+
+        var fullBtn = CreateButton("含秘钥完整导出", (_, _) =>
+        {
+            includeSecretsResult = true;
+            dialog.Close();
+        });
+        fullBtn.Margin = new Thickness(0, 0, 8, 0);
+
+        var cancelBtn = CreateButton("取消", (_, _) =>
+        {
+            includeSecretsResult = null;
+            dialog.Close();
+        });
+
+        buttons.Children.Add(sanitizedBtn);
+        buttons.Children.Add(fullBtn);
+        buttons.Children.Add(cancelBtn);
+        root.Children.Add(buttons);
+
+        dialog.Content = root;
+        dialog.ShowDialog();
+        return includeSecretsResult;
     }
 
     private void ImportProfileButton_Click(object sender, RoutedEventArgs e)

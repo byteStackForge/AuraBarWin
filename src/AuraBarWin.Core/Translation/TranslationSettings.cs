@@ -42,6 +42,9 @@ public enum OcrProviderKind
     WindowsOfflineOcr = 0,
     BaiduOcrApi = 1,
     OpenAiVisionOcr = 2,
+    YoudaoOcrApi = 3,
+    TencentOcrApi = 4,
+    CustomHttpOcr = 5,
 }
 
 public enum OcrTypesettingMode
@@ -83,6 +86,11 @@ public sealed record OcrServiceConfig
     public string ApiSecret { get; init; } = string.Empty;
     public string EndpointUrl { get; init; } = string.Empty;
     public string ModelName { get; init; } = string.Empty;
+    public string CustomSystemPrompt { get; init; } = string.Empty;
+    public string LanguageTag { get; init; } = "auto";
+    public bool UseHighAccuracy { get; init; } = true;
+    public bool UpscaleSmallImages { get; init; } = true;
+    public int TimeoutSeconds { get; init; } = 20;
 }
 
 public sealed record TranslationSettings
@@ -152,8 +160,15 @@ public sealed record TranslationSettings
     [
         new TranslationServiceConfig
         {
+            Id = "svc-youdao-api",
+            Name = "有道翻译（官方 API）",
+            Kind = TranslationProviderKind.YoudaoApi,
+            Enabled = false,
+        },
+        new TranslationServiceConfig
+        {
             Id = "svc-youdao-web",
-            Name = "有道词典翻译",
+            Name = "有道词典（免密钥体验版）",
             Kind = TranslationProviderKind.YoudaoWebDict,
             Enabled = true,
         },
@@ -199,22 +214,32 @@ public sealed record TranslationSettings
             Name = "Windows 离线文本识别",
             Kind = OcrProviderKind.WindowsOfflineOcr,
             Enabled = true,
+            UpscaleSmallImages = true,
+        },
+        new OcrServiceConfig
+        {
+            Id = "ocr-youdao",
+            Name = "有道智云 OCR",
+            Kind = OcrProviderKind.YoudaoOcrApi,
+            Enabled = false,
         },
         new OcrServiceConfig
         {
             Id = "ocr-baidu",
-            Name = "百度智能云通用 OCR",
+            Name = "百度智能云高精度 OCR",
             Kind = OcrProviderKind.BaiduOcrApi,
             Enabled = false,
+            UseHighAccuracy = true,
         },
         new OcrServiceConfig
         {
             Id = "ocr-vision",
-            Name = "多模态大模型 OCR",
+            Name = "多模态大模型 OCR（OpenAI / 通义千问 / 豆包）",
             Kind = OcrProviderKind.OpenAiVisionOcr,
             Enabled = false,
             EndpointUrl = "https://api.openai.com/v1/chat/completions",
             ModelName = "gpt-4o-mini",
+            CustomSystemPrompt = "请准确识别图片中的全部文字，按原文顺序输出，不要附加任何解释或 Markdown 包裹。",
         },
     ];
 }

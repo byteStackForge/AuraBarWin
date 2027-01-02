@@ -131,9 +131,9 @@ public sealed class AppSettingsStore
         return renamed;
     }
 
-    public void ExportToFile(string filePath)
+    public void ExportToFile(string filePath, bool includeSecrets = true)
     {
-        var document = SettingsTransferDocument.CreateFrom(Portable);
+        var document = SettingsTransferDocument.CreateFrom(Portable, includeSecrets: includeSecrets);
         File.WriteAllText(filePath, document.ToJson());
     }
 

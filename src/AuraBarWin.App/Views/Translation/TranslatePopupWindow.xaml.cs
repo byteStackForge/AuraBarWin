@@ -37,6 +37,7 @@ public partial class TranslatePopupWindow : Window
     private bool _inputCollapsed;
     private bool _isInitializingLanguages;
     private bool _isShowing;
+    private DateTimeOffset _suppressDeactivateUntilUtc = DateTimeOffset.MinValue;
     private string _lastQueryText = string.Empty;
 
     public TranslatePopupWindow(
@@ -98,6 +99,7 @@ public partial class TranslatePopupWindow : Window
     public void OpenAndTranslate(string? rawText, TranslateTriggerSource trigger)
     {
         _isShowing = true;
+        _suppressDeactivateUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(500);
         try
         {
             var cfg = _settingsStore.Portable.Translation;
@@ -169,7 +171,126 @@ public partial class TranslatePopupWindow : Window
         finally
         {
             _isShowing = false;
+            _suppressDeactivateUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(450);
         }
+    }
+
+    public void OpenPendingStatus(string statusTitle, string detail)
+    {
+        _isShowing = true;
+        _suppressDeactivateUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(600);
+        try
+        {
+            var cfg = _settingsStore.Portable.Translation;
+            ApplySettingsToChrome(cfg, TranslateTriggerSource.Snip);
+            ResultsHost.Children.Clear();
+            ResultsHost.Children.Add(new TextBlock
+            {
+                Text = statusTitle,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("PrimaryTextBrush"),
+                Margin = new Thickness(6, 10, 6, 4),
+            });
+            ResultsHost.Children.Add(new TextBlock
+            {
+                Text = detail,
+                FontSize = 12,
+                Foreground = (Brush)FindResource("SecondaryTextBrush"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(6, 0, 6, 10),
+            });
+
+            if (!IsVisible)
+            {
+                Opacity = 0;
+                Show();
+            }
+
+            UpdateLayout();
+            WindowPositionHelper.PositionTranslationWindow(
+                this,
+                cfg.SelectionAndSnipWindowLocation,
+                cfg.LastTranslateWindowX,
+                cfg.LastTranslateWindowY,
+                cfg.CustomWindowX,
+                cfg.CustomWindowY,
+                cfg.ClampToCurrentMonitor,
+                Width,
+                Math.Max(220, ActualHeight));
+            Opacity = Math.Clamp(cfg.WindowOpacityPercent / 100.0, 0.5, 1.0);
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                SetForegroundWindow(hwnd);
+            }
+
+            Activate();
+        }
+        finally
+        {
+            _isShowing = false;
+            _suppressDeactivateUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(500);
+        }
+    }
+
+    public void ShowStatusError(string title, string detail, bool offerOcrSettings)
+    {
+        _suppressDeactivateUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(450);
+        ResultsHost.Children.Clear();
+        var panel = new StackPanel { Margin = new Thickness(6, 8, 6, 8) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68)),
+            Margin = new Thickness(0, 0, 0, 4),
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = detail,
+            FontSize = 12,
+            Foreground = (Brush)FindResource("SecondaryTextBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 8),
+        });
+
+        var actions = new WrapPanel();
+        var retryBtn = new Button
+        {
+            Content = "重新截图",
+            FontSize = 11.5,
+            Padding = new Thickness(9, 3, 9, 3),
+            Margin = new Thickness(0, 0, 6, 0),
+            Style = (Style)FindResource("PrimaryPillButtonStyle"),
+        };
+        retryBtn.Click += (_, _) =>
+        {
+            Hide();
+            _triggerSnipAction();
+        };
+        actions.Children.Add(retryBtn);
+
+        if (offerOcrSettings)
+        {
+            var ocrCfgBtn = new Button
+            {
+                Content = "配置 OCR 服务",
+                FontSize = 11.5,
+                Padding = new Thickness(9, 3, 9, 3),
+                Style = (Style)FindResource("SecondaryPillButtonStyle"),
+            };
+            ocrCfgBtn.Click += (_, _) =>
+            {
+                if (!_isPinned) HideAndPersistPosition();
+                _openSettingsAction("ocr");
+            };
+            actions.Children.Add(ocrCfgBtn);
+        }
+
+        panel.Children.Add(actions);
+        ResultsHost.Children.Add(panel);
     }
 
     public void HideAndPersistPosition()
@@ -650,6 +771,11 @@ public partial class TranslatePopupWindow : Window
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
+        if (DateTimeOffset.UtcNow < _suppressDeactivateUntilUtc)
+        {
+            return;
+        }
+
         if (!_isShowing && !_isPinned && _settingsStore.Portable.Translation.CloseOnDeactivateWhenUnpinned && IsVisible)
         {
             HideAndPersistPosition();
