@@ -27,6 +27,9 @@ public partial class ClipboardPanelWindow : Window
     private readonly Action _openQuickReplyAction;
     private readonly Dictionary<string, ImageSource?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Border> _renderedCards = [];
+    private readonly List<CardQuickActionRefs> _renderedCardActions = [];
+
+    private sealed record CardQuickActionRefs(Button DeleteButton, Button FavoriteButton, bool IsFavorite);
 
     private IReadOnlyList<ClipboardItem> _visibleItems = [];
     private string _activeGroupKey = "all";
@@ -224,12 +227,25 @@ public partial class ClipboardPanelWindow : Window
             _ => (Brush)FindResource("CardBackgroundBrush"),
         };
 
-        PlainTextToggleBtn.Foreground = cfg.PasteAsPlainTextByDefault
-            ? (Brush)FindResource("AccentBlueBrush")
-            : (Brush)FindResource("PrimaryTextBrush");
-        PinPanelBtn.Foreground = _isPinned
-            ? (Brush)FindResource("AccentBlueBrush")
-            : (Brush)FindResource("PrimaryTextBrush");
+        var accentBlue = (Brush)FindResource("AccentBlueBrush");
+        var pillBg = (Brush)FindResource("PillBackgroundBrush");
+        var cardBorder = (Brush)FindResource("CardBorderBrush");
+        var primaryText = (Brush)FindResource("PrimaryTextBrush");
+
+        PlainTextToggleBtn.Background = cfg.PasteAsPlainTextByDefault ? accentBlue : pillBg;
+        PlainTextToggleBtn.BorderBrush = cfg.PasteAsPlainTextByDefault ? accentBlue : cardBorder;
+        PlainTextToggleBtn.Foreground = cfg.PasteAsPlainTextByDefault ? Brushes.White : primaryText;
+        PlainTextToggleBtn.ToolTip = cfg.PasteAsPlainTextByDefault
+            ? "纯文本粘贴：已开启（粘贴时自动去除字体/颜色格式，点击关闭）"
+            : "纯文本粘贴：已关闭（保留原富文本格式，点击开启纯文本模式）";
+
+        PinPanelBtn.Background = _isPinned ? accentBlue : pillBg;
+        PinPanelBtn.BorderBrush = _isPinned ? accentBlue : cardBorder;
+        PinIconPath.Stroke = _isPinned ? Brushes.White : primaryText;
+        PinIconPath.Fill = _isPinned ? Brushes.White : Brushes.Transparent;
+        PinPanelBtn.ToolTip = _isPinned
+            ? "固定窗口：已固定（失焦或操作后不自动关闭，点击取消固定）"
+            : "固定窗口：未固定（点击固定面板，防止失焦或操作后自动关闭）";
     }
 
     private void BuildGroupTabs(ClipboardSettings cfg)
@@ -307,6 +323,7 @@ public partial class ClipboardPanelWindow : Window
 
         ItemsHost.Children.Clear();
         _renderedCards.Clear();
+        _renderedCardActions.Clear();
 
         EmptyStatePanel.Visibility = _visibleItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         StatusSummaryText.Text = _visibleItems.Count == all.Count
@@ -347,22 +364,14 @@ public partial class ClipboardPanelWindow : Window
         var root = new StackPanel();
 
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
-        var rightBadges = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(rightBadges, Dock.Right);
+        var quickActions = BuildCardQuickActionButtons(item, isOnAccentBar: false);
+        DockPanel.SetDock(quickActions, Dock.Right);
+        header.Children.Add(quickActions);
 
-        if (item.IsPinned)
-        {
-            rightBadges.Children.Add(new TextBlock { Text = "📌", FontSize = 10.5, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center });
-        }
-
-        if (item.IsFavorite)
-        {
-            rightBadges.Children.Add(new TextBlock { Text = "★", FontSize = 11.5, Foreground = new SolidColorBrush(Color.FromRgb(245, 158, 11)), Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center });
-        }
-
+        var leftMeta = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         if (index < 9 && cfg.NumberShortcutModifier != ClipboardNumberModifier.None)
         {
-            rightBadges.Children.Add(new Border
+            leftMeta.Children.Add(new Border
             {
                 CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(5, 1, 5, 1),
@@ -372,16 +381,6 @@ public partial class ClipboardPanelWindow : Window
             });
         }
 
-        rightBadges.Children.Add(new TextBlock
-        {
-            Text = ClipboardHistoryPolicy.FormatRelativeTime(item.LastUsedAtUtc, nowUtc),
-            FontSize = 10.5,
-            Foreground = (Brush)FindResource("MutedTextBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        header.Children.Add(rightBadges);
-
-        var leftMeta = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         leftMeta.Children.Add(new Border
         {
             Width = 4,
@@ -404,14 +403,33 @@ public partial class ClipboardPanelWindow : Window
             });
         }
 
+        if (item.IsPinned)
+        {
+            leftMeta.Children.Add(new TextBlock
+            {
+                Text = "置顶 ",
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("AccentBlueBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+
         leftMeta.Children.Add(new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(item.SourceAppName) ? "剪贴板" : item.SourceAppName,
             FontSize = 11,
             FontWeight = FontWeights.SemiBold,
             Foreground = (Brush)FindResource("SecondaryTextBrush"),
-            MaxWidth = 150,
+            MaxWidth = 118,
             TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        leftMeta.Children.Add(new TextBlock
+        {
+            Text = $" · {ClipboardHistoryPolicy.FormatRelativeTime(item.LastUsedAtUtc, nowUtc)}",
+            FontSize = 10.5,
+            Foreground = (Brush)FindResource("MutedTextBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         });
         header.Children.Add(leftMeta);
@@ -460,27 +478,16 @@ public partial class ClipboardPanelWindow : Window
         };
         DockPanel.SetDock(topBar, Dock.Top);
         var topDock = new DockPanel();
-        var topRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var topRight = BuildCardQuickActionButtons(item, isOnAccentBar: true);
         DockPanel.SetDock(topRight, Dock.Right);
-        if (item.IsFavorite)
-        {
-            topRight.Children.Add(new TextBlock { Text = "★ ", FontSize = 11, Foreground = Brushes.White });
-        }
-
-        topRight.Children.Add(new TextBlock
-        {
-            Text = index < 9 ? $"#{index + 1}" : ClipboardHistoryPolicy.FormatRelativeTime(item.LastUsedAtUtc, nowUtc),
-            FontSize = 10.5,
-            Foreground = Brushes.White,
-            Opacity = 0.92,
-        });
         topDock.Children.Add(topRight);
         topDock.Children.Add(new TextBlock
         {
-            Text = GetKindLabel(item.Kind),
+            Text = index < 9 ? $"#{index + 1} {GetKindLabel(item.Kind)}" : GetKindLabel(item.Kind),
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center,
         });
         topBar.Child = topDock;
         dock.Children.Add(topBar);
@@ -775,7 +782,110 @@ public partial class ClipboardPanelWindow : Window
             var selected = i == _selectedIndex;
             _renderedCards[i].BorderBrush = selected ? accentBrush : normalBorder;
             _renderedCards[i].Background = selected ? selectedBg : normalBg;
+            if (i < _renderedCardActions.Count)
+            {
+                var refs = _renderedCardActions[i];
+                refs.DeleteButton.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+                refs.FavoriteButton.Visibility = selected || refs.IsFavorite ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
+    }
+
+    private StackPanel BuildCardQuickActionButtons(ClipboardItem item, bool isOnAccentBar)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var strokeBrush = isOnAccentBar ? Brushes.White : (Brush)FindResource("SecondaryTextBrush");
+        var goldBrush = new SolidColorBrush(Color.FromRgb(245, 158, 11));
+
+        Button MakeIconBtn(UIElement icon, string tooltip, Action onClick)
+        {
+            var btn = new Button
+            {
+                Width = 22,
+                Height = 22,
+                Padding = new Thickness(0),
+                Margin = new Thickness(2, 0, 0, 0),
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                Focusable = false,
+                ToolTip = tooltip,
+                Content = icon,
+            };
+            btn.PreviewMouseLeftButtonDown += (_, e) => e.Handled = true;
+            btn.PreviewMouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                onClick();
+            };
+            return btn;
+        }
+
+        static Viewbox MakeVectorIcon(string pathData, Brush stroke, Brush? fill = null, double strokeThickness = 1.75)
+        {
+            var path = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(pathData),
+                Stroke = stroke,
+                Fill = fill ?? Brushes.Transparent,
+                StrokeThickness = strokeThickness,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+            };
+            var canvas = new Canvas { Width = 24, Height = 24 };
+            canvas.Children.Add(path);
+            return new Viewbox { Width = 13.5, Height = 13.5, Child = canvas };
+        }
+
+        // 1. 删除按钮（复刻 iCopy 退格叉号图标）
+        var deleteBtn = MakeIconBtn(
+            MakeVectorIcon("M9,6 H19 A2,2 0 0,1 21,8 V16 A2,2 0 0,1 19,18 H9 L3,12 Z M12,9.5 L17,14.5 M17,9.5 L12,14.5", strokeBrush),
+            "删除此条记录",
+            () => DeleteItemWithOptionalConfirm(item));
+
+        // 2. 收藏按钮（未收藏空心星，已收藏实心金星）
+        var favBtn = MakeIconBtn(
+            MakeVectorIcon(
+                "M12,3 L14.8,8.7 L21,9.6 L16.5,14 L17.6,20.2 L12,17.2 L6.4,20.2 L7.5,14 L3,9.6 L9.2,8.7 Z",
+                item.IsFavorite ? (isOnAccentBar ? Brushes.White : goldBrush) : strokeBrush,
+                item.IsFavorite ? (isOnAccentBar ? Brushes.White : goldBrush) : Brushes.Transparent),
+            item.IsFavorite ? "取消收藏" : "收藏此条记录",
+            () => _historyStore.UpdateItem(item.Id, existing => existing with { IsFavorite = !existing.IsFavorite }));
+
+        // 3. 仅拷贝按钮（复刻 iCopy 双页复制图标）
+        var copyIcon = MakeVectorIcon("M9,9 H19 V19 H9 Z M5,15 H4 A1,1 0 0,1 3,14 V4 A1,1 0 0,1 4,3 H14 A1,1 0 0,1 15,4 V5", strokeBrush);
+        Button? copyBtn = null;
+        copyBtn = MakeIconBtn(
+            copyIcon,
+            "仅拷贝到剪贴板",
+            () =>
+            {
+                ExecuteItemAction(item, ClipboardItemAction.CopyOnly);
+                if (copyBtn is not null && IsVisible)
+                {
+                    copyBtn.Content = new TextBlock
+                    {
+                        Text = "✓",
+                        FontSize = 12,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = isOnAccentBar ? Brushes.White : (Brush)FindResource("AccentGreenBrush"),
+                    };
+                    var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(750) };
+                    timer.Tick += (_, _) =>
+                    {
+                        timer.Stop();
+                        copyBtn.Content = copyIcon;
+                    };
+                    timer.Start();
+                }
+            });
+
+        panel.Children.Add(deleteBtn);
+        panel.Children.Add(favBtn);
+        panel.Children.Add(copyBtn);
+        _renderedCardActions.Add(new CardQuickActionRefs(deleteBtn, favBtn, item.IsFavorite));
+        return panel;
     }
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
